@@ -7,12 +7,24 @@ Owners who completed the earlier onboarding flow keep access to the application.
 
 Related records opens with a shared record-type picker in the form and assistant.
 BLAM8 can suggest multiple types from the owner's submitted business details and saved
-knowledge. The owner can select suggestions, rename them or add their own. Next
+knowledge. The owner can select any suggestions that fit or add a custom record type. Unticking
+a blank custom type removes it from both views. A named type stays available to
+select again. Next requires a named selection or an existing saved type. It
 saves the selected names together and opens Information and evidence, where details
 can be added. Previously saved types keep their fields and stages. Not needed and
 Decide later apply to record types alone. Progress and follow-up follows Information
 and evidence, then setup continues to Diary.
 Closing the assistant lets the owner continue in the form-based review.
+On arrival at Record fields, the owner reviews one saved related type at a time
+alongside customer fields. Without related types the page starts with customers.
+Both panels share the same selections and allow a custom field in each scope.
+Company and deal fields are under Other record fields. Suggestions use the
+owner's setup evidence. When there is no customer-specific suggestion, an optional
+phone number is labelled as a common option. New CRM fields collect shared details
+passively. Next saves selected fields and advances to the next type, then to
+Progress and follow-up. No extra fields keeps existing settings. Decide later
+records the deferred choice. The full CRM editor remains available in settings.
+
 On Record fields, Help and the B button reopen the assistant. After the contact
 field review, the guide asks about Companies, then Deals. Choosing Needed highlights
 that form. The owner saves each field with Add and chooses Next when finished.

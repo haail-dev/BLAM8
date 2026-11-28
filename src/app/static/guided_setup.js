@@ -119,6 +119,14 @@
   }
   function syncNextAvailability(){
     var next=document.querySelector('#bc-form .guided-composer-next');
+    if(next && next.hasAttribute('data-field-picker-next')){
+      if(!busy)window.Blam8FieldPicker.sync();
+      return;
+    }
+    if(next && next.hasAttribute('data-record-picker-next')){
+      if(!busy)window.Blam8RecordPicker.sync();
+      return;
+    }
     var blocked=!!next&&hasOutstandingSuggestion();
     if(next)next.setAttribute('aria-disabled',String(blocked));
     var notice=document.querySelector('#bc-form .guided-next-notice');
@@ -134,6 +142,7 @@
     notice.textContent='You still have suggested settings to review. Accept the changes, edit them, or choose Leave to dismiss them.';
   }
   function controlsBusy(on){if(host)document.querySelectorAll('.guided-question button,.guided-navigation button,.guided-composer-next').forEach(function(b){b.disabled=on;});
+    if(!on && document.querySelector('#bc-form [data-record-picker-next],#bc-form [data-field-picker-next]'))syncNextAvailability();
     document.querySelectorAll('[data-guided-start],[data-guided-entry]').forEach(function(b){b.disabled=on;});}
   function note(text){if(status)status.textContent=text;
     var intro=document.querySelector('[data-guided-intro-status]');if(intro&&!active())intro.textContent=text;}
@@ -196,6 +205,9 @@
     }
     var picker=window.Blam8RecordPicker;
     if(picker)picker.show(Boolean(onRecords),state && state.revision,request);
+    var fieldPicker=window.Blam8FieldPicker;
+    var fieldView=fieldPicker && state && state.field_picker;
+    if(fieldPicker)fieldPicker.show(fieldView,state && state.revision,request);
     ensureHost();if(!host)return;
     var oldNext=document.querySelector('#bc-form .guided-composer-next');
     if(oldNext)oldNext.remove();
@@ -221,6 +233,7 @@
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
     host.appendChild(el('p',emptyFields?'Choose what to track':stop.title,'guided-title'));
     var contextText=stop.description || (['relevance','fact'].includes(stop.kind) && sectionContext[stop.substep]);
+    if(fieldView)contextText=fieldView.label?'You chose to keep a record for each '+fieldView.label+'.':'Choose the details to remember when a customer shares them.';
     if(contextText)host.appendChild(el('p',contextText,'guided-context'));
     var viewPage=button(document.body.classList.contains('guided-page-expanded')?'Return to conversation':'Expand page',function(){
       document.body.classList.toggle('guided-page-expanded');sheet(null);
@@ -254,7 +267,8 @@
     if(choiceQuestion){
       var question=stop.question;
       if(onRecords && picker)question='Which record types would you like to keep?';
-      if(stop.id==='relevance.records.information'){
+      if(fieldView)question=fieldView.label?'Which details would you like to keep about '+fieldView.label+' and your customers?':'Which customer details would you like to keep?';
+      else if(stop.id==='relevance.records.information'){
         var types=(state.scopes || []).filter(function(scope){return scope.type==='record_group';});
         if(types.length)question='Would you like to keep extra details about customers or these records: '+
           types.map(function(type){return type.label;}).join(', ')+'?';
@@ -330,12 +344,20 @@
     var secondary=el('div',null,'guided-actions');more.appendChild(secondary);
     if(stop.kind==='intro'){
       actions.appendChild(button('Start guided setup',function(){action('start');},true));
+    }else if(fieldView){
+      fieldPicker.mount(host);
+      var fieldsNext=button('Next',function(){fieldPicker.submit('needed');},true);
+      fieldsNext.dataset.fieldPickerNext='';
+      placeNext(fieldsNext,true);
+      actions.appendChild(button('No extra fields',function(){fieldPicker.submit('off');}));
+      actions.appendChild(button('Decide later',function(){fieldPicker.submit('deferred');}));
     }else if(stop.kind==='relevance'||stop.kind==='need'){
       var operation=stop.kind==='need'?'need':'relevance';
       if(onRecords && picker){
         picker.mount(host);
-        placeNext(button('Next',picker.submit,true),true);
-        picker.sync();
+        var pickerNext=button('Next',picker.submit,true);
+        pickerNext.dataset.recordPickerNext='';
+        placeNext(pickerNext,true);
       }else actions.appendChild(button('Needed',function(){action(operation,'needed');},true));
       actions.appendChild(button('Not needed',function(){action(operation,'off');}));
       actions.appendChild(button('Decide later',function(){action(operation,'deferred');}));

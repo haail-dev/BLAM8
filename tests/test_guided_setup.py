@@ -239,6 +239,69 @@ def test_picked_record_types_get_separate_field_and_progress_suggestions():
     assert setup_draft.draftable(state, {**stop, 'id': 'dependants/ladder'})
 
 
+@pytest.mark.parametrize('choice', ['needed', 'off', 'deferred'])
+def test_information_picker_without_related_types(guide_journey, monkeypatch, choice):
+    from app import dashboard
+    from tests.test_setup_forms_database import FORWARD
+    j = guide_journey
+    j.execute(FORWARD.read_text(encoding='utf8'))
+    monkeypatch.setattr(dashboard, 'require_crm_write', lambda ctx: None)
+    original = j.rpc.rpc
+    monkeypatch.setattr(j.rpc, 'rpc', lambda name, args: SimpleNamespace(execute=lambda: j.rpc.execute(name, args))
+                        if name in ('save_setup_form_checked', 'setup_form_snapshot') else original(name, args))
+    j.guide_action('relevance', 'off')
+    description = j.http.get('/app/setup/guide/state').json()
+    assert description['field_picker']['group'] == ''
+    snap = j.query('select setup_form_snapshot(%s,%s)', j.tenant, 'crm_fields')[0]
+    body = dict(group='', version='', revision=description['revision'], choice=choice,
+                fields={}, settings_snapshot=json.dumps(snap))
+    path = '/app/setup/guide/record-fields'
+    invalid = j.http.post(path, json={**body, 'choice':'needed', 'fields':{'related':['Code']}})
+    assert invalid.status_code == 400
+    if choice == 'needed':
+        body['fields'] = {'contact':['Phone number'], 'company':['Region'], 'deal':['Reference']}
+        duplicate = j.http.post(path, json={**body, 'fields':{'company':['Region'], 'contact':['Code','Code']}})
+        assert duplicate.status_code == 400
+    response = j.http.post(path, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()['href'] == '/app/crm/settings'
+    assert j.state()['guide']['current'] == 'relevance.records.progress'
+    rows = j.query('select entity,label,required,probe_behaviour from crm_field_definitions where tenant_id=%s order by entity',
+                   j.tenant, all=True)
+    expected = [('company','Region',False,'passive'), ('contact','Phone number',False,'passive'),
+                ('deal','Reference',False,'passive')] if choice == 'needed' else []
+    assert rows == expected
+    assert j.http.post(path, json=body).status_code == 409
+
+
+@pytest.mark.parametrize(('record','brief','field'), [
+    ('Venue','I photograph weddings at venues and call couples before the day.','Venue address'),
+    ('Equipment','We inspect equipment by serial number and call the customer.','Serial number'),
+])
+def test_scoped_field_inference_and_common_fallback(monkeypatch, record, brief, field):
+    import asyncio
+    from app import setup_draft
+    current = dict(group='saved-id', label=record)
+    pack = dict(signals=[], gaps=[], date_sources=[], evidence_revision='1')
+    empty = asyncio.run(setup_draft.record_field_options('tenant', pack, dict(group='',label=''), {}))
+    assert empty['contact'] == [dict(label='Phone number', origin='common')] and 'related' not in empty
+    pack['signals'].append(dict(id='business:business_brief', kind='business', trust='owner_submitted', text=brief))
+    async def create(**kwargs):
+        inputs = json.loads(kwargs['messages'][0]['content'])
+        assert inputs['scopes']['related'] == record and inputs['signals'][0]['text'] == brief
+        options = [dict(label=label, scope=scope, signal_id=signal) for scope,label,signal in (
+            ('related',field,'business:business_brief'), ('contact','Phone number','business:business_brief'),
+            ('contact','Email address','business:business_brief'), ('related','Noise','unknown'),
+            ('unselected','Code','business:business_brief'))]
+        return SimpleNamespace(model='synthetic', usage={}, content=[SimpleNamespace(type='text', text=json.dumps(dict(options=options)))])
+    monkeypatch.setattr(llm, 'create', create)
+    monkeypatch.setattr(concierge, 'client', lambda: None)
+    monkeypatch.setattr(usage, 'record_anthropic', lambda *args, **kw: None)
+    result = asyncio.run(setup_draft.record_field_options('tenant', pack, current, {}))
+    assert result['related'] == [dict(label=field, origin='inferred')]
+    assert result['contact'] == [dict(label='Phone number', origin='inferred')]
+
+
 def test_record_options_require_owner_evidence(monkeypatch):
     import asyncio
     from app import setup_draft

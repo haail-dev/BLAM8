@@ -30,8 +30,11 @@
   function sync() {
     const count = selected().length + saved.length;
     const valid = count > 0 && count <= limit && selected().every(row => row.label.trim());
-    const assistantNext = document.querySelector('#bc-form .guided-composer-next');
-    [next, assistantNext].filter(Boolean).forEach(control => { control.disabled = saving || !valid; });
+    const assistantNext = document.querySelector('#bc-form [data-record-picker-next]');
+    [next, assistantNext].filter(Boolean).forEach(control => {
+      control.disabled = saving || !valid;
+      control.setAttribute('aria-disabled', String(control.disabled));
+    });
     views().forEach(view => {
       view.querySelectorAll('[data-record-index]').forEach(input => {
         const row = rows[Number(input.dataset.recordIndex)];
@@ -52,9 +55,19 @@
     check.type = 'checkbox';
     check.dataset.recordIndex = index;
     check.setAttribute('aria-label', 'Keep ' + (row.label || 'custom record type'));
-    check.addEventListener('change', () => { row.selected = check.checked; message = ''; sync(); });
+    check.addEventListener('change', () => {
+      row.selected = check.checked;
+      message = '';
+      if (row.custom && !row.selected && !row.label.trim()) {
+        rows.splice(index, 1);
+        redraw();
+        view.querySelector('[data-add-type]').focus();
+      } else {
+        sync();
+      }
+    });
     label.append(check);
-    if (row.editing) {
+    if (row.custom) {
       const input = document.createElement('input');
       input.type = 'text';
       input.maxLength = 60;
@@ -64,7 +77,7 @@
       line.append(label, input);
     } else {
       label.append(document.createTextNode(' ' + row.label));
-      line.append(label, button('Edit', () => edit(row, view)));
+      line.append(label);
     }
     if (row.reason) {
       const reason = document.createElement('p');
@@ -88,21 +101,14 @@
     view.append(caption);
     rows.forEach((row, index) => view.append(rowControl(row, index, view)));
     const add = button('Add my own record type', () => {
-      const row = {label: '', reason: '', selected: true, editing: true};
-      rows.push(row);
-      edit(row, view);
+      const index = rows.push({label: '', selected: true, custom: true}) - 1;
+      redraw();
+      view.querySelector('input[type="text"][data-record-index="' + index + '"]').focus();
     });
     add.dataset.addType = '';
     const status = document.createElement('p');
     status.setAttribute('role', 'status');
     view.append(add, status);
-  }
-
-  function edit(row, view) {
-    row.editing = true;
-    if (selected().length + saved.length < limit) row.selected = true;
-    redraw();
-    view.querySelector('input[type="text"][data-record-index="' + rows.indexOf(row) + '"]').focus();
   }
 
   function redraw() { views().forEach(render); sync(); }
@@ -139,7 +145,7 @@
       revision = currentRevision;
       root.hidden = !active;
       if (!active) { originalParent.append(choice); return; }
-      actions.append(choice);
+      if (choice.parentElement !== actions) actions.prepend(choice);
       if (loaded) return;
       loaded = true;
       message = saved.length < limit ? 'Checking your setup for suggestions…' : '';
@@ -150,7 +156,7 @@
           const seen = new Set([...saved, ...rows.map(row => row.label)].map(normal));
           result.options.forEach(option => {
             if (seen.has(normal(option.label))) return;
-            const row = {...option, selected: false, editing: false};
+            const row = {...option, selected: false};
             const index = rows.push(row) - 1;
             seen.add(normal(row.label));
             views().forEach(view => {

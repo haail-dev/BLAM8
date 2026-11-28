@@ -139,7 +139,7 @@
     <h2 class="font-semibold text-navy">Record types</h2>
     <p class="text-sm text-slate-500">Choose the people, places or items to keep alongside each customer.</p>
     <div data-picker-body></div>
-    <div data-picker-actions class="flex flex-wrap items-center gap-2"></div>
+    <div data-picker-actions></div>
   </section>
   {% endif %}
   <form method="post" action="/app/diary/dependants" id="dep-form" data-guided-editor="dependants" data-max-fields="{{ max_fields }}">
@@ -160,12 +160,12 @@
       {% else %}<span class="text-xs text-slate-400">You can add up to {{ max_groups }} record types.</span>{% endif %}
       {% if guided_setup_meta %}
       <div data-record-type-choice {% if not choosing_records %}hidden{% endif %}>
+        <p class="text-xs text-slate-500">Choose Decide later to revisit record types in your setup review.</p>
         <div class="flex flex-wrap items-center gap-2">
           {% if groups %}<button form="record-type-choice" name="choice" value="needed" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Continue with saved record types</button>{% endif %}
           <button form="record-type-choice" name="choice" value="off" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Not needed</button>
           <button form="record-type-choice" name="choice" value="deferred" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Decide later</button>
         </div>
-        <p class="mt-1 text-xs text-slate-500">Decide later marks this as For later in the Records and workflows review.</p>
       </div>
       {% endif %}
     </section>

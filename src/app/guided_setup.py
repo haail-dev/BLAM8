@@ -554,7 +554,9 @@ def describe(context):
     reviewing = stop['kind'] == 'review'
     unresolved=unresolved_required(context,stop['substep']) if reviewing else []
     field_review = stop['id'] == 'review.records.information' and 'crm' in context['modules']
-    return dict(section=section, field_review=field_review, finish_progress=can_finish_progress(context,stop,sequence[index+1:]), progress=[dict(key=g['key'], done=g['done']) for g in groups],
+    from app import record_field_picker
+    return dict(section=section, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
+        field_review=field_review, finish_progress=can_finish_progress(context,stop,sequence[index+1:]), progress=[dict(key=g['key'], done=g['done']) for g in groups],
         unresolved=[dict(id=s['id'],title=s['question'] if s['kind'] in ('fact', 'need', 'relevance') else s['title'])
                     for s in sequence if s['id'] in unresolved],
         review_blocked=bool(reviewing and (unresolved or review_blocker(context['state'], stop['substep']))),

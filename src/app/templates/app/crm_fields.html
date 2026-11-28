@@ -46,6 +46,18 @@
     {% endfor %}
   </template>
   {% if not onboarding_progress %}<div class="flex justify-end">{% include "app/_help_hint.html" %}</div>{% endif %}
+  {% if guided_setup_meta %}
+  <section id="field-picker" hidden>
+    <p data-field-intro class="text-sm text-slate-500"></p>
+    <div data-field-cards></div>
+    <div class="field-picker-actions">
+      <button type="button" data-field-choice="off">No extra fields</button>
+      <button type="button" data-field-choice="deferred">Decide later</button>
+      <button type="button" class="guided-primary" data-field-choice="needed">Next</button>
+    </div>
+  </section>
+  {% endif %}
+  <div id="native-record-fields" class="space-y-5">
   <p class="text-sm text-slate-500 max-w-2xl">Add a field for a detail you use, like a contact’s phone number or a deal’s budget. Choose whether BLAM8 should ask for it if it’s missing. Leave any section you don’t use empty.</p>
 
   {% if msg == 'saved' %}<div data-flash class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">{% if added %}{{ added }} field{{ '' if added == '1' else 's' }} added from your assistant's card.{% else %}Saved.{% endif %}</div>{% endif %}
@@ -203,6 +215,7 @@
     {% endif %}
   </div>
   {% endif %}
+  </div>
 </div>
 <script>
   (() => {
@@ -223,4 +236,5 @@
     }
   })();
 </script>
+{% if guided_setup_meta %}<script src="/static/guided_field_picker.js"></script>{% endif %}
 {% endblock %}

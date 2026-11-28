@@ -119,10 +119,16 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert j.state()['guide']['current']=='crm_settings/stage'
     elif area=='picker':
         from app import setup_draft
+        monkeypatch.setattr(db, 'get_member', lambda *args: {'role': 'owner'})
         path='/app/diary/dependants';view=dashboard.diary_dependants
         async def options(*args):
             return [dict(label=label, reason='Keep details for each one.') for label in ('Site', 'Unit')]
         monkeypatch.setattr(setup_draft,'record_type_options',options)
+        async def field_options(tenant, pack, current, existing):
+            label = {'Site': 'Access point', 'Equipment': 'Serial number'}[current['label']]
+            return {'related': [dict(label=label, origin='inferred')],
+                    'contact': [] if existing['contact'] else [dict(label='Phone number', origin='common')]}
+        monkeypatch.setattr(setup_draft,'record_field_options',field_options)
         proposed=[]
     elif area=='records':
         j.move('dependants/field');path='/app/diary/dependants';view=dashboard.diary_dependants
@@ -189,7 +195,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             return response
         return page
     views={path:view}
-    if area=='picker':views['/app/crm/fields']=dashboard.crm_fields_page
+    if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/diary/dependants':dashboard.diary_dependants,
         '/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page,
@@ -271,8 +277,11 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert j.state()['guide']['decisions']['crm_settings/stage']=='applied'
         elif area=='picker':
             saved=j.query('select label from requirement_groups where tenant_id=%s order by display_order',j.tenant,all=True)
-            assert saved==[('Location',),('Equipment',)]
-            assert j.state()['guide']['current']=='relevance.records.information'
+            assert saved==[('Site',),('Equipment',)]
+            related=j.query('select label,fields from requirement_groups where tenant_id=%s order by display_order',j.tenant,all=True)
+            assert [(name,[f['label'] for f in fields]) for name,fields in related]==[('Site',['Access point']),('Equipment',['Asset tag'])]
+            assert j.query('select entity,label,probe_behaviour,required from crm_field_definitions where tenant_id=%s',j.tenant,all=True)==[('contact','Phone number','passive',False)]
+            assert j.state()['guide']['current']=='relevance.records.progress'
         elif area=='records':
             saved=j.query('select to_jsonb(g) from requirement_groups g where tenant_id=%s',j.tenant,all=True)
             assert len(saved)==1 and saved[0][0]['fields'][0]['label']=='Owner reference'
