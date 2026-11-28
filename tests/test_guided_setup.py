@@ -178,6 +178,87 @@ def test_native_record_save_answers_relevance_after_settings_commit(guide_journe
                for answer in j.state()['answers'].values())
 
 
+def test_picker_saves_only_selected_types_and_opens_information(guide_journey, monkeypatch):
+    from tests.test_setup_forms_database import FORWARD
+    j = guide_journey
+    j.execute('alter table requirement_instances add column if not exists data jsonb, add column if not exists archived_at timestamptz')
+    j.execute(FORWARD.read_text(encoding='utf8'))
+    original = j.rpc.rpc
+    monkeypatch.setattr(j.rpc, 'rpc', lambda name, args: SimpleNamespace(execute=lambda: j.rpc.execute(name, args))
+                        if name == 'save_setup_form_checked' else original(name, args))
+    snapshot = j.query('select setup_form_snapshot(%s,%s)', j.tenant, 'dependants')[0]
+    path = '/app/setup/guide/record-types?revision=' + str(j.state()['revision'])
+    def post(names):
+        return j.http.post(path, data=dict(settings_snapshot=json.dumps(snapshot), labels=names), follow_redirects=False)
+    for invalid in ([], ['Site', 'site'], ['Site', 'Unit', 'Supplier', 'Planner']):
+        assert post(invalid).status_code == 400
+    response = post(['Site', 'Unit'])
+    assert response.status_code == 303, response.text
+    assert response.headers['location'] == '/app/crm/fields'
+    context = onboarding_state.load(j.ctx)
+    assert [row['label'] for row in sorted(context['groups'], key=lambda row: row['display_order'])] == ['Site', 'Unit']
+    assert all(not row['fields'] for row in context['groups'])
+    assert context['state']['guide']['current'] == 'relevance.records.information'
+    assert post(['Site']).status_code == 409
+    j.guide_action('relevance', 'off')
+    assert j.state()['guide']['current'] == 'relevance.records.progress'
+    j.guide_action('relevance', 'needed')
+    progress = j.state()['guide']
+    assert progress['stages_first']
+    assert progress['current'] == 'crm_settings/stage'
+
+
+def test_picker_preserves_existing_fields_and_rejects_a_stale_snapshot(guide_journey, monkeypatch):
+    from tests.test_setup_forms_database import FORWARD
+    j = guide_journey
+    j.execute('alter table requirement_instances add column if not exists data jsonb, add column if not exists archived_at timestamptz')
+    j.execute(FORWARD.read_text(encoding='utf8'))
+    original = j.rpc.rpc
+    monkeypatch.setattr(j.rpc, 'rpc', lambda name, args: SimpleNamespace(execute=lambda: j.rpc.execute(name, args))
+                        if name == 'save_setup_form_checked' else original(name, args))
+    def snapshot():
+        return json.dumps(j.query('select setup_form_snapshot(%s,%s)', j.tenant, 'dependants')[0])
+    path = '/app/setup/guide/record-types?revision=' + str(j.state()['revision'])
+    before = snapshot()
+    field = [dict(label='Reference', key='reference', type='text', durability='once')]
+    j.execute('insert into requirement_groups(id,tenant_id,label,label_plural,cardinality,fields,display_order) '
+              'values(gen_random_uuid(),%s,%s,%s,%s,%s,0)', j.tenant, 'Site', 'Sites', 'one', json.dumps(field))
+    response = j.http.post(path, data=dict(settings_snapshot=before, labels=['Unit']), follow_redirects=False)
+    assert response.status_code == 409
+    response = j.http.post(path, data=dict(settings_snapshot=snapshot(), labels=['Unit']), follow_redirects=False)
+    assert response.status_code == 303
+    assert j.query('select label,cardinality,fields from requirement_groups where tenant_id=%s order by display_order',
+                   j.tenant, all=True) == [('Site', 'one', field), ('Unit', 'many', [])]
+
+
+def test_picked_record_types_get_separate_field_and_progress_suggestions():
+    from app import setup_draft
+    state = dict(guide=dict(decisions={'dependants/group': 'applied'}, drafts={'dependants/field': 'reviewed'}))
+    stop = dict(kind='decision', page='dependants', id='dependants/field')
+    assert not setup_draft.draftable(state, stop)
+    assert setup_draft.draftable(state, {**stop, 'id': 'dependants/ladder'})
+
+
+def test_record_options_require_owner_evidence(monkeypatch):
+    import asyncio
+    from app import setup_draft
+    async def create(**kwargs):
+        assert 'We inspect units on customer sites.' in kwargs['messages'][0]['content']
+        options = [dict(label=label, reason='Keep its inspection history.', signal_id=source)
+                   for label, source in [('Site', 'business:business_brief'), ('Unit', 'business:business_brief'),
+                                         ('unit', 'business:business_brief'), ('Venue', 'industry')]]
+        return SimpleNamespace(model='synthetic', usage={}, content=[SimpleNamespace(type='text', text=json.dumps(dict(options=options)))])
+    monkeypatch.setattr(llm, 'create', create)
+    monkeypatch.setattr(concierge, 'client', lambda: None)
+    monkeypatch.setattr(usage, 'record_anthropic', lambda *args, **kw: None)
+    pack = dict(signals=[], gaps=[], date_sources=[], evidence_revision='1')
+    assert asyncio.run(setup_draft.record_type_options('tenant', pack, [], 3)) == []
+    pack['signals'].append(dict(id='business:business_brief', kind='business', trust='owner_submitted',
+                                text='We inspect units on customer sites.'))
+    result = asyncio.run(setup_draft.record_type_options('tenant', pack, [], 3))
+    assert [row['label'] for row in result] == ['Site', 'Unit']
+
+
 def test_explicit_yes_then_private_contact_field_reaches_review(guide_journey, monkeypatch):
     j = guide_journey
     j.guide_action('relevance', 'off')
@@ -1133,13 +1214,13 @@ def test_guided_stream_scrolls_without_scrollbar_chrome():
     assert '.guided-stream::-webkit-scrollbar{display:none}' in css
 
 
-def test_question_leads_the_thread_and_actions_stay_above_the_composer():
+def test_records_question_follows_its_context_and_actions_stay_above_the_composer():
     js=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.js').read_text(encoding='utf-8')
     css=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.css').read_text(encoding='utf-8')
     assert "parent.insertBefore(navigation,parent.querySelector('#bc-form'))" in js
     assert "stream.appendChild(navigation)" not in js
     assert "var choiceQuestion=stop.kind==='relevance'||stop.kind==='need'" in js
-    assert "if(choiceQuestion)host.prepend(el('p',stop.question,'guided-ask'))" in js
+    assert "if((stop.substep || '').startsWith('records.'))host.appendChild(question)" in js
     assert "if(secondary.childElementCount)pinned.push(more)" in js
     assert 'Pause setup' not in js and "e.key==='Escape'" not in js
     nav=css.split('.guided-navigation{')[1].split('}')[0]
