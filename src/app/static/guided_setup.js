@@ -194,6 +194,8 @@
         document.getElementById('record-type-choice').action='/app/setup/guide/related-records?revision='+state.revision;
       } else submit.removeAttribute('formaction');
     }
+    var picker=window.Blam8RecordPicker;
+    if(picker)picker.show(Boolean(onRecords),state && state.revision,request);
     ensureHost();if(!host)return;
     var oldNext=document.querySelector('#bc-form .guided-composer-next');
     if(oldNext)oldNext.remove();
@@ -230,6 +232,11 @@
     var choiceQuestion=stop.kind==='relevance'||stop.kind==='need';
     var prices=state.price_reference, pricingQuestion=prices&&prices.current;
     var reviewingExample=stop.question_id==='diary.example' && state.discovery && state.discovery.prefill && state.discovery.prefill.value!=null;
+    function addQuestion(text){
+      var question=el('p',text,'guided-ask');
+      if((stop.substep || '').startsWith('records.'))host.appendChild(question);
+      else host.prepend(question);
+    }
     if(pricingQuestion)host.appendChild(el('p',prices.saved?'Review your saved prices':'Do these prices from your Knowledge note still apply?'));
     else if(reviewingExample)host.appendChild(el('p','Review your example entry'));
     else if((stop.decision_id||stop.id)==='crm_settings/quiet_days' && decision==='applied'){
@@ -241,10 +248,19 @@
     else if((!pending||stop.kind==='explanation')&&(!choiceQuestion||decision==='applied'||decision==='cancelled')){
       var promptText=stop.kind==='explanation'?stop.question:decision==='applied'?(stop.id==='crm_fields/contact_field'?'Your contact fields were saved. Next, review Companies.':'The displayed changes were saved.'):
         decision==='cancelled'?'You left these suggestions. Next moves on without saving them.':stop.question;
-      if(promptText===stop.question)host.prepend(el('p',promptText,'guided-ask'));
+      if(promptText===stop.question){if(!choiceQuestion)addQuestion(promptText);}
       else host.appendChild(el('p',promptText));
     }
-    if(choiceQuestion)host.prepend(el('p',stop.question,'guided-ask'));
+    if(choiceQuestion){
+      var question=stop.question;
+      if(onRecords && picker)question='Which record types would you like to keep?';
+      if(stop.id==='relevance.records.information'){
+        var types=(state.scopes || []).filter(function(scope){return scope.type==='record_group';});
+        if(types.length)question='Would you like to keep extra details about customers or these records: '+
+          types.map(function(type){return type.label;}).join(', ')+'?';
+      }
+      addQuestion(question);
+    }
     if(stop.kind==='explanation'&&decision)host.appendChild(el('p',decision==='applied'?'The displayed changes were saved.':
       decision==='cancelled'?'You left these suggestions. The page shows its current settings.':
       decision==='partial'?'Some choices were saved and others left. Review their receipts in the setup record.':'','guided-why'));
@@ -316,7 +332,11 @@
       actions.appendChild(button('Start guided setup',function(){action('start');},true));
     }else if(stop.kind==='relevance'||stop.kind==='need'){
       var operation=stop.kind==='need'?'need':'relevance';
-      actions.appendChild(button('Needed',function(){action(operation,'needed');},true));
+      if(onRecords && picker){
+        picker.mount(host);
+        placeNext(button('Next',picker.submit,true),true);
+        picker.sync();
+      }else actions.appendChild(button('Needed',function(){action(operation,'needed');},true));
       actions.appendChild(button('Not needed',function(){action(operation,'off');}));
       actions.appendChild(button('Decide later',function(){action(operation,'deferred');}));
     }else if(stop.kind==='review'){

@@ -133,6 +133,15 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
   </form>
   {% endif %}
+  {% if guided_setup_meta %}
+  <section id="record-picker" hidden data-max="{{ max_groups }}"
+           data-saved="{{ groups|map(attribute='label')|list|tojson|forceescape }}">
+    <h2 class="font-semibold text-navy">Record types</h2>
+    <p class="text-sm text-slate-500">Choose the people, places or items to keep alongside each customer.</p>
+    <div data-picker-body></div>
+    <div data-picker-actions class="flex flex-wrap items-center gap-2"></div>
+  </section>
+  {% endif %}
   <form method="post" action="/app/diary/dependants" id="dep-form" data-guided-editor="dependants" data-max-fields="{{ max_fields }}">
     <input type="hidden" name="settings_snapshot" value="{{ settings_snapshot|default({})|tojson|forceescape }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
@@ -152,9 +161,9 @@
       {% if guided_setup_meta %}
       <div data-record-type-choice {% if not choosing_records %}hidden{% endif %}>
         <div class="flex flex-wrap items-center gap-2">
-          {% if groups %}<button form="record-type-choice" name="choice" value="needed" class="rounded-lg border px-3 py-1.5 text-sm">Continue with saved record types</button>{% endif %}
-          <button form="record-type-choice" name="choice" value="off" class="rounded-lg border px-3 py-1.5 text-sm">Not needed</button>
-          <button form="record-type-choice" name="choice" value="deferred" class="rounded-lg border px-3 py-1.5 text-sm">Decide later</button>
+          {% if groups %}<button form="record-type-choice" name="choice" value="needed" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Continue with saved record types</button>{% endif %}
+          <button form="record-type-choice" name="choice" value="off" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Not needed</button>
+          <button form="record-type-choice" name="choice" value="deferred" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Decide later</button>
         </div>
         <p class="mt-1 text-xs text-slate-500">Decide later marks this as For later in the Records and workflows review.</p>
       </div>
@@ -250,7 +259,8 @@
   // The add button gives way to the limit only once a kind is full.
   function fieldLimit(g) {
     var count = g.querySelectorAll(".dep-field").length;
-    g.querySelector('[name="g_label"]').setCustomValidity(count ? "" : "Add a detail to keep on this record type.");
+    var savedType = g.querySelector('[name="g_id"]').value;
+    g.querySelector('[name="g_label"]').setCustomValidity(count || savedType ? "" : "Add a detail to keep on this record type.");
     var full = count >= maxFields;
     g.querySelector(".add-field").hidden = full;
     g.querySelector(".dep-field-limit").hidden = !full;
@@ -301,4 +311,5 @@
   });
 })();
 </script>
+{% if guided_setup_meta %}<script src="/static/guided_record_picker.js"></script>{% endif %}
 {% endblock %}

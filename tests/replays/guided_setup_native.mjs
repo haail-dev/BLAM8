@@ -44,10 +44,28 @@ async function shot(name){
  const expectedStep=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?4:['charges','knowledge_conflict'].includes(area)?6:5;
  assert((await evaluate('document.querySelector("[data-current-step]").getAttribute("aria-label")')).startsWith('Step '+expectedStep+':'));
  }
+async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
- if(area.startsWith('handoff')){
+ if(area==='picker'){
+   const form='#record-picker', chat='.guided-question .record-options';
+   await until('document.querySelectorAll("#record-picker input[type=checkbox]").length===2 && window.Blam8DeviceSync?.isReady()');
+   assert(await evaluate(`(()=>{const question=document.querySelector('.guided-ask');
+     return document.querySelector('.guided-context').compareDocumentPosition(question)&Node.DOCUMENT_POSITION_FOLLOWING;})()`));
+   assert(await evaluate('!document.querySelector("#progress").checkVisibility()'));
+   await click(chat+' input[data-record-index="0"]');
+   assert(await evaluate('document.querySelector("#record-picker input").checked'));
+   await click(form+' button:nth-child(2)');
+   await type(form+' input[type=text]','Location');
+   await click(form+' input[data-record-index="1"]');
+   await click(chat+' input[data-record-index="1"]');
+   await click(chat+' [data-add-type]');
+   await type(chat+' input[type=text][data-record-index="2"]','Equipment');
+   await click('#bc-form .guided-composer-next');
+   await until('location.pathname==="/app/crm/fields" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.information"');
+   return;
+ }else if(area.startsWith('handoff')){
    await until('document.querySelector("[data-onb-continue]") && window.Blam8DeviceSync?.isReady() && window.Blam8OnboardingJourney?.read(0).ready');
    const chrome=await evaluate(`(()=>{const header=document.querySelector('header[data-bc-full-width]');return {brand:header.querySelector('[data-onboarding-brand]').textContent,height:header.getBoundingClientRect().height,background:getComputedStyle(document.body).backgroundColor,steps:document.querySelectorAll('[data-step-name-toggle]').length};})()`);
    if(area==='handoff_assistant'){
@@ -523,3 +541,5 @@ try{
  assert(await evaluate(`document.querySelector('[data-tuning-step="diary"] [data-step-name-toggle]').getAttribute('aria-expanded')==='true' && document.querySelectorAll('[data-current-step]').length===1`));
  assert.equal(await evaluate('location.href'),beforeProgress);
 }catch(e){try{await shot('failure');fs.writeFileSync(output+'/failure-geometry.json',JSON.stringify(await evaluate('({main:document.querySelector("main")?.getBoundingClientRect().toJSON(),panel:document.getElementById("bc-panel")?.getBoundingClientRect().toJSON(),height:innerHeight,width:innerWidth})'),null,2));}catch(_){}throw e;}finally{socket.close();}
+}
+await replay();

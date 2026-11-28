@@ -32,7 +32,7 @@ def test_real_diary_projections_edits_accept_and_device_restore(guide_journey,mo
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,'diary')
 
 
-@pytest.mark.parametrize('area,width,height,theme',[('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
+@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
 def test_records_and_charges_real_native_decision_journeys(guide_journey,monkeypatch,tmp_path,area,width,height,theme):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,area)
 
@@ -117,6 +117,13 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             reminder=next(line for line in j.row('tenant_config',j.tenant)['setup_cards']['crm_settings']['lines'] if line['name']=='setting')
             accept_current(j,'crm_settings',[reminder['id']])
             assert j.state()['guide']['current']=='crm_settings/stage'
+    elif area=='picker':
+        from app import setup_draft
+        path='/app/diary/dependants';view=dashboard.diary_dependants
+        async def options(*args):
+            return [dict(label=label, reason='Keep details for each one.') for label in ('Site', 'Unit')]
+        monkeypatch.setattr(setup_draft,'record_type_options',options)
+        proposed=[]
     elif area=='records':
         j.move('dependants/field');path='/app/diary/dependants';view=dashboard.diary_dependants
         proposed=change('dependants',0,[dict(name='group',fields={'label':'Item','plural':'Items','cardinality':'many'}),
@@ -182,6 +189,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             return response
         return page
     views={path:view}
+    if area=='picker':views['/app/crm/fields']=dashboard.crm_fields_page
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/diary/dependants':dashboard.diary_dependants,
         '/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page,
@@ -261,6 +269,10 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             saved=j.query('select name from crm_stages where tenant_id=%s order by name',j.tenant,all=True)
             assert saved==[('Booked',),('Declined',),('New enquiry',),('Quote sent',)]
             assert j.state()['guide']['decisions']['crm_settings/stage']=='applied'
+        elif area=='picker':
+            saved=j.query('select label from requirement_groups where tenant_id=%s order by display_order',j.tenant,all=True)
+            assert saved==[('Location',),('Equipment',)]
+            assert j.state()['guide']['current']=='relevance.records.information'
         elif area=='records':
             saved=j.query('select to_jsonb(g) from requirement_groups g where tenant_id=%s',j.tenant,all=True)
             assert len(saved)==1 and saved[0][0]['fields'][0]['label']=='Owner reference'

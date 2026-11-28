@@ -117,7 +117,7 @@ def clean_field(f) -> dict | None:
 def clean_group(g) -> dict | None:
     """One group definition, validated: the operator's singular word, its
     plural, one-or-many per contact, and up to MAX_FIELDS fields (deduped
-    by label). None when there is no label or no field."""
+    by label). A saved type may still be waiting for its first detail."""
     if not isinstance(g, dict):
         return None
     label = " ".join(str(g.get("label") or "").split())[:_MAX_LABEL]
@@ -132,7 +132,7 @@ def clean_group(g) -> dict | None:
         fields.append(cf)
         if len(fields) >= MAX_FIELDS:
             break
-    if not fields:
+    if not fields and not g.get("id"):
         return None
     card = str(g.get("cardinality") or "many").strip().lower()
     out = {"label": label,

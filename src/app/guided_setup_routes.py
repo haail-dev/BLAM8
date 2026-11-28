@@ -31,6 +31,10 @@ class Action(BaseModel):
     scope_id: str | None = Field(default=None, max_length=80)
 
 
+class RecordOptionsRequest(BaseModel):
+    revision: int = Field(strict=True, ge=0)
+
+
 class HistoryTurn(BaseModel):
     model_config = ConfigDict(extra='forbid')
     role: Literal['user','assistant']
@@ -148,6 +152,11 @@ def record_choice_redirect(ctx, context, choice):
         _, answered = guide.current(updated, 'question.records.relationships')
         state['guide']['decisions'][answered['id']] = 'answered'
         _move(updated, state, answered, 1, ctx.user_id)
+    if choice == 'needed' and state['guide']['current'] == 'dependants/group':
+        updated = {**context, 'state': state}
+        _, group_stop = guide.current(updated, 'dependants/group')
+        state['guide']['decisions'][group_stop['id']] = 'applied'
+        _move(updated, state, group_stop, 1, ctx.user_id)
     result = save(ctx, context, state, prepare_known_choice(ctx, context, state))
     target = result['stop']['href']
     if result['guide']['status'] == 'paused' and result['stop'].get('substep'):
@@ -159,6 +168,49 @@ def record_choice_redirect(ctx, context, choice):
 def related_records_choice(revision: int, choice: Literal['off', 'deferred', 'needed'] = Form(...),
                            ctx: TenantCtx = Depends(require_onboarded)):
     return record_choice_redirect(ctx, records_choice_context(ctx, revision), choice)
+
+
+@router.post('/record-type-options', dependencies=[Depends(require_csrf_header)])
+async def record_type_options(body: RecordOptionsRequest, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import requirement_groups, setup_draft
+    context = records_choice_context(ctx, body.revision)
+    available = requirement_groups.MAX_GROUPS - len(context['groups'])
+    if available <= 0:
+        return {'options': []}
+    pack = setup_context.build(_with_knowledge(ctx, context))
+    return {'options': await setup_draft.record_type_options(ctx.tenant_id, pack, context['groups'], available)}
+
+
+@router.post('/record-types', dependencies=[Depends(require_csrf)])
+def save_record_types(revision: int, labels: list[str] = Form([]), settings_snapshot: str = Form(...),
+                      ctx: TenantCtx = Depends(require_onboarded)):
+    from app import requirement_groups as groups, setup_forms
+    records_choice_context(ctx, revision)
+    expected = setup_forms.parse(settings_snapshot, 'dependants')
+    existing = expected['groups']
+    seen = {groups._norm(row['label']) for row in existing}
+    names = [' '.join(label.split()) for label in labels]
+    if not names and not existing:
+        raise HTTPException(400, 'Choose a record type or add your own.')
+    if len(existing) + len(names) > groups.MAX_GROUPS:
+        raise HTTPException(400, f'Choose up to {groups.MAX_GROUPS} record types.')
+    operations = []
+    order = max((row.get('display_order') or 0 for row in existing), default=-1)
+    for index, name in enumerate(names, start=1):
+        key = groups._norm(name)
+        if not key or key in seen or len(name) > 60:
+            raise HTTPException(400, 'Give each record type a distinct name of up to 60 characters.')
+        seen.add(key)
+        operations.append(setup_forms.operation('requirement_groups', dict(label=name,
+            label_plural=groups._plural(name), cardinality='many', fields=[], display_order=order + index)))
+    # Compare the snapshot even when continuing with only previously saved types.
+    setup_forms.save(ctx, 'dependants', expected, operations)
+    try:
+        return record_choice_redirect(ctx, records_choice_context(ctx, revision), 'needed')
+    except HTTPException as exc:
+        if exc.status_code not in (409, 503):
+            raise
+        return RedirectResponse('/app/diary/dependants?dependants=saved&guide=retry', status_code=303)
 
 
 @router.get('')
@@ -586,15 +638,17 @@ async def draft(body: Action, ctx: TenantCtx = Depends(require_onboarded)):
     if page in ('crm_fields', 'crm_settings') and 'crm' not in context['modules']:
         return dict(**guide.describe(context), reply='', fallback=False)
     pack = setup_context.build(context)
+    draft_key = setup_draft.draft_key(context['state'], stop)
     try:
-        data, msg = await setup_draft.draft(ctx.tenant_id, page, cards, body_path(stop), context['cfg'], pack)
+        data, msg = await setup_draft.draft(ctx.tenant_id, page, cards, body_path(stop), context['cfg'], pack,
+                                          focus=draft_key)
         usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
     except Exception:
         log.exception('Guided setup draft failed for %s', page)
         data = None
     latest = context_for(ctx, body.revision)
     state = deepcopy(latest['state'])
-    state['guide'].setdefault('drafts', {})[page] = pack['evidence_revision']
+    state['guide'].setdefault('drafts', {})[draft_key] = pack['evidence_revision']
     if not data:
         return dict(**save(ctx, latest, state), reply='', fallback=True)
     reply = (data.get('reply') or '').strip()
@@ -816,6 +870,9 @@ def apply_guide_choice(context, state, stop, choice, user_id):
         needs[stop['need']] = choice == 'needed'
     elif stop['kind'] == 'relevance':
         capability = stop['capability']
+        if (stop['id'] == 'relevance.records.progress' and choice == 'needed' and 'crm' in context['modules']
+                and current['decisions'].get('dependants/group') == 'applied'):
+            current['stages_first'] = True
         state['capabilities'][capability] = choice
         for sid, sub in contract.SUBSTEPS.items():
             if sub[3] == capability:

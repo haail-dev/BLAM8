@@ -47,6 +47,7 @@ SOURCE_CAPABILITIES = {
     'src/app/setup_draft.py': 'product.help',
     'src/app/guided_setup_routes.py': 'product.help',
     'src/app/static/guided_setup.js': 'product.help',
+    'src/app/static/guided_record_picker.js': 'product.help',
     'src/app/static/guided_setup.css': 'product.help',
     'src/app/static/proposal_forms.js': 'product.help',
     'src/app/templates/app/guided_setup.html': 'product.help',
@@ -87,6 +88,7 @@ SOURCE_CAPABILITIES = {
     'src/app/static/voice-gptlive.js': 'owner.assistant',
     'src/app/gptlive.py': 'owner.assistant',
     'src/app/templates/app/diary_dependants.html': 'subjects',
+    'src/app/requirement_groups.py': 'subjects',
     'src/app/templates/app/invoice_settings.html': 'money',
     # Sign-in for the installed iOS apps (docs/architecture/native-sign-in.md).
     'src/app/auth_routes.py': 'installable',

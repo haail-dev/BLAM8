@@ -148,3 +148,16 @@
 #mailbox-providers:has([value="google"]:checked) [data-provider-panel="google"],
 #mailbox-providers:has([value="microsoft"]:checked) [data-provider-panel="microsoft"]{display:block}
 .mailbox-connect,#mailbox-providers #gmail-invite-btn{display:block;text-align:center;width:100%;padding:.7rem 1rem;border-radius:.5rem;background:#2455df;color:white;font-weight:600}
+
+#record-picker:not([hidden]) { display: grid; gap: .75rem; }
+.related-records:has(#record-picker:not([hidden])) #dep-form { display: none; }
+.record-options-card { display: grid; gap: .6rem; padding: .75rem; border: 1px solid rgb(var(--c-bd-slate-200)); border-radius: .65rem; }
+.guided-question .record-options-card { border-color: #5075aa; }
+.record-options label { display: inline-flex; align-items: center; gap: .45rem; margin-right: .7rem; }
+.record-options input[type="text"] { width: 100%; min-width: 0; padding: .3rem .5rem; border: 1px solid rgb(var(--c-bd-slate-200)); border-radius: .35rem; }
+.record-options p { font-size: .8rem; color: var(--guided-muted); }
+.record-options button { justify-self: start; }
+.record-options [role="status"]:empty { display: none; }
+
+#record-picker [value="needed"] { display: none; }
+.record-options-card strong { font-size: .8rem; }
