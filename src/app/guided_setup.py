@@ -528,6 +528,22 @@ def can_finish_progress(context, stop, following):
                         for s in steps(context) if s.get('substep') == 'records.progress'))
 
 
+def progress_picker_phase(context):
+    state = context['state']
+    progress = state.get('guide') or {}
+    stop = progress.get('current')
+    if ('crm' not in context['modules'] or progress.get('status') not in ('active', 'paused')
+            or stop not in ('relevance.records.progress', 'crm_settings/quiet_days')):
+        return None
+    card = (context['config'].get('setup_cards') or {}).get('crm_settings') or {}
+    if any(line['status'] in ('held', 'proposed') for line in card.get('lines', [])) or review_blocker(state, 'records.progress'):
+        return None
+    if stop == 'relevance.records.progress':
+        return 'stages'
+    if progress.get('progress_picker'):
+        return 'quiet'
+
+
 def describe(context):
     guide = read(context['state'])
     if not guide:
@@ -555,7 +571,9 @@ def describe(context):
     unresolved=unresolved_required(context,stop['substep']) if reviewing else []
     field_review = stop['id'] == 'review.records.information' and 'crm' in context['modules']
     from app import record_field_picker
-    return dict(section=section, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
+    picker_phase = progress_picker_phase(context)
+    goal = context['config'].get('goals') if picker_phase == 'stages' else None
+    return dict(section=section, progress_picker=picker_phase, progress_goal=goal if isinstance(goal, str) else None, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
         field_review=field_review, finish_progress=can_finish_progress(context,stop,sequence[index+1:]), progress=[dict(key=g['key'], done=g['done']) for g in groups],
         unresolved=[dict(id=s['id'],title=s['question'] if s['kind'] in ('fact', 'need', 'relevance') else s['title'])
                     for s in sequence if s['id'] in unresolved],

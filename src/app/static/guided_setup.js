@@ -119,6 +119,10 @@
   }
   function syncNextAvailability(){
     var next=document.querySelector('#bc-form .guided-composer-next');
+    if(next && next.hasAttribute('data-progress-choice')){
+      if(!busy)window.Blam8ProgressPicker.sync();
+      return;
+    }
     if(next && next.hasAttribute('data-field-picker-next')){
       if(!busy)window.Blam8FieldPicker.sync();
       return;
@@ -142,7 +146,7 @@
     notice.textContent='You still have suggested settings to review. Accept the changes, edit them, or choose Leave to dismiss them.';
   }
   function controlsBusy(on){if(host)document.querySelectorAll('.guided-question button,.guided-navigation button,.guided-composer-next').forEach(function(b){b.disabled=on;});
-    if(!on && document.querySelector('#bc-form [data-record-picker-next],#bc-form [data-field-picker-next]'))syncNextAvailability();
+    if(!on && document.querySelector('#bc-form [data-record-picker-next],#bc-form [data-field-picker-next],#bc-form [data-progress-choice]'))syncNextAvailability();
     document.querySelectorAll('[data-guided-start],[data-guided-entry]').forEach(function(b){b.disabled=on;});}
   function note(text){if(status)status.textContent=text;
     var intro=document.querySelector('[data-guided-intro-status]');if(intro&&!active())intro.textContent=text;}
@@ -205,6 +209,9 @@
     }
     var picker=window.Blam8RecordPicker;
     if(picker)picker.show(Boolean(onRecords),state && state.revision,request);
+    var progressPicker=window.Blam8ProgressPicker;
+    var progressView=progressPicker && state && state.progress_picker;
+    if(progressPicker)progressPicker.show(progressView,state && state.revision,request);
     var fieldPicker=window.Blam8FieldPicker;
     var fieldView=fieldPicker && state && state.field_picker;
     if(fieldPicker)fieldPicker.show(fieldView,state && state.revision,request);
@@ -228,11 +235,17 @@
     var stop=state.stop;
     var sectionNumber=state.section?{A:1,B:2,C:3}[state.section.badge]:null;
     host.appendChild(el('p',state.section?state.section.group+(sectionNumber?' · Section '+sectionNumber+' of 3':''):'Guided setup','guided-progress'));
-    if(state.section&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
+    if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
     var fieldSnapshot=state.field_review && document.getElementById('saved-record-field-review');
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
-    host.appendChild(el('p',emptyFields?'Choose what to track':stop.title,'guided-title'));
+    host.appendChild(el('p',progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
     var contextText=stop.description || (['relevance','fact'].includes(stop.kind) && sectionContext[stop.substep]);
+    if(progressView){
+      var records=(state.scopes||[]).filter(function(s){return s.type==='record_group';}).map(function(s){return s.label;});
+      var goal=state.progress_goal && state.progress_goal.trim();
+      contextText=progressView==='quiet'?'Choose when BLAM8 flags a quiet contact for you to follow up.':
+        [goal && goal.length<=120?'Your goal: '+goal+'.':'',records.length?'You chose to track '+records.join(', ')+'.':''].filter(Boolean).join(' ') || 'Choose how you track an enquiry from first contact to its outcome.';
+    }
     if(fieldView)contextText=fieldView.label?'You chose to keep a record for each '+fieldView.label+'.':'Choose the details to remember when a customer shares them.';
     if(contextText)host.appendChild(el('p',contextText,'guided-context'));
     var viewPage=button(document.body.classList.contains('guided-page-expanded')?'Return to conversation':'Expand page',function(){
@@ -250,7 +263,8 @@
       if((stop.substep || '').startsWith('records.'))host.appendChild(question);
       else host.prepend(question);
     }
-    if(pricingQuestion)host.appendChild(el('p',prices.saved?'Review your saved prices':'Do these prices from your Knowledge note still apply?'));
+    if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
+    else if(pricingQuestion)host.appendChild(el('p',prices.saved?'Review your saved prices':'Do these prices from your Knowledge note still apply?'));
     else if(reviewingExample)host.appendChild(el('p','Review your example entry'));
     else if((stop.decision_id||stop.id)==='crm_settings/quiet_days' && decision==='applied'){
       host.appendChild(el('p',state.guide.stages_first?'Your follow-up reminder is saved.':'Your follow-up reminder is saved. Next, review your pipeline stages.'));
@@ -264,7 +278,7 @@
       if(promptText===stop.question){if(!choiceQuestion)addQuestion(promptText);}
       else host.appendChild(el('p',promptText));
     }
-    if(choiceQuestion){
+    if(choiceQuestion&&!progressView){
       var question=stop.question;
       if(onRecords && picker)question='Which record types would you like to keep?';
       if(fieldView)question=fieldView.label?'Which details would you like to keep about '+fieldView.label+' and your customers?':'Which customer details would you like to keep?';
@@ -344,6 +358,15 @@
     var secondary=el('div',null,'guided-actions');more.appendChild(secondary);
     if(stop.kind==='intro'){
       actions.appendChild(button('Start guided setup',function(){action('start');},true));
+    }else if(progressView){
+      progressPicker.mount(host);
+      var progressNext=button('Next',function(){progressPicker.submit('needed');},true);
+      progressNext.dataset.progressChoice='needed';
+      placeNext(progressNext,true);
+      ['off','deferred'].forEach(function(choice){
+        var control=button(choice==='off'?progressPicker.secondaryLabel():'Decide later',function(){progressPicker.submit(choice);});
+        control.dataset.progressChoice=choice;actions.appendChild(control);
+      });
     }else if(fieldView){
       fieldPicker.mount(host);
       var fieldsNext=button('Next',function(){fieldPicker.submit('needed');},true);
@@ -414,9 +437,6 @@
         }
         if(state.draft&&!pending&&drafting!==stop.id&&!busy)requestDraft(stop);
       }
-    }
-    if(stop.id==='relevance.records.progress' && state.guide.decisions['review.records.information']==='reviewed'){
-      secondary.appendChild(button('Review record fields again',function(){action('reopen_record_fields');}));
     }
     if(state.guide.knowledge_unavailable){
       host.appendChild(el('p','Reviewed Knowledge could not be loaded. Your existing answers are kept.','guided-why'));

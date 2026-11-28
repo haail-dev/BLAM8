@@ -309,6 +309,121 @@ def save_record_fields(body: FieldPickerSave, ctx: TenantCtx = Depends(require_o
     return dict(href=result['stop']['href'])
 
 
+class ProgressPickerRequest(RecordOptionsRequest):
+    phase: Literal['stages', 'quiet']
+
+
+class PipelineStage(BaseModel):
+    label: str = Field(min_length=1, max_length=60)
+    stage_type: Literal['active', 'won', 'lost', 'dormant']
+
+
+class ProgressPickerSave(ProgressPickerRequest):
+    choice: Literal['needed', 'off', 'deferred']
+    stages: list[PipelineStage] = Field(default_factory=list, max_length=40)
+    days: int | None = Field(default=None, strict=True, ge=1, le=365)
+    settings_snapshot: str = Field(max_length=2000000)
+
+
+def progress_context(ctx, body):
+    context = context_for(ctx, body.revision)
+    if guide.progress_picker_phase(context) != body.phase:
+        raise HTTPException(409, 'Your current question changed. Reload to continue.')
+    return context
+
+
+@router.post('/progress-options', dependencies=[Depends(require_csrf_header)])
+async def progress_options(body: ProgressPickerRequest, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import setup_draft, setup_forms
+    context = progress_context(ctx, body)
+    pack = setup_context.build(_with_knowledge(ctx, context))
+    saved = setup_forms.load(ctx, 'crm_settings')
+    return dict(options=await setup_draft.progress_options(ctx.tenant_id, pack, body.phase,
+                                                          [s['name'] for s in saved['stages']]))
+
+
+def progress_card(ctx, context, snapshot, changes):
+    if not changes:
+        return None
+    page = 'crm_settings'
+    previous = (context['config'].get('setup_cards') or {}).get(page)
+    revision = (previous or {}).get('revision', 0)
+    turn = str(uuid4())
+    for change in changes:
+        change['sources'] = {key: dict(kind='owner_said', reference='Confirmed in Progress and follow-up')
+                             for key in change['fields']}
+    draft = setup_cards.change(page, previous, revision, turn, changes)
+    ids = [line['id'] for line in draft['lines'] if line['status'] == 'proposed']
+    accepted, patch = setup_cards.accept(draft, draft['revision'], turn, ids, snapshot, actor=ctx.user_id)
+    # The draft only existed in memory. Persist one accepted revision with the guide move.
+    accepted['revision'] = revision + 1
+    return dict(page=page, revision=revision, card=accepted, expected_settings=snapshot, settings_patch=patch)
+
+
+@router.post('/progress-choice', dependencies=[Depends(require_csrf_header)])
+def progress_choice(body: ProgressPickerSave, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import diary_discovery, setup_forms
+    context = progress_context(ctx, body)
+    snapshot = setup_forms.parse(body.settings_snapshot, 'crm_settings')
+    if snapshot != setup_forms.load(ctx, 'crm_settings'):
+        raise HTTPException(409, 'CRM settings changed. Reload to see the saved choices.')
+    if ((body.choice != 'needed' and (body.stages or body.days is not None))
+            or (body.phase == 'quiet' and body.stages) or (body.phase == 'stages' and body.days is not None)):
+        raise HTTPException(400, 'Submit only the current question.')
+    state = deepcopy(context['state'])
+    progress = state['guide']
+    decisions = progress['decisions']
+    changes = []
+    if body.phase == 'stages':
+        if body.choice == 'needed' and not (snapshot['stages'] or body.stages):
+            raise HTTPException(400, 'Select a stage or choose Not needed.')
+        names = {s['name'].strip().casefold() for s in snapshot['stages']}
+        order = max((s['display_order'] for s in snapshot['stages']), default=0)
+        for stage in body.stages:
+            name = stage.label.strip()
+            if not name or name.casefold() in names:
+                raise HTTPException(400, 'Give each stage a distinct name.')
+            names.add(name.casefold())
+            order += 1
+            changes.append(dict(op='append', name='stage', fields=dict(name=name, stage_type=stage.stage_type, display_order=order)))
+        progress['stages_first'] = True
+        if body.choice == 'deferred':
+            apply_guide_choice(context, state, guide.current(context, progress['current'])[1], 'deferred', ctx.user_id)
+        else:
+            progress['progress_picker'] = True
+            state['capabilities']['lifecycle'] = 'needed'
+            decisions['relevance.records.progress'] = 'needed'
+            decisions['crm_settings/stage'] = 'applied' if changes else 'reviewed_unchanged' if snapshot['stages'] else 'not_applicable'
+            _set_position(progress, guide.registry()['crm_settings/quiet_days'])
+    else:
+        if body.choice == 'needed':
+            if body.days is None:
+                raise HTTPException(400, 'Choose the number of days before the reminder.')
+            if body.days != snapshot['quiet_days']:
+                changes.append(dict(op='append', name='setting', fields=dict(key='quiet_days', value=body.days)))
+        decisions['crm_settings/quiet_days'] = 'applied' if changes else 'deferred' if body.choice == 'deferred' else 'reviewed_unchanged'
+        progress.pop('progress_picker', None)
+        current_context = {**context, 'state': state}
+        sequence = guide.steps(current_context)
+        boundary = next(i for i, stop in enumerate(sequence) if stop['id'] == 'review.records.progress')
+        if guide.unresolved_required(current_context, 'records.progress'):
+            _set_position(progress, sequence[boundary])
+            progress['manual_review'] = sequence[boundary]['id']
+        else:
+            outcome = 'deferred' if body.choice == 'deferred' else 'reviewed'
+            state['reviews']['records.progress'] = dict(state=outcome, at=state_store.stamp(), by=ctx.user_id)
+            decisions['review.records.progress'] = outcome
+            _set_position(progress, sequence[boundary + 1])
+    if progress['current'] == guide.DIARIES_STOP:
+        diary_discovery.refresh(_with_knowledge(ctx, context), state)
+    try:
+        card = progress_card(ctx, context, snapshot, changes)
+    except (ValueError, setup_cards.Invalid) as exc:
+        raise HTTPException(400, str(exc)) from None
+    result = save(ctx, context, state, card)
+    return dict(href=result['stop']['href'])
+
+
 @router.get('')
 def introduction(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     context = context_for(ctx)

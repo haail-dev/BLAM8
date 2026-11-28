@@ -302,6 +302,57 @@ def test_scoped_field_inference_and_common_fallback(monkeypatch, record, brief, 
     assert result['contact'] == [dict(label='Phone number', origin='inferred')]
 
 
+def test_progress_picker_keeps_settings_and_rejects_stale_writes(guide_journey, monkeypatch):
+    from tests.test_setup_forms_database import FORWARD
+    j = guide_journey
+    j.execute(FORWARD.read_text(encoding='utf8'))
+    original = j.rpc.rpc
+    monkeypatch.setattr(j.rpc, 'rpc', lambda name, args: SimpleNamespace(execute=lambda: j.rpc.execute(name, args))
+                        if name == 'setup_form_snapshot' else original(name, args))
+    j.move('relevance.records.progress')
+    def body(phase, choice, **extra):
+        snap = j.query('select setup_form_snapshot(%s,%s)', j.tenant, 'crm_settings')[0]
+        return dict(phase=phase, choice=choice, revision=j.state()['revision'], settings_snapshot=json.dumps(snap), **extra)
+    url = '/app/setup/guide/progress-choice'
+    post = lambda payload: j.http.post(url, json=payload)
+    stage = dict(label='Request received', stage_type='active')
+    request = body('stages', 'needed', stages=[stage])
+    assert post(dict(request, stages=[stage,stage])).status_code == 400
+    assert post(dict(request, stages=[])).status_code == 400
+    response = post(request)
+    assert response.status_code == 200, response.text
+    assert post(request).status_code == 409
+    assert j.state()['guide']['current'] == 'crm_settings/quiet_days'
+    days = body('quiet', 'needed', days=9)
+    j.execute('update tenant_config set crm_quiet_days=12 where tenant_id=%s', j.tenant)
+    assert post(days).status_code == 409
+    assert post(body('quiet', 'off')).json()['href'].startswith('/app/diary/settings')
+    assert j.row('tenant_config', j.tenant)['crm_quiet_days'] == 12
+    assert j.query('select name,stage_type from crm_stages where tenant_id=%s', j.tenant, all=True) == [('Request received','active')]
+
+
+def test_progress_suggestions_check_owner_evidence_and_reminder_interval(monkeypatch):
+    import asyncio
+    from app import setup_draft
+    source = 'business:goals'
+    quote = 'I follow up after two weeks.'
+    pack = dict(signals=[dict(id=source, kind='business', text=quote, trust='owner_submitted'),
+                         dict(id='record:group:a', kind='record', trust='config', text='Asset',
+                              value={'label':'Asset','fields':[{'label':'Tag'}]})],
+                date_sources=[], gaps=[], evidence_revision='x')
+    async def fake(tenant, supplied, prompt, parameters, keys):
+        assert parameters['records'][0]['fields'][0]['label'] == 'Tag'
+        if 'stage_type' in keys:
+            return [dict(label=name, reason='Track requests', signal_id=sid, stage_type='active')
+                    for name,sid in [('Saved',source),('Request received',source),('Made up','unknown')]], {source}
+        return [dict(label=label, reason=reason, signal_id=source)
+                for label,reason in [('8',quote),('4','after four days'),('14',quote)]], {source}
+    monkeypatch.setattr(setup_draft, '_grounded_options', fake)
+    stages = asyncio.run(setup_draft.progress_options('tenant',pack,'stages',['Saved']))
+    assert [s['label'] for s in stages] == ['Request received']
+    assert asyncio.run(setup_draft.progress_options('tenant',pack,'quiet',[])) == [dict(days=14,reason=quote)]
+
+
 def test_record_options_require_owner_evidence(monkeypatch):
     import asyncio
     from app import setup_draft
