@@ -472,6 +472,10 @@
   function renderAll() {
     function displayContent(m) {
       var content = m.content;
+      if (m.role === 'assistant' && typeof content === 'string') {
+        // Older About You replies stored the client-generated footer in the transcript.
+        content = content.replace(/\n\nForm edits are for review and are not saved until you submit this form\. This chat turn has not changed sending settings\. (?:No new items were recorded as kept for later in this turn\.|The items listed as kept for later below were recorded as suggestions, not applied settings or saved Knowledge\.)$/, '');
+      }
       if (m.role === 'user' && typeof content === 'string' && content.startsWith('Your choice: ')) {
         content = content.replace(/ \((?:review choice; not final Save|still pending; not discarded|editor opened; no change saved|correction preview; not applied or saved)\)\.$/, '.');
       }
@@ -1691,13 +1695,6 @@
         reviewLink = data.review_link;
       }
       if (!reply || !String(reply).trim()) throw new Error("empty reply");
-      if (ONB_STEP === "interview") {
-        reply += "\n\nForm edits are for review and are not saved until you submit this form. "
-          + "This chat turn has not changed sending settings. "
-          + (heldFor.length
-            ? "The items listed as kept for later below were recorded as suggestions, not applied settings or saved Knowledge."
-            : "No new items were recorded as kept for later in this turn.");
-      }
       if (knowledgeGuide) {
         currentKnowledgeFormCard=submittedFormCard;
         settleKnowledgeChoice(data.review_decision);

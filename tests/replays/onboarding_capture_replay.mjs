@@ -14,6 +14,14 @@ const turn = between('async function onboardTurn(', '// Node builder + appender'
 // Include the shipped declaration/helper rather than stubbing out its behaviour.
 const choices = between('var pendingKnowledgeChoice = null;', 'function appendHeldLine(');
 const fill = between('function applyFill(', '// The step\'s own advance button');
+const displayContent = vm.runInNewContext('(' + between('function displayContent(m)', 'var savedStatus =').trim() + ')');
+const legacyPrefix = '\n\nForm edits are for review and are not saved until you submit this form. This chat turn has not changed sending settings. ';
+for (const ending of ['No new items were recorded as kept for later in this turn.',
+  'The items listed as kept for later below were recorded as suggestions, not applied settings or saved Knowledge.']) {
+  const content = 'What name do customers know you by?' + legacyPrefix + ending;
+  assert.equal(displayContent({role:'assistant',content}), 'What name do customers know you by?');
+  assert.equal(displayContent({role:'user',content}), content);
+}
 for (const [step, held, fails] of [
   ['interview', [], false], ['interview', ['Knowledge notes: Work limits'], false],
   ['interview', [], true], ['voice', [], false],
@@ -54,13 +62,8 @@ for (const [step, held, fails] of [
   } else {
     for (const [name, value] of Object.entries(values)) assert.equal(elements[name].value, "");
     assert.deepEqual(events.find(e => e[0] === "proposed")[1], values);
-    if (step === 'interview') {
-      assert(bubbles[0].text.includes('not saved until you submit this form'));
-      assert(bubbles[0].text.includes('has not changed sending settings'));
-      assert.equal(bubbles[0].text.includes('recorded as suggestions'), held.length > 0);
-      assert.equal(bubbles[0].text.includes('No new items'), held.length === 0);
-      if (held.length) assert(bubbles[0].text.includes('not applied settings or saved Knowledge'));
-    } else assert.equal(bubbles[0].text, 'Please review.');
+    assert.equal(bubbles[0].text, 'Please review.');
+    assert.deepEqual(events.find(e => e[0] === 'held')[1], held);
   }
 }
 console.log('Onboarding capture replay passed');

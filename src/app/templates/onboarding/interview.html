@@ -42,11 +42,24 @@
   {% if referral_code_used %}
   <p class="text-sm text-emerald-600">Referred with code <span class="font-semibold">{{ referral_code_used }}</span> — all set.</p>
   {% endif %}
-  <p class="text-xs text-slate-500">All fields except Website are required.</p>
   <p id="interview-guide-status" role="status" class="text-sm text-slate-600">{{ interview_error or '' }}</p>
   <div class="flex justify-end pt-1">
     <button type="submit" data-onb-continue class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition">Continue</button>
   </div>
 </form>
+<script>
+  (() => {
+    const form = document.getElementById('interview-form');
+    const required = form.querySelectorAll('[required]');
+    const button = form.querySelector('[data-onb-continue]');
+    function updateContinue() {
+      button.hidden = Array.from(required).some(field => !field.value.trim());
+    }
+    form.addEventListener('input', updateContinue);
+    form.addEventListener('change', updateContinue);
+    window.addEventListener('pageshow', updateContinue);
+    updateContinue();
+  })();
+</script>
 
 {% endblock %}

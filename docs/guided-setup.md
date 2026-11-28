@@ -253,9 +253,12 @@ About you opens with a visible overview, followed by a question about business
 type. A single message can supply the type, trading name, business description,
 goals and optional website. The assistant fills empty fields when it can copy
 the owner's wording directly. Rewrites and changes to existing values appear
-for review. The guide asks for the next missing required field and also follows
-edits made directly in the form. Next and Continue submit the same reviewed
-details. Portal branding is available in Settings.
+in review cards. While suggestions are pending, the guide explains how to save
+accepted answers. The opening explains where to answer. The guide then asks
+for the next missing required field and also follows
+edits made directly in the form. The form shows Continue once all four required
+answers are filled. Next and Continue submit the same reviewed details. Portal
+branding is available in Settings.
 
 ## Voice
 
