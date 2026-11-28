@@ -191,11 +191,8 @@
   // question left people unsure what the assistant was for).
   // Describe both phases without promising a fixed count of later decisions;
   // those follow the available modules and the owner's relevance choices.
-  var ONB_INTRO = "I'm the BLAM8 AI assistant. I'll help you set up:\n"
-    + "1. About you\n2. Your customer inbox (separate from the account you just signed in with)\n"
-    + "3. Voice for your replies\n4. Knowledge your agent can use\n"
-    + "Then we'll review Records and workflows, Diary, and Charges and payments where relevant. You can edit, accept or leave suggestions. Next moves the walkthrough.\n"
-    + "First, what does your business do, and who are your customers?";
+  var ONB_INTRO = "I'm the BLAM8 AI assistant. First we'll cover your business, your customer inbox, your reply style and the knowledge your agent can use. Your customer inbox can be different from the account you signed in with.\n\n"
+    + "Then we'll set up Records and workflows, Diary, and Charges and payments where they apply. You can answer here or edit the form directly.";
   // The mailbox step's Gmail gate is a page state (invite box present or
   // not) — the message mentions a code only when the box is really there
   // (kennels run #10: the text told an owner to enter a code into a box the
@@ -487,15 +484,9 @@
     clearPin();
     msgs.innerHTML = "";
     msgs.appendChild(caveatEl(log.length === 0));
-    var lastAssistant = bubbleEl("assistant", greeting());
+    var lastAssistant = bubbleEl("assistant", fieldGuide && ONB_STEP === "interview" ? ONB_INTRO : greeting());
     lastAssistant.dataset.bcGreeting = "";
-    if (fieldGuide && ONB_STEP === 'interview') {
-      var overview = document.createElement('details');
-      var summary = document.createElement('summary');
-      summary.textContent = 'Onboarding overview';
-      summary.className = 'cursor-pointer text-xs text-slate-500';
-      overview.append(summary, lastAssistant); msgs.appendChild(overview);
-    } else if (!receiptText && !fieldGuide) msgs.appendChild(lastAssistant);
+    if (!receiptText && (!fieldGuide || ONB_STEP === 'interview')) msgs.appendChild(lastAssistant);
     var knowledgeHistory = null;
     var guideIntro = !!document.querySelector('[data-guided-intro]');
     var lastHistoryPrompt = null, lastHistoryDecision = null;
@@ -613,8 +604,11 @@
     if (window.Blam8GuidedSetup) window.Blam8GuidedSetup.messagesChanged();
     // Opening the panel shows the latest assistant message from its first line,
     // like a live reply (Kris 30 Sep: the long welcome opened at its bottom).
-    if (fieldGuide) { fieldGuide.mount(); scrollDown(); }
-    else if (!log.length || log[log.length - 1].role === "assistant") pinToTop(lastAssistant);
+    if (fieldGuide) {
+      fieldGuide.mount();
+      if (ONB_STEP === 'interview' && !log.length) msgs.scrollTop = 0;
+      else scrollDown();
+    } else if (!log.length || log[log.length - 1].role === "assistant") pinToTop(lastAssistant);
     else scrollDown();
   }
 
@@ -1716,7 +1710,7 @@
       reply = knowledgeGuide && knowledgeGuide.available() || sourceReview && sourceReview.available() ? (e.message || "The review could not be confirmed. Your drafts remain pending; check the review before retrying.") : "Sorry — I couldn't help just now. Send that again in a moment and I'll pick it up, or fill this step in directly — I'll be here if you need me.";
     }
     hideTyping();
-    if (fieldGuide) fieldGuide.propose(fill);
+    if (fieldGuide) fieldGuide.propose(fill, text, current);
     var entry = { role: "assistant", content: reply };
     if (data && data.focus_hash && knowledgeGuide && data.batch_id && data.version) {
       entry.knowledge_card = {batch_id:data.batch_id,version:data.version,focus_hash:data.focus_hash,

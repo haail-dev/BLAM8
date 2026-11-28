@@ -249,12 +249,13 @@ Confirming a service recap requests a review card. Diary service proposals can c
 
 ## About you
 
-About you and Voice share the guided question layout in the assistant dock.
-Choosing a listed answer fills the form. Suggestions from free text can be
-edited, accepted or left individually. The transcript keeps completed questions
-in order with their selected answers marked. Earlier choices are read-only.
-About you keeps its manual form, optional website and portal banner. Continue
-and the empty composer's Next both use the existing interview form.
+About you opens with a visible overview, followed by a question about business
+type. A single message can supply the type, trading name, business description,
+goals and optional website. The assistant fills empty fields when it can copy
+the owner's wording directly. Rewrites and changes to existing values appear
+for review. The guide asks for the next missing required field and also follows
+edits made directly in the form. Next and Continue submit the same reviewed
+details. Portal branding is available in Settings.
 
 ## Voice
 

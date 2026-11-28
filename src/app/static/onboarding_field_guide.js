@@ -116,6 +116,10 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     action(actions, 'Leave', 'py-1 text-slate-600', () => finish(key, false));
     action(actions, 'Accept', 'ml-auto py-1 text-brand', () => finish(key, true));
   }
+  function containsPhrase(message, value) {
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('(?:^|[^\\p{L}\\p{N}_])' + escaped + '(?![\\p{L}\\p{N}_])', 'u').test(message);
+  }
   function selection(key, answer) {
     const field = fields[key];
     return {step, question: field.question || field.label, choices: field.choices || [], answer};
@@ -155,7 +159,9 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     sendButton.style.display = typed ? '' : 'none';
     nextButton.hidden = typed;
     const page = pageAction();
-    const blocked = working || keys.length > 0 || !page || page.disabled || (interview && !form.elements.industry.value.trim());
+    const waiting = working || keys.length > 0;
+    if (interview && page && page.disabled !== (waiting || !!key)) page.disabled = waiting || !!key;
+    const blocked = waiting || !page || page.disabled;
     nextButton.setAttribute('aria-disabled', String(blocked));
     nextButton.classList.toggle('opacity-50', blocked);
     const view = JSON.stringify([keys, key, working, !!form, form?.classList.contains('hidden')]);
@@ -181,7 +187,8 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   function next() {
     if (blocked()) return;
     const button = pageAction();
-    if (interview && !form.elements.industry.value.trim()) { say('Enter your business type before continuing.'); return; }
+    const missing = interview && current();
+    if (missing) { say('Complete ' + fields[missing].label + ' before continuing.'); return; }
     if (button && !button.disabled) button.click();
     else say(window.Blam8VoiceCompletion?.read().reason || 'Wait for the voice review or open manual setup.');
   }
@@ -198,10 +205,19 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     mount() { messages.append(card); refresh(); },
     beginTurn() { if (working) return false; working = true; say(''); refresh(); return true; },
     endTurn() { working = false; refresh(); },
-    propose(fill) {
+    propose(fill, message, previous) {
       for (const key of Object.keys(fields)) {
-        if (form && typeof fill[key] === 'string' && fill[key].trim() && fill[key] !== form.elements[key].value)
-          pending[key] = fill[key];
+        const value = typeof fill[key] === 'string' ? fill[key].trim() : '';
+        const field = form?.elements[key];
+        if (!field || !value || value === field.value) continue;
+        // Copy a phrase the owner supplied into an empty draft. Rewrites and
+        // replacements stay in review, including edits made during this turn.
+        if (interview && !pending[key] && !field.value.trim() && !previous?.[key] &&
+            message && containsPhrase(message, value)) {
+          fillField(key, value);
+        } else {
+          pending[key] = value;
+        }
       }
       persist(); lastView = '';
     }

@@ -123,7 +123,7 @@ def test_voice_step_folds_the_brief_and_labels_the_notes_box_as_style():
     html = _read("src/app/templates/onboarding/voice.html")
     assert "(from step 1 — open to edit)" in html
     assert 'name="business_brief"' in html                   # still posted, never blanked
-    assert "style only" in html
+    assert "Extra style notes here are optional." in html
     assert "belong in Knowledge, the next step" in html
 
 

@@ -31,9 +31,9 @@ def test_interview_turn_transports_separate_fields_without_applying_settings(mon
     monkeypatch.setattr(concierge, "client", lambda: None)
     fields = {"business_name": "Example (Rig Demo)", "website": "example.test",
               "industry": industry, "business_brief": brief, "goals": goals}
-    history = [{"role": "user", "content": f"We're Example (Rig Demo), in {industry}. {brief} Our website is example.test."},
-               {"role": "assistant", "content": "What would you like help with?"}]
-    question = f"{goals} Please fill that in, but let me check it before we go on."
+    history = [{"role": "assistant", "content": "How would you describe your type of business?"}]
+    question = (f"We're Example (Rig Demo), in {industry}. {brief} {goals} Our website is example.test. "
+                "Please fill that in, but let me check it before we go on.")
 
     async def fake_model(**kwargs):
         prompt = "\n".join(b["text"] for b in kwargs["system"])
@@ -41,13 +41,14 @@ def test_interview_turn_transports_separate_fields_without_applying_settings(mon
         for instruction in ("Capture EVERYTHING already supplied", "Goals must not appear only in the brief",
                             "fictional/test-only", "do not require extra scheduling",
                             "set ready_to_advance FALSE", "not a business setting to store",
-                            "not applied controls", "never invent a held field"):
+                            "not applied controls", "never invent a held field", "Use every explicit answer in a single message"):
             assert instruction in prompt
         rules = prompt.split("RULES —", 1)[1].split("This step:", 1)[0]
         assert "Pausing is a supported workflow choice" in rules
         assert "ask them to check it and press the step's button" not in rules
         assert kwargs["messages"][-1]["content"] == question
-        assert kwargs["messages"][:-1] == history
+        # A first-turn guide prompt is UI context. The model receives one owner message.
+        assert kwargs["messages"] == [{"role": "user", "content": question}]
         assert set(fields) == set(kwargs["output_config"]["format"]["schema"]["properties"]["form_fill"]["properties"])
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps({
             "reply": "Filled for review. I'll stop here.", "form_fill": fields,
@@ -88,3 +89,22 @@ def test_interview_review_receipt_and_fill_replay():
     result = subprocess.run([node, "tests/replays/onboarding_capture_replay.mjs"],
                             cwd=root, text=True, capture_output=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+@pytest.mark.parametrize("missing", ["industry", "business_name", "business_brief", "goals"])
+def test_interview_rejects_incomplete_input_before_writes(monkeypatch, missing):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Incomplete form wrote business settings")
+
+    for name in ("set_tenant_name", "set_tenant_industry", "upsert_tenant_config"):
+        monkeypatch.setattr(db, name, unexpected)
+    fields = dict(industry="Design", business_name="Studio", business_brief="Design for shops",
+                  goals="Answer enquiries", website="example.test")
+    fields[missing] = "  "
+    app.dependency_overrides[require_tenant] = lambda: TenantCtx(tenant_id="capture-test", client=None)
+    try:
+        client = TestClient(app, cookies={"bl_csrf": "capture-test-csrf"})
+        response = client.post("/onboarding/interview", data={**fields, "csrf_token": "capture-test-csrf"})
+        assert response.status_code == 422
+        assert "Complete these fields" in response.text and "example.test" in response.text
+    finally:
+        app.dependency_overrides.pop(require_tenant, None)

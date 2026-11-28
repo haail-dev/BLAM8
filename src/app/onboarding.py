@@ -20,7 +20,6 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, HTTPException
 from fastapi.responses import JSONResponse, RedirectResponse
-from starlette.datastructures import UploadFile as FormUploadFile
 
 from app import auth
 from app import db
@@ -30,7 +29,6 @@ from app import knowledge as kb
 from app import operating_systems
 from app import partners
 from app import sign_off
-from app import storage
 from app import voice_learning, voice_completion, knowledge_sample
 from app.auth import require_tenant, TenantCtx
 from app.config import settings
@@ -472,9 +470,6 @@ def interview_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
                                                 selected=t.get("industry"), cfg=cfg,
                                                 business_name="" if name_is_placeholder else name,
                                                 name_placeholder=(name if name_is_placeholder else ""),
-                                                banner_url=storage.banner_public_url(
-                                                    cfg.get("portal_banner_path")),
-                                                banner_err=request.query_params.get("banner_err"),
                                                 referral_code_used=referral.get("referral_code_used"),
                                                 ref_err=request.query_params.get("ref_err"),
                                                 ref_why=request.query_params.get("why")))
@@ -483,42 +478,24 @@ def interview_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
 @router.post("/interview", dependencies=[Depends(require_csrf)])
 async def interview_post(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     form = await request.form()
-    # The customer-facing trading name (portal header, agent replies). Sign-up
-    # seeded a placeholder from the login email; an emptied box keeps what's on
-    # file rather than blanking the portal.
-    business_name = (form.get("business_name") or "").strip()
-    if business_name:
-        db.set_tenant_name(ctx.tenant_id, business_name[:120], client=ctx.client)
-    industry = (form.get("industry") or "").strip()
-    if industry:
-        # Retain old open forms while the interview now submits plain owner words.
-        value = (form.get("industry_other") or "").strip() if industry == "other" else ""
-        db.set_tenant_industry(ctx.tenant_id, value or industry, client=ctx.client)
-    cfg = {f: (form.get(f) or "").strip() or None for f in INTERVIEW_CFG_FIELDS}
-    cfg["website"] = _clean_website(form.get("website") or "")
-    # Optional portal banner (skippable — an empty file input just moves on).
-    # Magic bytes decide the type; a bad/oversize file re-renders the step with
-    # a message AFTER everything else is saved, so nothing typed is lost.
-    banner_err = None
-    banner = form.get("portal_banner")
-    if isinstance(banner, FormUploadFile) and banner.filename:
-        data = await banner.read()
-        if data:
-            sniffed = storage.sniff_banner(data)
-            if not sniffed:
-                banner_err = "invalid"
-            elif len(data) > storage.MAX_BANNER_BYTES:
-                banner_err = "too_big"
-            else:
-                old = (db.get_tenant_config(ctx.tenant_id, client=ctx.client)
-                       or {}).get("portal_banner_path")
-                try:
-                    cfg["portal_banner_path"] = storage.upload_banner(
-                        ctx.tenant_id, data, *sniffed)
-                    storage.delete_banner(old)
-                except storage.StorageError:
-                    banner_err = "storage"
+    required = {"industry": "Business type", "business_name": "Business name",
+                "business_brief": "What your business does", "goals": "What you’d like BLAM8 to handle"}
+    values = {key: (form.get(key) or "").strip() for key in (*required, "website")}
+    missing = [label for key, label in required.items() if not values[key]]
+    if missing:
+        return templates.TemplateResponse(request, "onboarding/interview.html",
+            _step_ctx("interview", selected=values["industry"], cfg=values,
+                      business_name=values["business_name"],
+                      interview_error="Complete these fields before continuing: " + ", ".join(missing)),
+            status_code=422)
+    db.set_tenant_name(ctx.tenant_id, values["business_name"][:120], client=ctx.client)
+    cfg = {key: values[key] for key in INTERVIEW_CFG_FIELDS}
+    cfg["website"] = _clean_website(values["website"])
     db.upsert_tenant_config(ctx.tenant_id, cfg, client=ctx.client)
+    # Setting industry unlocks the next step on resume. Write it last.
+    # Earlier open forms may still submit a separate free-text industry.
+    industry = _industry_value(values["industry"], form.get("industry_other") or "")
+    db.set_tenant_industry(ctx.tenant_id, industry, client=ctx.client)
     # Partner referral code (optional). Everything above is already saved, so a
     # typo'd code re-renders the step with an error instead of silently losing
     # the partner's attribution — the one thing that mustn't happen quietly.
@@ -534,9 +511,6 @@ async def interview_post(request: Request, ctx: TenantCtx = Depends(require_tena
         if result in ("invalid", "self"):
             q = urlencode({"ref_err": partners.normalize_code(ref_code)[:32], "why": result})
             return RedirectResponse(f"/onboarding/interview?{q}", status_code=303)
-    if banner_err:
-        return RedirectResponse(f"/onboarding/interview?banner_err={banner_err}",
-                                status_code=303)
     return RedirectResponse("/onboarding/mailbox", status_code=303)
 
 

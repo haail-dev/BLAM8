@@ -834,6 +834,7 @@ def test_concierge_page_no_chip_on_empty_history(concierge_page, monkeypatch):
 # ── the onboarding interview POST (D1) ───────────────────────────────────────
 @pytest.fixture
 def interview_client(monkeypatch):
+    monkeypatch.setattr(onboarding.db, "set_tenant_name", lambda *a, **k: None)
     calls = []
     monkeypatch.setattr(onboarding.db, "set_tenant_industry", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config",
@@ -861,7 +862,7 @@ def test_interview_page_has_no_debrief_card(interview_client, monkeypatch):
 def test_interview_post_ignores_debrief_fields(interview_client):
     client, calls = interview_client
     r = client.post("/onboarding/interview",
-                    data={"industry": "trades", "business_brief": "Plumbing",
+                    data={"business_name": "Studio", "industry": "trades", "business_brief": "Plumbing",
                           "goals": "book jobs",
                           "debrief_enabled": "on", "debrief_time": "08:00"},
                     follow_redirects=False)
