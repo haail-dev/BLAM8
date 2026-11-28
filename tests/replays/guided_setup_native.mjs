@@ -54,16 +54,46 @@ try{
    assert(await evaluate(`(()=>{const question=document.querySelector('.guided-ask');
      return document.querySelector('.guided-context').compareDocumentPosition(question)&Node.DOCUMENT_POSITION_FOLLOWING;})()`));
    assert(await evaluate('!document.querySelector("#progress").checkVisibility()'));
+   const nextDisabled = `[document.querySelector('#record-picker [data-picker-actions] > button'),
+     document.querySelector('#bc-form .guided-composer-next')].every(b=>b.disabled && b.getAttribute('aria-disabled')==='true')`;
+   assert(await evaluate(nextDisabled));
+   await click(form+' [data-add-type]');
+   await type(form+' input[type=text]', '   ');
+   await click(chat+' input[type=checkbox][data-record-index="2"]');
+   assert(await evaluate(`!document.querySelector('.record-options input[type=text]') && `+nextDisabled));
+   const layout=await evaluate(`(()=>{
+     const bar=document.querySelector('#record-picker [data-picker-actions]');
+     const bounds=s=>bar.querySelector(s).getBoundingClientRect();
+     return bounds('p').bottom<=bounds('[value=deferred]').top && bounds('[value=deferred]').right<=bounds(':scope > button').left;
+   })()`);
+   assert(layout,'The deferral hint sits above the secondary actions with Next on the right');
    await click(chat+' input[data-record-index="0"]');
    assert(await evaluate('document.querySelector("#record-picker input").checked'));
-   await click(form+' button:nth-child(2)');
-   await type(form+' input[type=text]','Location');
+   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.record-options'),
+     view=>Array.from(view.querySelectorAll('button'), b=>b.textContent))`),
+     [['Add my own record type'], ['Add my own record type']]);
    await click(form+' input[data-record-index="1"]');
    await click(chat+' input[data-record-index="1"]');
    await click(chat+' [data-add-type]');
    await type(chat+' input[type=text][data-record-index="2"]','Equipment');
+   await click(form+' input[type=checkbox][data-record-index="2"]');
+   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.record-options input[type=text][data-record-index="2"]'),
+     input=>input.value)`), ['Equipment','Equipment']);
+   await click(chat+' input[type=checkbox][data-record-index="2"]');
    await click('#bc-form .guided-composer-next');
    await until('location.pathname==="/app/crm/fields" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.information"');
+   const fieldForm='#field-picker', fieldChat='.guided-question .field-picker-view';
+   await until(`document.querySelector('#field-picker [aria-label="Keep Access point"]')`);
+   assert(await evaluate('!document.querySelector("#native-record-fields").checkVisibility() && !document.querySelector("#field-picker details").open'));
+   await click(fieldChat+' [aria-label="Keep Access point"]');
+   await click(fieldForm+' [aria-label="Keep Phone number"]');
+   assert(await evaluate('document.querySelector("#field-picker [data-scope=related] input").checked && document.querySelector(".guided-question [data-scope=contact] input").checked'));
+   await click('#bc-form [data-field-picker-next]');
+   await until('document.querySelector("#field-picker [data-field-intro]")?.textContent.includes("Equipment") && document.querySelector("#field-picker [data-scope=related] input")');
+   await click(fieldForm+' [data-scope=related] [data-add-field]');
+   await type(fieldChat+' [data-scope=related] input[type=text]', 'Asset tag');
+   await click(fieldForm+' [data-field-choice=needed]');
+   await until('location.pathname==="/app/crm/settings" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.progress"');
    return;
  }else if(area.startsWith('handoff')){
    await until('document.querySelector("[data-onb-continue]") && window.Blam8DeviceSync?.isReady() && window.Blam8OnboardingJourney?.read(0).ready');

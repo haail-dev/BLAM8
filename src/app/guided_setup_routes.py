@@ -213,6 +213,102 @@ def save_record_types(revision: int, labels: list[str] = Form([]), settings_snap
         return RedirectResponse('/app/diary/dependants?dependants=saved&guide=retry', status_code=303)
 
 
+class FieldPickerRequest(RecordOptionsRequest):
+    group: str = Field(max_length=80)
+    version: str = Field(max_length=64)
+
+
+class FieldPickerSave(FieldPickerRequest):
+    choice: Literal['needed', 'off', 'deferred']
+    fields: dict[str, list[str]] = Field(default_factory=dict, max_length=4)
+    settings_snapshot: str = Field(max_length=2000000)
+
+
+def field_picker_context(ctx, body):
+    from app import record_field_picker
+    context = context_for(ctx, body.revision)
+    current = record_field_picker.view(context)
+    if not current or (current['group'], current['version']) != (body.group, body.version):
+        raise HTTPException(409, 'The current record changed. Reload before continuing.')
+    return context, current
+
+
+@router.post('/field-options', dependencies=[Depends(require_csrf_header)])
+async def field_options(body: FieldPickerRequest, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import record_field_picker, setup_draft, setup_forms
+    context, current = field_picker_context(ctx, body)
+    snapshot = setup_forms.load(ctx, 'crm_fields')
+    existing = {entity: [f['label'] for f in snapshot['definitions'] if f['entity'] == entity]
+                for entity in record_field_picker.ENTITIES}
+    existing['related'] = current['saved']
+    pack = setup_context.build(_with_knowledge(ctx, context))
+    return dict(options=await setup_draft.record_field_options(ctx.tenant_id, pack, current, existing))
+
+
+@router.post('/record-fields', dependencies=[Depends(require_csrf_header)])
+def save_record_fields(body: FieldPickerSave, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import dashboard, record_field_picker as picker, setup_forms
+    context, current = field_picker_context(ctx, body)
+    dashboard.require_crm_write(ctx)
+    page = 'dependants' if current['group'] else 'crm_fields'
+    original = setup_forms.parse(body.settings_snapshot, 'crm_fields')
+    snapshot = setup_forms.load(ctx, page)
+    if original['definitions'] != snapshot['definitions']:
+        raise HTTPException(409, 'Saved fields changed. Reload to see the current choices.')
+    has_fields = any(body.fields.values())
+    if body.choice != 'needed' and has_fields:
+        raise HTTPException(400, 'Choose Next to save selected fields.')
+    if any(len(labels) > 10 for labels in body.fields.values()):
+        raise HTTPException(400, 'Too many fields for a record.')
+    try:
+        if any(scope not in picker.ENTITIES and not (scope == 'related' and current['group'])
+               for scope in body.fields):
+            raise ValueError('Choose a field for the current record.')
+        operations = picker.plan(snapshot, current, body.fields)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if body.choice == 'needed' and not (operations or current['saved'] or snapshot['definitions']):
+        raise HTTPException(400, 'Select a field or choose No extra fields.')
+    if operations:
+        setup_forms.save(ctx, page, snapshot, operations)
+    state = deepcopy(context['state'])
+    progress = state['guide']
+    rounds = progress.setdefault('field_picker_round', {})
+    rounds[current['group'] or 'contact'] = body.choice
+    remaining = [g for g in picker.related_groups(context) if str(g['id']) not in rounds]
+    if remaining:
+        progress['question_revision'] += 1
+    else:
+        existing = snapshot['definitions']
+        entities = {f['entity'] for f in existing}
+        entities.update(entity for entity in picker.ENTITIES if body.fields.get(entity))
+        has_saved = bool(entities or any(g.get('fields') for g in picker.related_groups(context)))
+        deferred = 'deferred' in rounds.values()
+        choice = 'needed' if has_saved or 'needed' in rounds.values() else 'deferred' if deferred else 'off'
+        state['capabilities']['record_information'] = choice
+        progress['decisions'][picker.STOP] = choice
+        for entity in ('company', 'deal'):
+            need = entity + '_fields'
+            progress.setdefault('needs', {})[need] = entity in entities
+            progress['decisions']['need.' + need] = 'needed' if entity in entities else 'deferred' if deferred else 'off'
+        outcome = 'deferred' if deferred else 'reviewed' if choice == 'needed' else 'off'
+        state['reviews'][picker.SECTION] = dict(state=outcome, at=state_store.stamp(), by=ctx.user_id,
+                                               field_choices=dict(rounds))
+        progress['decisions']['review.' + picker.SECTION] = outcome
+        progress.pop('field_picker_round')
+        sequence = guide.steps({**context, 'state': state})
+        position = next(i for i, row in enumerate(sequence) if row['id'] == picker.STOP)
+        following = next(row for row in sequence[position + 1:] if row.get('substep') != picker.SECTION)
+        _set_position(progress, following)
+    try:
+        result = save(ctx, context, state)
+    except HTTPException as exc:
+        if operations and exc.status_code in (409, 503):
+            raise HTTPException(exc.status_code, 'Fields saved. Reload to resume your current question.') from None
+        raise
+    return dict(href=result['stop']['href'])
+
+
 @router.get('')
 def introduction(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     context = context_for(ctx)

@@ -48,6 +48,8 @@ SOURCE_CAPABILITIES = {
     'src/app/guided_setup_routes.py': 'product.help',
     'src/app/static/guided_setup.js': 'product.help',
     'src/app/static/guided_record_picker.js': 'product.help',
+    'src/app/static/guided_field_picker.js': 'product.help',
+    'src/app/record_field_picker.py': 'product.help',
     'src/app/static/guided_setup.css': 'product.help',
     'src/app/static/proposal_forms.js': 'product.help',
     'src/app/templates/app/guided_setup.html': 'product.help',
