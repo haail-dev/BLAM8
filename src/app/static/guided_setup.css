@@ -133,3 +133,13 @@
 [data-theme="dark"] .field-guide-selected{background:#273a58;color:#c4dcff;border-color:#536d95}
 .field-guide-stream [data-bc-role]>div.rounded-2xl{border:0;background:transparent;box-shadow:none;color:inherit;padding:.25rem 0}
 .field-guide-stream [data-bc-role=user]>div.rounded-2xl{color:var(--guided-muted)}
+.mailbox-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr));gap:.65rem}
+.mailbox-provider{display:flex;align-items:center;gap:.6rem;border:1px solid #8390a3;border-radius:.7rem;padding:.85rem;cursor:pointer}
+.mailbox-provider input{accent-color:#2455df}
+.mailbox-provider small{display:block;font-size:.78rem}
+.mailbox-provider:has(:checked){border-color:#5382ed;background:rgba(76,123,234,.1)}
+.mailbox-provider:focus-within{outline:2px solid #5382ed;outline-offset:2px}
+#mailbox-providers [data-provider-panel]{display:none}
+#mailbox-providers:has([value="google"]:checked) [data-provider-panel="google"],
+#mailbox-providers:has([value="microsoft"]:checked) [data-provider-panel="microsoft"]{display:block}
+.mailbox-connect,#mailbox-providers #gmail-invite-btn{display:block;text-align:center;width:100%;padding:.7rem 1rem;border-radius:.5rem;background:#2455df;color:white;font-weight:600}

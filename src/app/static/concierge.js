@@ -66,7 +66,7 @@
   var form = document.getElementById("bc-form");
   var input = document.getElementById("bc-input");
   var sendBtn = document.getElementById("bc-send");
-  var fieldGuide = ["voice", "interview"].includes(ONB_STEP) && window.Blam8FieldGuide && window.Blam8FieldGuide({
+  var fieldGuide = ["voice", "interview", "mailbox"].includes(ONB_STEP) && window.Blam8FieldGuide && window.Blam8FieldGuide({
     step: ONB_STEP,
     messages: msgs, composer: form, input: input, sendButton: sendBtn,
     scope: root.dataset.setupScope, pageAction: pageContinueBtn,
@@ -193,14 +193,6 @@
   // those follow the available modules and the owner's relevance choices.
   var ONB_INTRO = "I'm the BLAM8 AI assistant. First we'll cover your business, your customer inbox, your reply style and the knowledge your agent can use. Your customer inbox can be different from the account you signed in with.\n\n"
     + "Then we'll set up Records and workflows, Diary, and Charges and payments where they apply. You can answer here or edit the form directly.";
-  // The mailbox step's Gmail gate is a page state (invite box present or
-  // not) — the message mentions a code only when the box is really there
-  // (kennels run #10: the text told an owner to enter a code into a box the
-  // page didn't have).
-  var GATE_BOX = !!document.querySelector('form[action="/oauth/google-invite"]');
-  var MAILBOX_INVITE = GATE_BOX
-    ? " Gmail is invite-only while Google verifies our app — enter your invite code on this page (Outlook needs no invite)."
-    : "";
   var mailboxConnected = ONB_STEP === "mailbox" && !!document.querySelector("[data-connected-inbox]") && !!document.querySelector("[data-onb-continue]");
   var mailboxNext = "Your inbox is connected. Review your import status or continue to Voice.";
   function knowledgeOpening() {
@@ -216,7 +208,7 @@
     interview: ONB_INTRO,
     industry: "Let's get you set up — I'm the BLAM8 AI assistant. Tell me what your business does and I'll pick your sector and fill it in for you.",
     voice: "I’ll help you choose how your replies sound. You can also fill in the form directly.",
-    mailbox: mailboxConnected ? "I'm the BLAM8 AI assistant. " + mailboxNext : "I'm the BLAM8 AI assistant. Choose Google or Microsoft to connect the inbox your customers use. Your provider will show the permissions for reading mail and sending replies." + MAILBOX_INVITE + " You can ask me about the connection.",
+    mailbox: mailboxConnected ? "I'm the BLAM8 AI assistant. " + mailboxNext : "Choose the inbox where customers contact you.",
     knowledge: ONB_STEP === 'knowledge' ? knowledgeOpening() : '',
     data: "Last step — which systems do you run on? I'm the BLAM8 AI assistant: tell me and I'll point you to the right boxes to tick.",
   };
@@ -229,7 +221,7 @@
     interview: "Back on the about-you step — tell me what's changed and I'll update the form for you.",
     industry: "Picking your sector from the list — tell me what your business does and I'll pick the closest match for you.",
     voice: "Let’s set up your reply style.",
-    mailbox: mailboxConnected ? mailboxNext : "Choose Google or Microsoft to connect the inbox your customers use. Your provider will show the permissions for reading mail and sending replies." + MAILBOX_INVITE + " You can ask me about the connection.",
+    mailbox: mailboxConnected ? mailboxNext : "Let's connect your customer inbox.",
     knowledge: ONB_STEP === 'knowledge' ? knowledgeOpening() : '',
     data: "Where your live data lives: calendar, job software, spreadsheets. Tick what you use on the page; tell me what you run on and I'll point you to the right boxes.",
   };
@@ -332,7 +324,7 @@
       if (ONB_STEP === "mailbox") sessionStorage.setItem(k("onb_mailbox_view"), mailboxConnected ? "connected" : "connect");
       if (log.length && lastStep && (lastStep !== ONB_STEP || mailboxReturned)) {
         log.push({ role: "assistant",
-                   content: ONB_HANDOFFS[ONB_STEP] || ONB_GREETINGS[ONB_STEP] || GREETING });
+                   onboarding_step: ONB_STEP, content: ONB_HANDOFFS[ONB_STEP] || ONB_GREETINGS[ONB_STEP] || GREETING });
         saveLog(log);
         HANDOFF = true;
         var step0 = sessionStorage.getItem(KEY_ONB_STEP0);
@@ -503,7 +495,23 @@
         }
       }
     }
+    var earlierMailboxHistory;
+    var mailboxStart = ONB_STEP === 'mailbox' ? log.findIndex(function (m) {
+      return m.onboarding_step === 'mailbox';
+    }) : 0;
+    if (ONB_STEP === 'mailbox' && log.length && mailboxStart !== 0) {
+      earlierMailboxHistory = document.createElement('details');
+      var earlierLabel = document.createElement('summary');
+      earlierLabel.className = 'cursor-pointer text-sm text-slate-600';
+      earlierLabel.textContent = 'Earlier setup conversation';
+      earlierMailboxHistory.appendChild(earlierLabel);
+      msgs.appendChild(earlierMailboxHistory);
+    }
     log.forEach(function (m, index) {
+      if (earlierMailboxHistory && (mailboxStart < 0 || index < mailboxStart)) {
+        earlierMailboxHistory.appendChild(fieldGuide && fieldGuide.history(m) || bubbleEl(m.role, displayContent(m), ''));
+        return;
+      }
       var completed = fieldGuide && fieldGuide.history(m);
       if (completed) { msgs.appendChild(completed); return; }
       var beforeGuide = guideIntro && !m.guide_stop;
@@ -1708,7 +1716,7 @@
     }
     hideTyping();
     if (fieldGuide) fieldGuide.propose(fill, text, current);
-    var entry = { role: "assistant", content: reply };
+    var entry = { role: "assistant", content: reply, onboarding_step: ONB_STEP };
     if (data && data.focus_hash && knowledgeGuide && data.batch_id && data.version) {
       entry.knowledge_card = {batch_id:data.batch_id,version:data.version,focus_hash:data.focus_hash,
         focus:{kind:data.focus.kind,id:data.focus.id},actions:data.guide_actions || [],save:!!data.guide_save};
@@ -2397,6 +2405,7 @@
 
     if (!silentUser) {
       log.push({ role: "user", content: text,
+        ...(ONB_MODE ? {onboarding_step: ONB_STEP} : {}),
         guide_stop: window.Blam8GuidedSetup ? window.Blam8GuidedSetup.currentStop() : '' }); saveLog(log);
       refreshTitle();
       msgs.appendChild(bubbleEl("user", text));

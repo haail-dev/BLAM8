@@ -44,7 +44,7 @@ def test_17_the_gmail_button_does_not_read_as_workspace_only():
     assert "Connect Gmail (Google Workspace)" not in html
     assert "personal or Google Workspace" not in html and "(Microsoft 365)" not in html
     assert "Connect with Google" in html and "Connect with Microsoft" in html
-    assert "Gmail and Google Workspace addresses are Google" in html
+    assert "Gmail or Google Workspace" in html and "Outlook or Microsoft 365" in html
 
 
 def test_18_the_last_step_says_next_into_the_app_not_finish():
