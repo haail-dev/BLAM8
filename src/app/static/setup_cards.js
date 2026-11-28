@@ -63,7 +63,12 @@
     var response = await (body && window.Blam8DeviceSync ? window.Blam8DeviceSync.request : fetch)(url, { method: body ? "POST" : "GET", cache: "no-store",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
       body: body ? JSON.stringify(body) : undefined });
-    var data = await response.json();
+    var data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      throw new Error("The setup cards could not be loaded. Refresh the page to reconnect.");
+    }
     if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "The request could not be confirmed. Reload the cards.");
     return data;
   }

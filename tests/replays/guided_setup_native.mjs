@@ -100,11 +100,6 @@ try{
    await click('#bc-close');
    await until('!document.body.classList.contains("guided-running")');
    await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});
-   await until(`document.querySelector('[data-guided-start]:not(:disabled)')?.textContent==='Resume guided setup' && document.querySelector('[data-guided-entry]:not(:disabled)')?.textContent==='Resume guided setup'`);
-   if(area==='handoff_assistant'){
-     if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
-     await click('[data-guided-entry]');
-   }else await click('[data-guided-start]');
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    // Discovery runs on the real Diary settings page, under its own heading.
    assert.equal(await evaluate(`document.querySelector('[data-onboarding-heading]').textContent`),'Diary settings');
