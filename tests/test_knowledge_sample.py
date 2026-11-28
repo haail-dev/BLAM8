@@ -42,7 +42,7 @@ def test_mailbox_notes_and_pending_reviews_cannot_qualify():
 def services(monkeypatch):
     def install(question="", outcome="ok", missing=""):
         response = SimpleNamespace(model="test", usage={}, content=[SimpleNamespace(type="text", text=json.dumps({
-            "enquiry": "Do you offer wedding photography?", "question": question}))])
+            "subject": "Wedding photography availability", "enquiry": "Do you offer wedding photography?", "question": question}))])
         planner = AsyncMock(return_value=response)
         reader = AsyncMock(return_value=SimpleNamespace(outcome=outcome))
         writer = AsyncMock(return_value=SimpleNamespace(model="test", usage={}, deferred=bool(missing),
@@ -63,6 +63,7 @@ def test_one_gap_without_creating_a_reply(services):
     sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge(), ""))
     assert sample["question"] == question
     assert sample["enquiry"] and not sample["approved"] and not sample["reply"]
+    assert sample["subject"] == "Wedding photography availability"
     reader.assert_not_awaited()
     writer.assert_not_awaited()
 
@@ -79,6 +80,7 @@ def test_rehearsal_reuses_enquiry_and_drafts_using_approved_context(services):
     assert data["notes"] == ["Four hours for £750"] and data["profile"]["industry"] == "Photographer"
     reader.assert_awaited_once_with("tenant", enquiry, whole_if_small=True)
     assert writer.await_args.args[1]["body"] == enquiry
+    assert writer.await_args.args[1]["subject"] == sample["subject"]
     assert writer.await_args.kwargs == dict(knowledge="Approved facts", tenant_id="tenant",
                                            log_operation="concierge_onboard")
 
@@ -118,6 +120,7 @@ def test_owner_can_only_advance_with_current_approved_reply(monkeypatch):
     client = TestClient(web, follow_redirects=False)
     facts = knowledge("Four hours for £750")
     cfg = {"agent_name":"Owner", "sign_off":"Thanks", "tone":"Warm"}
+    cfg["onboarding_state"] = {"version": 1, "revision": 0, "guide": {"final_knowledge": True, "status": "finished"}}
     saved_flags = []
     completed = []
     monkeypatch.setattr(onboarding_routes, "require_manager", lambda acting: None)
@@ -156,3 +159,96 @@ def test_owner_can_only_advance_with_current_approved_reply(monkeypatch):
     facts["sources"][0]["content"] = "Four hours for £800"
     assert "err=" in onboarding._finish(ctx).headers["location"]
     assert "err=" in post("approve", sample_id="preview")
+
+
+def test_arrival_reuses_the_enquiry_after_notes_change(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import onboarding, onboarding_routes, onboarding_state
+    from app.auth import TenantCtx, require_tenant
+    from app.security import require_csrf
+
+    web = FastAPI()
+    web.include_router(onboarding.router)
+    ctx = TenantCtx(tenant_id='arrival', client=None)
+    web.dependency_overrides[require_tenant] = lambda: ctx
+    web.dependency_overrides[require_csrf] = lambda: None
+    monkeypatch.setattr(onboarding_routes, 'require_manager', lambda acting: None)
+    monkeypatch.setitem(onboarding.templates.env.globals, 'csrf_token', lambda _: 'test')
+    facts = knowledge()
+    cfg = {'business_brief': 'Wedding photography'}
+    monkeypatch.setattr(onboarding.db, 'get_tenant_config', lambda *a, **kw: cfg)
+    monkeypatch.setattr(knowledge_sample.knowledge_review, 'load', lambda _: facts)
+    monkeypatch.setattr(onboarding_state, 'save', lambda ctx, before, after: cfg.update(onboarding_state=after))
+    monkeypatch.setattr(onboarding.fairuse, 'onboarding_allowed', lambda *a, **kw: True)
+    enquiries = []
+
+    async def prepare(tenant, cfg, facts, enquiry):
+        enquiries.append(enquiry)
+        return dict(id='example', version=knowledge_sample.version(cfg, facts), subject='Half-day coverage',
+                    enquiry=enquiry or 'Hi,\n\nDo you offer half-day coverage?', approved=False,
+                    question='' if facts['sources'] else 'What are your coverage options?',
+                    reply='We offer four hours.' if facts['sources'] else '')
+
+    monkeypatch.setattr(knowledge_sample, 'prepare', prepare)
+    client = TestClient(web)
+    def arrive():
+        response = client.post('/onboarding/knowledge/sample', data={'operation': 'ensure'})
+        assert response.status_code == 200
+        return response.text
+
+    first = arrive()
+    assert 'Half-day coverage' in first and 'What are your coverage options?' in first
+    assert 'data-sample-action' not in first and arrive() == first
+    facts['sources'] = knowledge('Half days are four hours.')['sources']
+    facts['reviews'].append({'state': 'pending'})
+    assert 'data-sample-action' not in arrive()
+    facts['reviews'].clear()
+    assert 'Approve this reply' in arrive()
+    assert enquiries == ['', 'Hi,\n\nDo you offer half-day coverage?']
+
+def test_answer_stays_with_the_same_enquiry_and_grounds_native_reply(services):
+    _, _, writer = services()
+    enquiry = 'How much does a half day cost?'
+    question = 'What is your half-day rate?'
+    cfg = {'goals': 'Handle bookings', 'onboarding_state': {'knowledge_sample': {
+        'enquiry': enquiry, 'subject': 'Half-day cover', 'question': question}}}
+    result = asyncio.run(knowledge_sample.prepare('tenant', cfg, knowledge(question + '\nFour hours for £750'), enquiry))
+    assert result['subject'] == 'Half-day cover' and result['enquiry'] == enquiry
+    assert result['owner_question'] == question and result['owner_answer'] == 'Four hours for £750'
+    assert result['reply'] and 'goals' not in writer.await_args.args[0]
+
+
+def test_suggested_setup_facts_use_explicit_values_and_preserve_scope():
+    cfg = {'business_brief': 'We photograph weddings.', 'goals': 'Manage bookings',
+           'onboarding_state': {'answers': {'private': {'state': 'deferred', 'value': 'Private'} }}}
+    notes = knowledge_sample.setup_notes(cfg, {'service_types': [{'name': 'Half day', 'price': 750}]},
+        {'bank_account_number': 'PRIVATE', 'extras': {'packages': [{'name': 'Portraits',
+         'quantity': 2, 'unit': 'session', 'price': 150}]}})
+    assert notes == [('What we do', 'We photograph weddings.'), ('Half day', 'Half day costs £750.'),
+                     ('Portraits', 'Portraits includes 2 sessions for £150.')]
+
+def test_short_answer_enters_review_attached_to_its_question(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import knowledge_review, onboarding
+    from app.auth import TenantCtx, require_tenant
+    from app.security import require_csrf
+
+    web = FastAPI()
+    web.include_router(onboarding.router)
+    web.dependency_overrides[require_tenant] = lambda: TenantCtx("owner-test", None)
+    web.dependency_overrides[require_csrf] = lambda: None
+    facts, cfg = knowledge(), {}
+    question = "What do you charge for four hours?"
+    cfg["onboarding_state"] = {"knowledge_sample": {"id": "practice", "question": question,
+        "version": knowledge_sample.version(cfg, facts)}}
+    monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda *a, **kw: cfg)
+    monkeypatch.setattr(knowledge_review, "load", lambda *a: facts)
+    monkeypatch.setattr(onboarding.kb, "is_configured", lambda: True)
+    stage = Mock(return_value={"id":"review"})
+    monkeypatch.setattr(knowledge_review, "stage", stage)
+    response = TestClient(web, follow_redirects=False).post("/onboarding/knowledge/text",
+        data={"answer_to":"practice", "content":"£750", "label":"Ignored"})
+    assert response.headers["location"] == "/onboarding/knowledge/review/review"
+    stage.assert_called_once_with("owner-test", [{"label":question, "content":question + "\n£750"}])

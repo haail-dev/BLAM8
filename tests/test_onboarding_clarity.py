@@ -224,6 +224,9 @@ def test_interview_post_saves_the_website(client, monkeypatch):
 
 # ── knowledge: the site on file is read on arrival ───────────────────────────
 def _knowledge_env(monkeypatch, website: str | None, sources: list[str]):
+    monkeypatch.setattr(onboarding.db, "is_onboarded", lambda *a, **kw: True)
+    monkeypatch.setattr(onboarding.db, "get_scheduling_config", lambda *a, **kw: {})
+    monkeypatch.setattr(onboarding.db, "get_invoice_settings", lambda *a, **kw: {})
     from app import knowledge_review
     monkeypatch.setattr(knowledge_review,"load",lambda tid:{"version":"fixture","brief":"","reviews":[],
         "sources":[{"source":s,"content":"","mailbox_id":None,"chunks":1} for s in sources]})
@@ -304,7 +307,7 @@ def test_first_greeting_orients_before_it_asks():
     js = _read("src/app/static/concierge.js")
     intro = js.split("var ONB_INTRO = ")[1].split(";")[0]
     for topic in ("your business", "customer inbox", "reply style", "knowledge"):
-        assert topic in intro
+        assert topic in intro.lower()
     assert "account you signed in with" in intro
     assert "Records and workflows, Diary, and Charges and payments" in intro
     assert "Your draft notes are ready." in js

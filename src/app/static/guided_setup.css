@@ -1,8 +1,8 @@
 /* Guided setup keeps the current decision, conversation and card in one scroll
    region. The composer and application navigation each own a separate row. */
-.guided-running,.field-guide-stream { --guided-border:#dce2eb; --guided-surface:#fff; --guided-muted:#526078; }
-[data-theme="dark"] :is(.guided-running,.field-guide-stream) { --guided-border:#364152; --guided-surface:#1c222c; --guided-muted:#b0bdd0; }
-.guided-stream{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--guided-surface);scrollbar-width:none}
+.guided-running,.field-guide-stream,.field-guide-completed { --guided-border:#dce2eb; --guided-surface:#fff; --guided-muted:#526078; }
+[data-theme="dark"] :is(.guided-running,.field-guide-stream,.field-guide-completed) { --guided-border:#364152; --guided-surface:#1c222c; --guided-muted:#b0bdd0; }
+.guided-stream{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--guided-surface);scrollbar-width:none}
 /* Hide scrollbar chrome without disabling wheel, touch or keyboard scrolling. */
 .guided-stream::-webkit-scrollbar{display:none}
 .guided-question{padding:1rem;font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
@@ -24,8 +24,13 @@
 .guided-history{width:2.5rem;height:2.5rem;display:inline-grid;place-items:center;cursor:pointer}
 .guided-history[hidden]{display:none}
 .guided-history::after{content:"";width:.55rem;height:.55rem;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(-45deg)}
-.guided-history[aria-expanded=true]::after{transform:rotate(135deg)}
-.guided-conversation:not(.guided-show-history) .guided-earlier{display:none}
+.guided-history[data-reading-history=true]::after{transform:rotate(135deg)}
+/* Keep receipts in their original DOM for the card controls. Earlier turns
+   occupy the scroll space above the current decision. */
+.guided-stream>.guided-conversation,.guided-stream .guided-conversation>#bc-messages{display:contents}
+.guided-stream>*:not(.guided-conversation),.guided-conversation #bc-messages>*{flex:none}
+.guided-conversation #bc-messages>*{margin:0 1rem .625rem}
+.guided-conversation .guided-earlier{order:-1}
 .guided-conversation #bc-messages:empty{padding:0!important}
 .guided-page-toggle{display:none}
 .guided-conversation>summary,.guided-more>summary,.guided-why>summary{cursor:pointer;color:var(--guided-muted);font-size:.8rem;padding:.25rem 0}
@@ -125,7 +130,7 @@
 
 /* Keep answered wizard questions in reading order above the current decision. */
 .field-guide-stream .guided-question{padding:.65rem 0;flex:none}
-.field-guide-stream .field-guide-completed{border-bottom:1px solid var(--guided-border);color:var(--guided-muted)}
+.field-guide-completed{border-bottom:1px solid var(--guided-border);color:var(--guided-muted)}
 .field-guide-completed .guided-title{font-weight:500}
 .field-guide-option{border:1px solid var(--guided-border);border-radius:.5rem;padding:.5rem .75rem;font-size:.8rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .field-guide-selected{background:#e7efff;color:#244882;border-color:#96acd4}

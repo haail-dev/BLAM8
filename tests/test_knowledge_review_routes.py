@@ -16,7 +16,9 @@ def test_saved_page_uses_note_titles_and_authoritative_status(client, review_sto
     row['payload']['entries'][0]['admitted_source'] = source
     review_store.sources = [{'source':source,'content':'We close at four.','mailbox_id':None,'chunks':1}]
     monkeypatch.setattr(db, 'get_tenant_config', lambda *a, **k: {'agent_name':'Team','tone':'Clear','sign_off':'Thanks'})
-    monkeypatch.setattr(onboarding, '_next_step_target', lambda ctx: {'href':'/app/diary','label':'Guided setup'})
+    monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: True)
+    monkeypatch.setattr(db, 'get_scheduling_config', lambda *a, **kw: {})
+    monkeypatch.setattr(db, 'get_invoice_settings', lambda *a, **kw: {})
     response = client.get('/onboarding/knowledge')
     assert response.status_code == 200
     from tests.html_markup import markup

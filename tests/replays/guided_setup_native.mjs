@@ -41,7 +41,7 @@ async function shot(name){
  })()`);
  assert(geometry.fits&&geometry.separate&&geometry.navClear&&geometry.singleScroll&&geometry.greetingHidden&&geometry.shell&&geometry.noOverflow&&geometry.chromeVisible,JSON.stringify(geometry));
  assert(geometry.title.includes('Setup'));
- const expectedStep=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?5:['charges','knowledge_conflict'].includes(area)?7:6;
+ const expectedStep=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?4:['charges','knowledge_conflict'].includes(area)?6:5;
  assert((await evaluate('document.querySelector("[data-current-step]").getAttribute("aria-label")')).startsWith('Step '+expectedStep+':'));
  }
 try{
@@ -52,8 +52,8 @@ try{
    const chrome=await evaluate(`(()=>{const header=document.querySelector('header[data-bc-full-width]');return {brand:header.querySelector('[data-onboarding-brand]').textContent,height:header.getBoundingClientRect().height,background:getComputedStyle(document.body).backgroundColor,steps:document.querySelectorAll('[data-step-name-toggle]').length};})()`);
    if(area==='handoff_assistant'){
      if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
-     await until('document.querySelector("#bc-cta button")?.textContent.includes("Records")');
-     await click('#bc-cta button');
+     await until('document.querySelector("#bc-send + button")?.checkVisibility() && document.querySelector("#bc-send + button").getAttribute("aria-disabled")!=="true"');
+     await click('#bc-send + button');
    }else{
      if(await evaluate('!document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-close');
      await click('[data-onb-continue]');
@@ -196,6 +196,8 @@ try{
  // Restore the real cross-page transcript, including settled and unsettled
  // Knowledge cards. Earlier tests started empty and missed orphaned controls.
  const priorReview=[
+   {role:'user',content:'Manage bookings',field_selection:{step:'interview',question:'What would you like BLAM8 to help with?',
+    choices:['Manage bookings','Follow up quotes'],answer:'Manage bookings'}},
    {role:'assistant',content:'Service exclusions: We do not offer short stays. Does this look right?',
     knowledge_card:{batch_id:'review',version:'v1',focus_hash:'exclusions',focus:{kind:'note',id:'exclusions'},
       actions:[{action:'keep',label:'Keep note'},{action:'discard',label:'Leave out'}],selected:'keep',state:'prepared'}},
@@ -209,13 +211,21 @@ try{
  await cdp('Page.reload');
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title") && document.querySelector(".guided-history:not([hidden])")');
  assert(await evaluate('document.querySelector(".guided-question").innerText.trim().length>30'));
- assert(await evaluate('!document.querySelector("#bc-messages").innerText.includes("Service exclusions") && !document.querySelector("#bc-messages").innerText.includes("Previous settings")'));
+ const placement = await evaluate(`(()=>{
+   const stream=document.querySelector('.guided-stream'), question=document.querySelector('[aria-label*=decision].guided-question');
+   return {offset:question.getBoundingClientRect().top-stream.getBoundingClientRect().top,scroll:stream.scrollTop,
+     height:stream.clientHeight,total:stream.scrollHeight, spacer:stream.lastElementChild.offsetHeight};
+ })()`);
+ assert(Math.abs(placement.offset)<20, JSON.stringify(placement));
+ await evaluate('document.querySelector(".guided-stream").scrollTop=0');
+ assert(await evaluate('document.querySelector(".field-guide-completed .field-guide-selected")?.textContent==="Selected: Manage bookings" && document.querySelector(".field-guide-completed").getBoundingClientRect().top < document.querySelector("[aria-label*=decision].guided-question").getBoundingClientRect().top'));
+ await button('Current question');
  await button('Earlier conversation');
  assert(await evaluate('document.querySelector("#bc-messages").innerText.includes("Service exclusions") && document.querySelector("#bc-messages").innerText.includes("Your choice: Keep note.")'));
  assert(await evaluate('!document.querySelector("#bc-messages [data-knowledge-guide-actions]") && !document.querySelector("#bc-messages").textContent.includes("Chosen during review") && !document.querySelector("#bc-messages").textContent.includes("review choice; not final Save")'));
  assert.deepEqual(await evaluate('Blam8DeviceSync.state().payload.messages'),priorReview);
  await shot('00-history-context');
- await button('Hide earlier conversation');
+ await button('Current question');
  await evaluate(`localStorage.setItem('blam8-theme',${JSON.stringify(theme)});document.documentElement.dataset.theme=${JSON.stringify(theme)};true`);
  await evaluate("window.trustedEvents=[];document.addEventListener('click',e=>trustedEvents.push(e.isTrusted));true");
  await shot('01-question');
@@ -292,7 +302,7 @@ try{
    const defaults = await evaluate(`Array.from(document.querySelectorAll('${card} details')).find(el=>el.querySelector('summary').textContent==='Defaults used')?.textContent`);
    assert(defaults && defaults.includes('Format: Text') && defaults.includes('Expiry: Does not expire'), defaults);
    assert.equal(await evaluate(`getComputedStyle(document.querySelector('${card}')).borderTopWidth`),'0px');
-   await until('document.querySelector(".bc-setup-applied")?.getClientRects().length===0 && !document.querySelector(".guided-history").hidden');
+   await until('document.querySelector(".bc-setup-applied")?.classList.contains("guided-earlier") && !document.querySelector(".guided-history").hidden');
    await click('.guided-history');
    await click('.bc-setup-applied summary',true);
    await until('document.querySelector(".bc-setup-applied[open]")?.innerText.includes("Pending review: Phone number")');
@@ -498,7 +508,8 @@ try{
  await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question")?.innerText.includes("were saved")');
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelector("[name=min_notice_hours]").value==="24"'));
  await shot('04-saved');
- await evaluate('Blam8DeviceSync.refresh()',follower);
+ await until('window.Blam8DeviceSync?.isReady()',follower);
+ await evaluate('window.Blam8DeviceSync?.refresh()',follower);
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question")?.innerText.includes("were saved")',follower);
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelectorAll("[data-proposed]").length===0',follower));
  await cdp('Target.closeTarget',{targetId:other.targetId});
@@ -512,7 +523,7 @@ try{
  // A new section on the same native page updates display state only.
  const beforeProgress=await evaluate('location.href');
  await evaluate(`document.dispatchEvent(new CustomEvent('onboarding:progress',{detail:{current:'charges',groups:[{key:'diary',done:true},{key:'records',done:false},{key:'charges',done:false}]}}))`);
- assert(await evaluate(`document.querySelector('[data-current-step]').getAttribute('aria-label')==='Step 7: Charges and payments, current step' && document.querySelector('[data-tuning-step="diary"] .onboarding-step-toggle').getAttribute('aria-label').endsWith(', completed') && !document.querySelector('[data-tuning-step="records"] .onboarding-step-toggle').getAttribute('aria-label').includes('completed')`));
+ assert(await evaluate(`document.querySelector('[data-current-step]').getAttribute('aria-label')==='Step 6: Charges and payments, current step' && document.querySelector('[data-tuning-step="diary"] .onboarding-step-toggle').getAttribute('aria-label').endsWith(', completed') && !document.querySelector('[data-tuning-step="records"] .onboarding-step-toggle').getAttribute('aria-label').includes('completed')`));
  await click('[data-tuning-step="diary"] [data-step-name-toggle]');
  assert(await evaluate(`document.querySelector('[data-tuning-step="diary"] [data-step-name-toggle]').getAttribute('aria-expanded')==='true' && document.querySelectorAll('[data-current-step]').length===1`));
  assert.equal(await evaluate('location.href'),beforeProgress);

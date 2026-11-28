@@ -10,19 +10,19 @@ from app.auth import TenantCtx, require_tenant
 from app.main import app
 
 
-@pytest.mark.parametrize("step,target", [("interview","mailbox"),("mailbox","voice"),("voice","knowledge")])
+@pytest.mark.parametrize("step,target", [("interview","mailbox"),("mailbox","voice"),("voice","records")])
 def test_application_order_and_destinations(step,target):
     state = journey.describe(step,connected=True)
     assert list(journey.STEPS) == onboarding.STEPS
-    assert state["next"]["href"] == "/onboarding/"+target
+    assert state["next"]["href"] == ("/app/setup/" if target == "records" else "/onboarding/")+target
     assert state["requires_click"] is True
     assert state["saved_completion"] == {}  # viewing a step does not prove earlier saves
 
 
-def test_tuning_follows_knowledge_and_uses_actual_target():
-    state=journey.describe("knowledge",next_target={"label":"Getting paid","href":"/app/invoices/settings"})
-    assert state["next"]["href"] == "/app/invoices/settings"
-    assert "do not precede Voice" in state["subsequent_phase"]
+def test_knowledge_is_final_and_opens_today():
+    state = journey.describe("knowledge")
+    assert [step["id"] for step in state["order"]] == ["interview", "mailbox", "voice", "records", "diary", "charges", "knowledge"]
+    assert state["next"]["href"] == "/app/"
 
 
 @pytest.mark.parametrize("connected",[True,False,None])
@@ -66,3 +66,31 @@ def test_readiness_and_explicit_click_replay():
     assert node,"Node is required for the offline journey replay"
     result=subprocess.run([node,"tests/replays/onboarding_journey_replay.mjs"],cwd=root,capture_output=True,text=True,timeout=30)
     assert result.returncode == 0,result.stdout+result.stderr
+
+def test_in_progress_owner_can_open_native_setup_but_still_needs_knowledge(monkeypatch):
+    import asyncio
+    from starlette.requests import Request
+    from app import auth
+    ctx = TenantCtx("in-progress", None)
+    cfg = {"onboarding_state": {"guide": {"status": "active", "final_knowledge": True}}}
+    monkeypatch.setattr(auth.navcache, "get_or_fill", lambda *a, **kw: False)
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: cfg)
+    def enter(path):
+        return asyncio.run(auth.require_onboarded(Request({"type":"http", "path": path, "method":"GET", "headers":[]}), ctx))
+    assert enter("/app/diary/dependants") == ctx
+    with pytest.raises(auth.OnboardingRedirect):
+        enter("/app/")
+    with pytest.raises(auth.OnboardingRedirect):
+        enter("/app/diary/cancel-all")
+    cfg.clear()
+    with pytest.raises(auth.OnboardingRedirect):
+        enter("/app/diary/dependants")
+
+
+def test_finished_settings_handoff_retains_legacy_destination():
+    from app import guided_setup, onboarding_contract
+    for final, destination in ((True, "/onboarding/knowledge"), (False, "/app/")):
+        state = onboarding_contract.neutral_state()
+        state["guide"] = dict(guided_setup.neutral(), current="finished", status="finished", final_knowledge=final)
+        stops = guided_setup.steps(dict(state=state, modules=set(), cfg={}, groups=[]))
+        assert stops[-1]["href"] == destination

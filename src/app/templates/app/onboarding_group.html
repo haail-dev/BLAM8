@@ -14,6 +14,13 @@
 <input type="hidden" name="data" value="{{ data|tojson|forceescape }}">
 {% endmacro %}
 {% block content %}
+{% if review_state.guide and review_state.guide.final_knowledge and not (review_groups | rejectattr('done') | list) %}
+<form action="/app/setup/guide/knowledge" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+  <input type="hidden" name="revision" value="{{ review_state.revision }}">
+  <button class="rounded-lg bg-brand px-4 py-2 text-white">Continue to Knowledge</button>
+</form>
+{% endif %}
 <link rel="stylesheet" href="/static/onboarding_group.css?v={{ asset_rev }}">
 <div class="onboarding-group max-w-3xl mx-auto p-4 space-y-4" data-onboarding-group="{{ review_group.key }}">
   <nav aria-label="Setup groups" class="review-group-nav">

@@ -18,6 +18,36 @@
     ready();
   }
   function ready(){window.dispatchEvent(new Event('blam8:onboarding-readiness'));}
+  function sampleChanged(){document.dispatchEvent(new Event('blam8:knowledge-sample'));ready();}
+  function prepareExample(){
+    var form=document.getElementById('knowledge-sample-arrival');
+    if(!form)return;
+    var box=form.closest('[data-knowledge-sample]'),status=box.querySelector('[data-sample-status]');
+    var retry=form.querySelector('button');
+    async function load(){
+      retry.hidden=true;
+      status.textContent='Preparing your example…';
+      try{
+        var response=await fetch(form.action,{method:'POST',body:new FormData(form),credentials:'same-origin'});
+        if(!response.ok){
+          var error=await response.json().catch(function(){return {};});
+          throw new Error(typeof error.detail==='string'?error.detail:'The example could not be loaded. You can still add knowledge.');
+        }
+        var page=new DOMParser().parseFromString(await response.text(),'text/html');
+        var updated=page.querySelector('[data-knowledge-sample]');
+        if(!updated || updated.querySelector('#knowledge-sample-arrival'))throw new Error('The example could not be loaded. You can still add knowledge.');
+        box.replaceWith(updated);
+        compactShell();
+      }catch(error){
+        status.textContent=error.message;
+        retry.hidden=false;
+      }
+      sampleChanged();
+    }
+    retry.addEventListener('click',load);
+    load();
+  }
+  prepareExample();
   function restoring(){return window.Blam8DeviceSync && window.Blam8DeviceSync.isRestoring();}
   function notice(form,text){if(!form)return;var el=form.querySelector('[data-review-status]');if(el)el.textContent=text;}
   function signature(form){return ['contentVersion','evidenceVersion','contextVersion'].map(function(k){return form.dataset[k] || '';}).join('/');}
@@ -39,7 +69,15 @@
     var heading=document.querySelector('[data-onboarding-heading]'),helper=document.querySelector('[data-onboarding-helper]');
     if(!heading || !Array.from(holder.querySelectorAll('[data-knowledge-review]')).some(function(form){return form.dataset.reviewClosed!=='1';}))return;
     var savedStatus=document.querySelector('[data-knowledge-saved-status]');if(savedStatus)savedStatus.remove();
-    var sample=document.querySelector('[data-knowledge-sample]');if(sample)sample.remove();
+    var sample=document.querySelector('[data-knowledge-sample]');
+    if(sample && sample.querySelector('[data-sample-review-help]').hidden){
+      sample.dataset.approved='no';
+      sample.querySelector('[data-sample-review-help]').hidden=false;
+      var reply=sample.querySelector('[data-sample-reply]'), approve=sample.querySelector('[data-sample-action]');
+      if(reply)reply.hidden=true;
+      if(approve)approve.remove();
+      sampleChanged();
+    }
     heading.textContent='Review Knowledge';if(helper)helper.hidden=true;
     holder.after(manual); // Move the existing controls, preserving unsaved inputs.
     var coverage=document.getElementById('knowledge-coverage-shell');

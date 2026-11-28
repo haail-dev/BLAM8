@@ -39,11 +39,12 @@ def test_mailbox_provider_selection(tmp_path, state, width):
       sessionStorage.setItem('blam8_concierge_log:offline', JSON.stringify([{role:'user',content:'Photography',
         field_selection:{step:'interview',question:'What do you do?',choices:[],answer:'Photography'}}]));
       let inviteChecks = 0;
-      window.fetch = async url => {
+      window.fetch = async (url, options) => {
         if (url === '/oauth/google-email-check') {
           inviteChecks++;
           await new Promise(resolve => setTimeout(resolve, 100));
-          return {ok:true, json:async () => ({eligible:true})};
+          const eligible = new URLSearchParams(options.body).get('email') === 'studio@example.test';
+          return {ok:true, json:async () => ({eligible})};
         }
         return {ok:false, status:503, json:async () => ({})};
       };
@@ -64,8 +65,11 @@ def test_mailbox_provider_selection(tmp_path, state, width):
         if (!visible($('#bc-panel'))) $('#bc-bubble').click();
         const guide = $('[data-field-guide]');
         check(visible(guide), 'Guide mounted');
-        const earlier = $('#bc-messages details');
-        check(earlier && !earlier.open && earlier.querySelector('.field-guide-selected')?.textContent.includes('Photography'), 'Earlier answer collapsed');
+        const messages = $('#bc-messages'), earlier = messages.querySelector('.field-guide-completed');
+        check(earlier?.querySelector('.field-guide-selected')?.textContent.includes('Photography'), 'Earlier answer keeps its selection');
+        check(Math.abs(guide.getBoundingClientRect().top - messages.getBoundingClientRect().top) < 20, 'Current mailbox question opens at the top');
+        messages.scrollTop = 0;
+        check(earlier.getBoundingClientRect().top >= messages.getBoundingClientRect().top && !earlier.closest('details'), 'Scroll up to the original answer');
         const next = $('#bc-send + button');
         if (location.hash === '#connected') {
           check(visible($('[data-connected-inbox]')) && !$('[name=mailbox-provider]'), 'Connected inbox');
@@ -97,9 +101,33 @@ def test_mailbox_provider_selection(tmp_path, state, width):
           check(!guide.innerText.includes('invite') && chip('Microsoft').getAttribute('aria-pressed') === 'true', 'Late Google result cannot replace Microsoft guidance');
           chip('Google').click();
           await later(150);
+          const providerHistory = Array.from(messages.querySelectorAll('.field-guide-completed'))
+            .filter(row => row.querySelector('.guided-title')?.textContent === 'Who hosts your customer inbox?');
+          check(providerHistory.at(-1)?.querySelector('.field-guide-selected')?.textContent === 'Selected: Google',
+                'Provider choice is recorded with its original question');
           if ($('#gmail-invite-email')) {
             check(guide.innerText.includes('Your invite is ready') && !guide.querySelector('.guided-prefill'), 'Recognised invite has one next action');
             const email = $('#gmail-invite-email');
+            const connect = chip('Connect Gmail');
+            check(visible(connect) && connect.parentElement.previousElementSibling.textContent.includes('Your invite is ready'), 'Connect Gmail below the invite-ready message');
+            let submits = 0;
+            email.form.addEventListener('submit', event => {
+              event.preventDefault();
+              check(event.submitter === $('#gmail-invite-btn'), 'Same submitter as the form');
+              submits++;
+            });
+            connect.click();
+            check(submits === 1, 'One chat click submits the existing invite form once');
+            chip('Microsoft').click();
+            check(!chip('Connect Gmail'), 'Switching providers removes the Gmail action');
+            chip('Google').click();
+            check(!chip('Connect Gmail'), 'Await a fresh invite lookup');
+            await later(150);
+            check(visible(chip('Connect Gmail')), 'Confirmed invite restores the action');
+            email.value = 'other@example.test'; email.dispatchEvent(new Event('input', {bubbles:true}));
+            check(!chip('Connect Gmail'), 'Editing the address immediately clears the action');
+            await later(650);
+            check(!chip('Connect Gmail') && submits === 1, 'Unrecognised address has no chat connection action');
             email.value = ''; email.dispatchEvent(new Event('input', {bubbles:true}));
             check(visible(guide.querySelector('.guided-prefill')), 'Empty address offers a review card');
             chip('Accept').click();

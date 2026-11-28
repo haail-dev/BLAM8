@@ -8,7 +8,7 @@
       if (state.unsavedNote) return {ready:false, reason:'Your pasted note is unsaved. Review it or clear it before continuing.'};
       if (state.pendingReviews) return {ready:false, blocker:'pending_reviews', reason:'Review and save every pending draft before continuing.'};
       if (state.savedKnowledge === false) return {ready:false, blocker:'knowledge_required', reason:'Add and save your first note to continue.'};
-      if (!state.sampleApproved) return {ready:false, blocker:'sample_required', reason:'Try a customer enquiry and approve the reply to continue.'};
+      if (!state.sampleApproved) return {ready:false, blocker:'sample_required', reason:'Review and approve the example reply to continue.'};
     }
     if (!state.valid) return {ready:false, reason:'Complete the required form fields before continuing.'};
     return {ready:true, reason:''};

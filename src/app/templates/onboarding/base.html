@@ -120,7 +120,7 @@
   <main data-onboarding-main class="flex-1 flex items-start justify-center px-4 pt-2.5 pb-10">
     <div data-onboarding-column class="w-full max-w-2xl">
       {% set labels = {'interview':'About you','mailbox':'Customer inbox','voice':'Voice','knowledge':'Knowledge','data':'Live data'} %}
-      {# One seven-step flow: the four initial steps, then three setup groups. #}
+      {# One seven-step flow: three opening steps, the settings groups, then Knowledge. #}
       {% set tuning = tuning or [] %}
       {% set total = onboarding_progress|length if onboarding_progress else step_count + (tuning | length) %}
       {# Names disclose information only; the existing form owns progression. #}
@@ -141,12 +141,13 @@
           {{ step_circle(loop.index, item.label, item.current, item.completed, not item.completed, item.key) }}
           {% endfor %}
           {% else %}
-          {% for s in steps %}
+          {% for s in steps if s != 'knowledge' %}
           {{ step_circle(loop.index, labels[s], s == stepper, loop.index0 < step_index) }}
           {% endfor %}
           {% for t in tuning %}
-          {{ step_circle(step_count + loop.index, t.label, upcoming=true, key=t.key) }}
+          {{ step_circle(step_count - 1 + loop.index, t.label, completed=stepper == 'knowledge', upcoming=stepper != 'knowledge', key=t.key) }}
           {% endfor %}
+          {{ step_circle(total, 'Knowledge', stepper == 'knowledge', upcoming=stepper != 'knowledge') }}
           {% endif %}
         </div>
         <div class="onboarding-progress" aria-hidden="true"></div>

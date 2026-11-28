@@ -597,13 +597,6 @@ async def onboard(body: OnboardRequest, ctx: TenantCtx = Depends(require_tenant)
     except Exception:
         pass  # Unknown completion is never described as false or complete.
     journey = onboarding_journey.describe(body.step, connected=connected, saved=saved)
-    if body.step == "knowledge":
-        try:
-            from app.onboarding import _next_step_target
-            journey = onboarding_journey.describe(body.step, connected=connected, saved=saved,
-                                                   next_target=_next_step_target(ctx))
-        except Exception:
-            pass  # The next tuning destination remains unverified, not guessed.
     coverage = None
     if body.step == "knowledge":
         from app import knowledge_coverage, knowledge_review

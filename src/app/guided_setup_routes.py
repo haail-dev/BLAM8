@@ -106,11 +106,13 @@ def resume_href(ctx, context):
     return guide.describe(context)['stop']['href']
 
 
-def start_guide(ctx, context):
+def start_guide(ctx, context, *, final_knowledge=False):
     """Start at the first available question using the owner's reviewed facts."""
     state = deepcopy(context['state'])
     if not state.get('guide'):
         state['guide'] = guide.neutral()
+    if final_knowledge:
+        state['guide']['final_knowledge'] = True
     reuse_confirmed_answers(ctx, context, state)
     state['guide'].update(status='active', intro_ack=True)
     state['guide']['current'] = guide.steps({**context, 'state': state})[1]['id']
@@ -172,8 +174,32 @@ def read(ctx: TenantCtx = Depends(require_onboarded)):
     return guide.describe(context_for(ctx))
 
 
+def finish_settings(context, state):
+    available = [s['id'] for g in contract.group_steps(context['modules'], state=state) for s in g['substeps']]
+    if any(state['reviews'].get(s, {}).get('state') not in ('reviewed', 'off', 'deferred') for s in available):
+        raise ValueError('Some sections remain unreviewed. Use the grouped review or explicitly defer them.')
+    if any(state['reviews'].get(s,{}).get('state')=='reviewed' and
+           guide.unresolved_required({**context,'state':state},s) for s in available):
+        raise ValueError('Required decisions remain unanswered. Review or explicitly defer their sections.')
+    state['guide'].update(status='finished', current='finished')
+
+
+@router.post('/knowledge', dependencies=[Depends(require_csrf)])
+def continue_to_knowledge(revision: int = Form(...), ctx: TenantCtx = Depends(require_onboarded)):
+    context = context_for(ctx, revision)
+    state = deepcopy(context['state'])
+    if not (state.get('guide') or {}).get('final_knowledge'):
+        raise HTTPException(409, 'This setup has no final Knowledge review.')
+    try:
+        finish_settings(context, state)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+    save(ctx, context, state)
+    return RedirectResponse('/onboarding/knowledge', status_code=303)
+
+
 @router.post('/action', dependencies=[Depends(require_csrf_header)])
-def action(body: Action, ctx: TenantCtx = Depends(require_onboarded)):
+def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     context = context_for(ctx, body.revision, legacy_review=body.stop.startswith('review.'))
     if body.operation == 'retry_knowledge' or body.operation == 'start' and not (context['state'].get('guide') or {}).get('intro_ack'):
         context = state_store.load(ctx, knowledge=True)
@@ -191,7 +217,7 @@ def action(body: Action, ctx: TenantCtx = Depends(require_onboarded)):
                 raise ValueError('Start from the introduction.')
             if (state.get('guide') or {}).get('intro_ack'):
                 raise ValueError('Setup has already started. Resume your current question.')
-            return start_guide(ctx, context)
+            return start_guide(ctx, context, final_knowledge=getattr(request.state, 'start_final_knowledge_guide', False))
         else:
             current, stop = guide.current(context, body.stop)
             current = state['guide']
@@ -286,13 +312,7 @@ def action(body: Action, ctx: TenantCtx = Depends(require_onboarded)):
             elif body.operation == 'finish':
                 if stop['kind'] != 'finished' or body.choice is not None:
                     raise ValueError('Review the remaining sections first.')
-                available = [s['id'] for g in contract.group_steps(context['modules'], state=state) for s in g['substeps']]
-                if any(state['reviews'].get(s, {}).get('state') not in ('reviewed', 'off', 'deferred') for s in available):
-                    raise ValueError('Some sections remain unreviewed. Use the grouped review or explicitly defer them.')
-                if any(state['reviews'].get(s,{}).get('state')=='reviewed' and
-                       guide.unresolved_required({**context,'state':state},s) for s in available):
-                    raise ValueError('Required decisions remain unanswered. Review or explicitly defer their sections.')
-                current['status'] = 'finished'
+                finish_settings(context, state)
             else:
                 raise ValueError('Unknown guide operation.')
     except (ValueError, KeyError) as exc:

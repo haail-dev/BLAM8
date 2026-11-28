@@ -16,28 +16,22 @@
 {% block content %}
 <span hidden data-knowledge-saved-reviews='{{ (saved_review_ids or []) | tojson }}'></span>
 
+{% if previous_sample is defined %}{% include "onboarding/_sample_enquiry.html" %}{% endif %}
+{% if setup_notes %}
+<details class="mb-4 rounded-lg border p-3 text-sm"><summary class="cursor-pointer font-semibold">Facts from your setup</summary>
+  {% for heading, fact in setup_notes %}
+  <form action="/onboarding/knowledge/text" method="post" class="mt-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <input type="hidden" name="label" value="{{ heading }}">
+    <input type="hidden" name="content" value="{{ fact }}">
+    <p class="font-medium">{{ heading }}</p><p class="whitespace-pre-line">{{ fact }}</p>
+    <button class="mt-1 text-brand underline">Review for Knowledge</button>
+  </form>
+  {% endfor %}
+</details>
+{% endif %}
 <p data-knowledge-navigation-status role="status" class="mb-4 text-sm">{% if pending_reviews %}Review your draft notes before continuing.{% elif not sources %}Add and save your first note to continue.{% endif %}</p>
 {% if sources and not pending_reviews %}<div data-knowledge-saved-status role="status" class="mb-4 text-sm"><strong>Knowledge saved</strong> <p>{{ sources|length }} note{{ '' if sources|length == 1 else 's' }} saved. No drafts waiting for review.</p></div>{% endif %}
-{% if not pending_reviews and sample is defined and last_enquiry is defined %}
-<section data-knowledge-sample data-approved="{{ 'yes' if sample.approved else 'no' }}" class="mb-4 space-y-2 text-sm">
-  <div data-sample-message>
-    {% if sample.enquiry %}<p><strong>Example customer enquiry</strong></p><p>{{ sample.enquiry }}</p>{% endif %}
-    {% if sample.question %}<p data-sample-question>{{ sample.question }}</p><p>Tell the Assistant your answer, save the note, then try this enquiry again.</p>
-    {% elif sample.reply %}<p><strong>Sample reply</strong></p><p class="whitespace-pre-line">{{ sample.reply }}</p>
-      <p>{{ 'You approved this reply.' if sample.approved else 'Would you be happy to use this reply? If something is missing, tell the Assistant what to change.' }}</p>
-    {% elif sources %}<p>Try a typical customer enquiry to see how your agent would reply.</p>{% endif %}
-  </div>
-  {% if sample.reply and not sample.approved %}<form action="/onboarding/knowledge/sample" method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><input type="hidden" name="sample_id" value="{{ sample.id }}">
-    <button name="operation" value="approve" data-sample-action class="rounded-lg bg-brand px-3 py-2 text-white">Approve this reply</button>
-  </form>{% endif %}
-  <form action="/onboarding/knowledge/sample" method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><input type="hidden" name="sample_id" value="{{ sample.id or '' }}">
-    <details><summary>Choose your own example</summary><label>Typical customer enquiry<textarea name="enquiry" maxlength="2000" class="block w-full rounded border p-2">{{ last_enquiry }}</textarea></label></details>
-    <button name="operation" value="try" data-sample-action class="mt-2 rounded-lg border px-3 py-2">{{ 'Try this enquiry again' if last_enquiry else 'Try a typical enquiry' if sources else 'Guide me with an example' }}</button>
-  </form>
-</section>
-{% endif %}
 <style>
   .knowledge-review, #site-box { container-type:inline-size; }
   #site-box > .flex { display:grid;grid-template-columns:minmax(0,1fr) auto; }
