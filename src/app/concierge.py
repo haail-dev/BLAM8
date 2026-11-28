@@ -703,7 +703,8 @@ ONBOARDING_STEPS = {
                 "proposal; applying it changes drafts only. Ask only for facts missing from sources and "
                 "owner answers; do not presuppose a universal rule when the source gives agreement-specific "
                 "scope. Uploading a file is theirs to do with the "
-                "control on the page. Once notes are saved, invite them to try a typical enquiry. "
+                "control on the page. The sample customer enquiry appears automatically. Use its specific knowledge gap "
+                "to help the owner add relevant facts. Once notes are saved, help them review the sample reply. "
             "Guided setup opens after the owner approves the sample reply."
             )),
         "fields": {},
@@ -813,9 +814,8 @@ def _onboarding_sections(step: str, current: dict | None = None, coverage: dict 
         "Pausing is a supported workflow choice within these rules. Otherwise, when the essentials "
         "are captured, invite them to review and submit the form when they choose. "
         if step == "interview" else
-        "ask them to check it and press the step's button — Continue, or Next "
-        "on the last step, which carries on into the app's tuning steps (or "
-        "tell you what to change). "
+        "ask them to check it and use the form's next action when ready. On Knowledge, "
+        "the owner approves the practice reply before choosing Finish setup. "
     )
     sections = [
         f"Context version: {RUNTIME_TEXT_VERSION}",
@@ -891,7 +891,7 @@ def _onboarding_sections(step: str, current: dict | None = None, coverage: dict 
         sections.append("The eight Knowledge topics are optional ways of organising notes. Ask one question at a time, "
                         "only when the owner's intended customer enquiries need it. Reuse their business brief, goals "
                         "and saved facts. If they answer a sample-reply question, turn their instruction into a note "
-                        "for review. After saving, invite them to try the same enquiry again and approve the sample reply.")
+                        "for review. After saving, the same enquiry is checked automatically. Help them review the reply before approving it.")
         sections.append("List every unanswered detail you ask about in unanswered, tagged by topic. Absence is unknown; never infer no variation or not applicable. Notes remain pending until the owner reviews evidence and overlap candidates.")
     # Held for later (Kris, kennels run #10): what the customer says for a
     # LATER page is kept now and prefilled there — the catalogue gives the

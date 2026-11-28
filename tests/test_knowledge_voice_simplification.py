@@ -51,6 +51,8 @@ def test_changed_relationship_blocks_final_knowledge_admission(original, changed
 
 @pytest.fixture
 def voice_client(monkeypatch):
+    from app import onboarding
+    monkeypatch.setattr(onboarding, '_prepare_guided_setup', lambda ctx: '/app/diary/dependants')
     saved={}
     writes=[]
     app.dependency_overrides[require_tenant]=lambda:TenantCtx(tenant_id='tenant',client=None)
@@ -85,7 +87,7 @@ def test_invalid_voice_cannot_save_or_finish(voice_client,missing,value):
 def test_valid_voice_optional_notes_empty_persists_before_redirect(voice_client):
     client,saved,writes=voice_client
     response=client.post('/onboarding/voice',data={**VALID,'voice_notes':'','voice_expected':json.dumps(voice_completion.snapshot(saved))},follow_redirects=False)
-    assert response.status_code==303 and response.headers['location']=='/onboarding/knowledge'
+    assert response.status_code==303 and response.headers['location']=='/app/diary/dependants'
     assert voice_completion.complete(saved) and saved['voice_notes'] is None
     assert saved['voice_profile_source']=='manual' and len(writes)==1
     html=client.get('/onboarding/voice').text

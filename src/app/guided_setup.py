@@ -482,9 +482,13 @@ def steps(context):
         # The last Diary section was skipped (its capability is off or deferred).
         index = max(i for i, s in enumerate(result) if str(s.get('substep') or '').startswith('diary.')) + 1
         result.insert(index, orientation(context, last_diary))
+    final_group = subs[-1]['id'].split('.')[0] if subs else 'charges'
+    destination = '/app/setup/' + final_group
+    if guide['status'] == 'finished':
+        destination = '/onboarding/knowledge' if guide.get('final_knowledge') else '/app/'
     result.append(dict(id='finished', kind='finished', substep=None, title='Your setup review',
         question='Your choices and deferred items are kept. You can revisit the grouped review at any time. Drafting stays under its separate explicit control.',
-        href='/app/' if guide['status'] == 'finished' else '/app/setup/' + (subs[-1]['id'].split('.')[0] if subs else 'charges'), anchor=None))
+        href=destination, anchor=None))
     return result
 
 

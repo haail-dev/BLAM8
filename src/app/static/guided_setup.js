@@ -16,13 +16,28 @@
     'charges.terms':'Review your charges, payment deadlines and any deposit rules.',
     'charges.methods':'Choose how customers can pay and which payment instructions to include.'
   };
-  var stream=null, conversation=null, navigation=null, historyButton=null, messageObserver=null, navigating=false;
-  function showHistory(show){
-    conversation.classList.toggle('guided-show-history',show);
-    var label=show?'Hide earlier conversation':'Earlier conversation';
+  var stream=null, conversation=null, navigation=null, historyButton=null, tailSpace=null, messageObserver=null, navigating=false;
+  var followingQuestion=true;
+  function updateHistoryShortcut(){
+    if(!stream || !host || !historyButton)return;
+    var show=host.getBoundingClientRect().top>stream.getBoundingClientRect().top+12;
+    var label=show?'Current question':'Earlier conversation';
     historyButton.firstElementChild.textContent=label;
     historyButton.title=label;
-    historyButton.setAttribute('aria-expanded',String(show));
+    historyButton.dataset.readingHistory=String(show);
+  }
+  function fitQuestionSpace(){
+    if(!stream || !tailSpace || !stream.clientHeight)return 0;
+    var questionTop=host.getBoundingClientRect().top;
+    var contentHeight=tailSpace.getBoundingClientRect().top-questionTop;
+    tailSpace.style.height=Math.max(0,Math.ceil(stream.clientHeight-contentHeight))+'px';
+    return questionTop-stream.getBoundingClientRect().top+stream.scrollTop;
+  }
+  function scrollToQuestion(){
+    if(!stream)return;
+    followingQuestion=true;
+    stream.scrollTop=fitQuestionSpace();
+    updateHistoryShortcut();
   }
   function messagesChanged(){
     if(!conversation)return;
@@ -37,6 +52,7 @@
       earlier++;
     });
     if(historyButton)historyButton.hidden=!earlier;
+    if(followingQuestion)scrollToQuestion();else fitQuestionSpace();
   }
   function arrange(){
     var parent=document.getElementById('bc-panel'), messages=document.getElementById('bc-messages');
@@ -44,27 +60,38 @@
     if(active()){
       if(!stream){
         stream=el('div',null,'guided-stream');
+        tailSpace=el('div');tailSpace.setAttribute('aria-hidden','true');
         conversation=el('section',null,'guided-conversation');
         conversation.setAttribute('aria-label','Setup conversation');
         historyButton=button('',function(){
-          var show=historyButton.getAttribute('aria-expanded')!=='true';
-          showHistory(show);
           var earlier=messages.querySelectorAll('.guided-earlier');
-          if(show && earlier.length)earlier[earlier.length-1].scrollIntoView({block:'end'});
-          else stream.scrollTop=0;
+          if(historyButton.dataset.readingHistory==='true' || !earlier.length)scrollToQuestion();
+          else {
+            followingQuestion=false;
+            stream.scrollTop=Math.max(0,stream.scrollTop+earlier[earlier.length-1].getBoundingClientRect().top-stream.getBoundingClientRect().top);
+          }
+          updateHistoryShortcut();
         });
         historyButton.className='guided-history rounded-lg text-white/80 hover:bg-white/10';
         historyButton.setAttribute('aria-controls','bc-messages');
         historyButton.appendChild(el('span','','sr-only'));
-        showHistory(false);
+        ['wheel','touchstart','pointerdown','keydown'].forEach(function(event){
+          stream.addEventListener(event,function(){followingQuestion=false;},{passive:true});
+        });
+        stream.addEventListener('scroll',updateHistoryShortcut,{passive:true});
+        updateHistoryShortcut();
         var close=document.getElementById('bc-close');
         close.parentNode.insertBefore(historyButton,close);
         messageObserver=new MutationObserver(messagesChanged);messageObserver.observe(messages,{childList:true});
         parent.insertBefore(stream,parent.querySelector('#bc-form'));
       }
-      stream.appendChild(host);
-      stream.appendChild(conversation);conversation.appendChild(messages);
-      if(panel){stream.appendChild(panel.error);stream.appendChild(panel.tray);}
+      if(messages.parentElement!==conversation)conversation.appendChild(messages);
+      var sections=[host,conversation];
+      if(panel)sections.push(panel.error,panel.tray);
+      sections.push(tailSpace);
+      sections.forEach(function(section,index){
+        if(stream.children[index]!==section)stream.insertBefore(section,stream.children[index]||null);
+      });
       // The step's actions and More options stay together above the composer.
       if(!navigation)navigation=el('div',null,'guided-navigation');parent.insertBefore(navigation,parent.querySelector('#bc-form'));
       messagesChanged();
@@ -75,7 +102,7 @@
       parent.insertBefore(host,parent.querySelector('#bc-form'));
       parent.insertBefore(messages,parent.querySelector('#bc-form'));
       if(panel){parent.insertBefore(panel.error,parent.querySelector('#bc-form'));parent.insertBefore(panel.tray,parent.querySelector('#bc-form'));}
-      historyButton.remove();stream.remove();if(navigation)navigation.remove();stream=null;conversation=null;navigation=null;historyButton=null;
+      historyButton.remove();stream.remove();if(navigation)navigation.remove();stream=null;conversation=null;navigation=null;historyButton=null;tailSpace=null;
       if(messageObserver){messageObserver.disconnect();messageObserver=null;}
       parent.setAttribute('aria-live','polite');
       document.getElementById('bc-input').placeholder='Ask a question…';
@@ -200,7 +227,7 @@
     });viewPage.className='guided-page-toggle';host.appendChild(viewPage);
     var decision=state.guide.decisions[stop.decision_id||stop.id];
     var pending=!!state.pending && ['applied','cancelled','partial'].indexOf(decision)===-1;
-    var pinnedQuestion=stop.kind==='relevance'||stop.kind==='need';
+    var choiceQuestion=stop.kind==='relevance'||stop.kind==='need';
     var prices=state.price_reference, pricingQuestion=prices&&prices.current;
     var reviewingExample=stop.question_id==='diary.example' && state.discovery && state.discovery.prefill && state.discovery.prefill.value!=null;
     if(pricingQuestion)host.appendChild(el('p',prices.saved?'Review your saved prices':'Do these prices from your Knowledge note still apply?'));
@@ -211,8 +238,13 @@
     else if(emptyFields){
       host.appendChild(el('p','You haven’t saved any fields. Add one if there’s a detail you use, such as a phone number for a contact or a budget for a deal. You can also leave these forms empty.'));
     }
-    else if((!pending||stop.kind==='explanation')&&(!pinnedQuestion||decision==='applied'||decision==='cancelled'))host.appendChild(el('p',stop.kind==='explanation'?stop.question:decision==='applied'?(stop.id==='crm_fields/contact_field'?'Your contact fields were saved. Next, review Companies.':'The displayed changes were saved.'):
-      decision==='cancelled'?'You left these suggestions. Next moves on without saving them.':pending?'Review your suggested changes, then choose what to save.':stop.question));
+    else if((!pending||stop.kind==='explanation')&&(!choiceQuestion||decision==='applied'||decision==='cancelled')){
+      var promptText=stop.kind==='explanation'?stop.question:decision==='applied'?(stop.id==='crm_fields/contact_field'?'Your contact fields were saved. Next, review Companies.':'The displayed changes were saved.'):
+        decision==='cancelled'?'You left these suggestions. Next moves on without saving them.':stop.question;
+      if(promptText===stop.question)host.prepend(el('p',promptText,'guided-ask'));
+      else host.appendChild(el('p',promptText));
+    }
+    if(choiceQuestion)host.prepend(el('p',stop.question,'guided-ask'));
     if(stop.kind==='explanation'&&decision)host.appendChild(el('p',decision==='applied'?'The displayed changes were saved.':
       decision==='cancelled'?'You left these suggestions. The page shows its current settings.':
       decision==='partial'?'Some choices were saved and others left. Review their receipts in the setup record.':'','guided-why'));
@@ -308,7 +340,7 @@
       },true));
       host.appendChild(el('p','Continuing keeps your current progress settings and completes Records and workflows.','guided-why'));
     }else if(stop.kind==='finished'){
-      actions.appendChild(button('Finish and open Home',function(){action('finish');},true));
+      actions.appendChild(button(state.guide.final_knowledge?'Continue to Knowledge':'Finish and open Home',function(){action('finish');},true));
     }else if(DISCOVERY.indexOf(stop.kind)!==-1){
       discovery(stop,actions,secondary);
     }else{
@@ -348,7 +380,7 @@
       host.appendChild(el('p','Reviewed Knowledge could not be loaded. Your existing answers are kept.','guided-why'));
       secondary.appendChild(button('Retry Knowledge',function(){action('retry_knowledge');}));
     }
-    var pinned=[actions];if(pinnedQuestion)pinned.unshift(el('p',stop.question,'guided-ask'));
+    var pinned=[actions];
     if(secondary.childElementCount)pinned.push(more);
     navigation.replaceChildren.apply(navigation,pinned);navigation.scrollTop=0;host.appendChild(status);
     syncNextAvailability();
@@ -359,7 +391,7 @@
     }
     if(panel)project(panel.data);
     if(stream&&revealed!==stop.id){
-      stream.scrollTop=0;showHistory(false);
+      scrollToQuestion();
     }
     fit();
     if(panel&&revealed!==stop.id){revealed=stop.id;if(highlight)requestAnimationFrame(function(){
@@ -653,6 +685,7 @@
     var p=document.getElementById('bc-panel');if(p)document.documentElement.style.setProperty('--guided-panel',p.getBoundingClientRect().height+'px');
     var main=document.querySelector('main');if(main){main.style.maxHeight=innerWidth<=767&&p?
       Math.max(0,p.getBoundingClientRect().top-main.getBoundingClientRect().top-12)+'px':'';}
+    if(followingQuestion)scrollToQuestion();else fitQuestionSpace();
   }
   function startGuide(){
     if(!state){location.reload();return;}
@@ -675,7 +708,7 @@
     currentStop:function(){
       if(active() && state.stop)return state.stop.id;
       return document.querySelector('[data-guided-intro]') ? 'intro' : '';
-    },messagesChanged:messagesChanged,followCurrentStop:navigate,pause:function(){return action('pause');},
+    },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,followCurrentStop:navigate,pause:function(){return action('pause');},
     attach:function(cards,open){panel=cards;opener=open;Promise.all([api.ready,
       window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){paint();cards.paint();resumeLocation();});},
     selection:selection,matches:matches,project:project,outdated:outdated,

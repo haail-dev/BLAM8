@@ -1,27 +1,40 @@
 """Application-owned wizard order and action descriptions; no execution authority."""
 import re
+from app.onboarding_contract import GROUPS
 
 STEPS = ("interview", "mailbox", "voice", "knowledge")
-LABELS = {"interview": "About you", "mailbox": "Customer inbox", "voice": "Voice", "knowledge": "Knowledge"}
+ORDER = (*STEPS[:3], *GROUPS, "knowledge")
+LABELS = {**GROUPS, "interview": "About you", "mailbox": "Customer inbox", "voice": "Voice", "knowledge": "Knowledge"}
 
 
-def describe(step, *, connected=None, saved=None, next_target=None):
+def describe(step, *, connected=None, saved=None):
     step = "interview" if step == "industry" else step
     if step not in STEPS:
         return None
-    index = STEPS.index(step)
-    next_step = STEPS[index+1] if index+1 < len(STEPS) else None
-    target = ({"label": LABELS[next_step], "href": "/onboarding/"+next_step} if next_step else
-              next_target or {"label": "the application's remaining tuning steps", "href": None})
+    index = ORDER.index(step)
+    next_step = ORDER[index+1] if index+1 < len(ORDER) else None
+    target = ({"label": LABELS[next_step], "href": ("/app/setup/" if next_step in GROUPS else "/onboarding/")+next_step} if next_step else
+              {"label": "Today", "href": "/app/"})
     return {"phase": "initial_wizard", "current": step, "current_label": LABELS[step],
-            "order": [{"id": s, "label": LABELS[s]} for s in STEPS],
-            "subsequent_phase": "The application's tuning steps follow Knowledge; they do not precede Voice.",
+            "order": [{"id": s, "label": LABELS[s]} for s in ORDER],
+            "subsequent_phase": "After Voice, review the applicable settings groups. Knowledge is the final step.",
             "saved_completion": saved or {}, "connected": connected, "next": target,
             "effect": ("Open Voice for review; do not start sent-email learning." if step == "mailbox" else
                        "Submit the reviewed form using its normal validation; this does not connect a mailbox." if step == "interview" else
-                       "Save the reviewed voice choices; continue to Knowledge." if step == "voice" else
+                       "Save the reviewed voice choices and open the guided settings." if step == "voice" else
                        "Continue only through the existing Knowledge review and pending-draft safeguards."),
             "requires_click": True}
+
+
+def settings_surface(path, method):
+    from app.onboarding_contract import ROUTES
+    path = path.rstrip('/')
+    if method == 'GET' and path in ('/app/diary', '/app/money', '/concierge/setup-status'):
+        return True
+    if path in ('/app/settings/scheduling', '/app/payments/methods'):
+        return True
+    return any(path == root or path.startswith(root + '/') for root in
+               (*ROUTES, '/app/setup', '/concierge/setup-cards'))
 
 
 def is_navigation_request(message):

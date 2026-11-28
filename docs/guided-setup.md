@@ -1,13 +1,9 @@
 # Guided setup on actual application pages
 
-The four initial onboarding steps retain their existing validation. Knowledge
-Continue starts the guide on the first available settings question and reuses
-reviewed answers. A guide already in progress resumes at its saved question.
-For a business using Records and Diary, Records and workflows opens first,
-then Diary asks which diaries the
-business keeps (Diary discovery, below), followed by the remaining settings
-owners in grouped substep order. Existing completed tenants acquire no new
-mandatory flow.
+After About you and Customer inbox, saving Voice opens the first applicable
+settings question. The owner reviews Records and workflows, Diary, and Charges
+and payments, then opens Knowledge. Returning owners resume their saved question.
+Owners who completed the earlier onboarding flow keep access to the application.
 
 On the Related records form, saving a record type answers the guide's relevance
 question. Owners can also choose Not needed or Decide later directly on the form.
@@ -50,7 +46,7 @@ fields. The mobile guide keeps the native form scrollable above its assistant sh
 `guided_setup.registry()` accounts for the complete native setup catalogue.
 It defines bounded routes, anchors, small decisions and dependent batches. The
 guide never accepts model selectors or arbitrary navigation destinations.
-Knowledge stays in its existing initial review. Existing grouped review and
+Knowledge is the final onboarding review. Existing grouped review and
 deep links remain available as a summary and fallback.
 
 The guide uses additive `onboarding_state.guide` metadata and the existing
@@ -134,8 +130,9 @@ Next is dimmed. Activating it explains how to review the outstanding changes
 in a status message above the composer. Once every line is accepted or left,
 Next moves past that card's explanations. An owner already reading one can
 resume there and continue directly to the next decision.
-The current conversation stays visible; earlier discussion
-can be expanded. On phones the actual relevant page stays above the assistant,
+The assistant opens at the current question. Scroll up within the chat to read
+earlier discussion. Recorded field choices show their original question, options
+and selected answers. On phones the actual relevant page stays above the assistant,
 with an Expand page control. The assistant's header remains a resize handle:
 dragging it (or its arrow keys) sets the sheet height, which the guide keeps for
 the session and clears when Expand page is used. In the onboarding shell the
@@ -224,7 +221,7 @@ then accepts the exact values and checks resumed answers and receipts. The
 off journey finishes with no scheduling or invoice row.
 
 `tests/test_guided_setup_browser.py` drives trusted native Chromium input over
-loopback HTTP and disposable SQL. It covers the actual Knowledge handover,
+loopback HTTP and disposable SQL. It covers the settings handover,
 diary discovery through to a confirmed profile, same-card explanations, scalar and weekday
 previews, direct edits, native submit protection, Accept, pause/resume and device
 restore. Screenshots cover phone, narrow phone, tablet and desktop layouts;
@@ -268,9 +265,10 @@ branding is available in Settings.
 Choose Google or Microsoft on the form or in the assistant. Both show the
 same selection. The separate Connect button starts provider approval. When
 Google invites apply, the form checks the invite address and keeps the
-verification explanation under Disclaimer. Microsoft goes straight to its
+verification explanation under Disclaimer. Once the invite is found, Connect
+Gmail under the assistant's confirmation submits the same form. Microsoft goes straight to its
 Connect button. After a connection, the import choices and Continue to Voice
-are available. Earlier About you answers can be expanded in the assistant.
+are available. Scroll up in the assistant to see earlier About you answers.
 
 ## Voice
 
@@ -281,6 +279,16 @@ require review. Required fields offer Edit and Accept. Optional writing notes
 also offer Leave. Accept copies that
 item into the form. Next in the empty composer uses the same save action as the
 form's Continue. Pending suggestions must be resolved before either can advance.
+
+## Knowledge
+
+Opening Knowledge prepares a sample customer email using the business description
+and goals from About you. The page shows the customer enquiry, the question
+BLAM8 asks the owner and the draft grounded in saved Knowledge. Earlier business
+facts can be reviewed as notes alongside website suggestions and manual answers. A specific
+missing fact prompts the owner to answer in chat, add a note or upload a relevant
+file. Refreshing the page reuses the example. Saving new facts checks the same
+enquiry again. The owner reviews and approves the proposed reply before finishing setup.
 
 ## Summary cards
 

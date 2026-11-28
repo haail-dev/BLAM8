@@ -6,7 +6,12 @@
 {% set field = "mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-700 focus:border-brand focus:ring-2 focus:ring-brand/20 outline-none" %}
 {% set label = "block text-sm font-semibold text-navy" %}
 {% set voice_valid = voice_valid|default(false) %}
-<style>[data-onb-continue]:disabled{opacity:.45;cursor:not-allowed}</style>
+<style>
+[data-onb-continue]:disabled{opacity:.45;cursor:not-allowed}
+@media (max-width:640px) {
+  body:has(#bc-panel.hidden) [data-onboarding-card] [data-onb-continue]{margin-right:4.5rem}
+}
+</style>
 
   <p id="voice-completion-status" role="status" aria-live="polite"></p>
 {% if learning_status == "running" %}
@@ -123,7 +128,7 @@
   <div>
     <label class="{{ label }}" for="voice_notes">Writing notes <span class="font-normal text-slate-400">({% if profile %}learned from your sent emails{% else %}optional{% endif %})</span></label>
     <textarea id="voice_notes" name="voice_notes" rows="2" class="{{ field }}" placeholder="e.g. Short and friendly, first names, gets straight to the point.">{{ cfg.voice_notes or '' }}</textarea>
-    <p class="mt-1 text-xs text-slate-400">Business facts and rules belong in Knowledge, the next step. Extra style notes here are optional.</p>
+    <p class="mt-1 text-xs text-slate-400">Business facts and rules belong in the final Knowledge step. Extra style notes here are optional.</p>
   </div>
   <div class="flex items-center justify-between pt-1">
     <a href="/onboarding/mailbox" class="text-sm text-slate-400 hover:text-slate-600 transition">← Back</a>

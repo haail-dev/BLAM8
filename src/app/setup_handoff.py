@@ -144,10 +144,8 @@ def show(onboarded_at, dismissed_at, step_list: list[dict],
 
 
 # ── One flow of nine (Kris, 2026-09-13) ──────────────────────────────────────
-# The wizard's four steps (About you, Customer inbox, Voice, Knowledge) and the
-# tuning steps above are ONE setup: the wizard's last button says "Next: <first
-# tuning step>", the app shell carries a strip until every step is done, and
-# the "done" moment comes at the end — not after step four.
+# Three opening forms and one final Knowledge rehearsal surround the settings
+# groups. Older, already-onboarded tenants have completed all four forms.
 WIZARD_STEPS = 4
 
 
@@ -210,9 +208,10 @@ def onboarding_progress(path: str, raw: dict | None = None, guide: dict | None =
     done = {g['key']: bool(g.get('done')) for g in groups}
     items = [dict(key=key, label=label, completed=True, current=False)
              for key, label in (('interview', 'About you'), ('mailbox', 'Customer inbox'),
-                                ('voice', 'Voice'), ('knowledge', 'Knowledge'))]
+                                ('voice', 'Voice'))]
     items.extend(dict(key=key, label=label, completed=done.get(key, False), current=key == current)
                  for key, label in contract.GROUPS.items())
+    items.append(dict(key="knowledge", label="Knowledge", completed=bool(raw.get("onboarded_at")), current=False))
     return items
 
 
@@ -229,20 +228,18 @@ def strip(step_list: list[dict], current_path: str | None = None,
     nxt = first_open(step_list)
     if not nxt:
         return None
+    completed_wizard_steps = WIZARD_STEPS if onboarded_at else WIZARD_STEPS - 1
     total = WIZARD_STEPS + len(step_list)
-    done = WIZARD_STEPS + sum(1 for s in step_list if s.get("done"))
+    done = completed_wizard_steps + sum(1 for s in step_list if s.get("done"))
     here = next((s for s in step_list if s.get("href") == current_path or current_path in s.get('aliases', [])), None) if current_path else None
     pos = after = None
     if here:
         idx = step_list.index(here)
-        pos = WIZARD_STEPS + idx + 1
+        pos = completed_wizard_steps + idx + 1
         after = next((s for s in step_list[idx + 1:] if not s.get("done")), None)
-    # The in-app steps as the shell's numbered progress (the wizard's four are behind
-    # the owner by now and are not drawn). The badge is the circle's text: a step may
-    # carry its own ("5A"); otherwise it is its place in the nine. Focus is the page
-    # the owner stands on, else the next open step.
+    # Use the owning page as focus, or the next open step on other pages.
     focus = here or nxt
-    items = [{"key": s.get("key"), "badge": str(s.get("badge") or WIZARD_STEPS + i + 1),
+    items = [{"key": s.get("key"), "badge": str(s.get("badge") or completed_wizard_steps + i + 1),
               "name": _progress_name(s.get("label")), "done": bool(s.get("done")), "current": s is focus}
              for i, s in enumerate(step_list)]
     return {"total": total, "done": done, "next": nxt, "here": here, "pos": pos, "after": after,

@@ -55,11 +55,17 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         from app import onboarding, onboarding_state
         from copy import deepcopy
         seed_reviewed_voice(j)
-        monkeypatch.setattr(onboarding.knowledge_sample, 'current', lambda cfg, facts: {'approved':True})
-        from app import knowledge_review
-        saved_facts=[dict(source='Reviewed facts',content='Confirmed business facts.',mailbox_id=None,chunks=1)]
-        monkeypatch.setattr(knowledge_review,'load',lambda tid:dict(sources=saved_facts,reviews=[],version='saved-facts'))
-        monkeypatch.setattr(db,'list_knowledge_sources',lambda *a,**k:saved_facts)
+        monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: False)
+        monkeypatch.setattr(db, 'get_connection_status', lambda *a, **kw: True)
+        from app import setup_held, voice_completion
+        monkeypatch.setattr(setup_held, 'load', lambda *a, **kw: [])
+        monkeypatch.setattr(setup_held, 'mark_used', lambda *a, **kw: None)
+        def save_seeded_voice(ctx, expected, values):
+            voice_completion.require(values)
+            assert json.loads(expected) == voice_completion.snapshot(db.get_tenant_config(ctx.tenant_id, client=ctx.client))
+            j.execute('update tenant_config set agent_name=%s,tone=%s,sign_off=%s where tenant_id=%s',
+                      values['agent_name'], values['tone'], values['sign_off'], j.tenant)
+        monkeypatch.setattr(voice_completion, 'save', save_seeded_voice)
         context=onboarding_state.load(j.ctx);state=deepcopy(context['state']);state.pop('guide')
         onboarding_state.save(j.ctx,context['state'],state)
         j.execute('alter table tenant_config add column if not exists business_brief text')
@@ -76,7 +82,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         monkeypatch.setattr(dashboard,'_intake_configured',lambda ctx:False)
         original_step=onboarding._step_ctx
         monkeypatch.setattr(onboarding,'_step_ctx',lambda *a,**kw:original_step(*a,**kw)|{'concierge_on':False})
-        path='/onboarding/knowledge';view=onboarding.knowledge_get
+        path='/onboarding/voice';view=onboarding.voice_get
         proposed=change('diary_settings',0,[dict(fields={'key':'stay_mode','value':False})])
     elif area=='hours':
         j.move('diary_settings/working_days');path='/app/diary/settings';view=dashboard.diary_settings

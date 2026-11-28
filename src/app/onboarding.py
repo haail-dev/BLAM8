@@ -296,8 +296,7 @@ def _step_ctx(step: str, **extra) -> dict:
     if "cfg" in extra:
         saved["voice"] = extra.get("voice_saved",voice_completion.complete(extra["cfg"] or {}))
     return {"steps": STEPS, "step": step, "stepper": stepper,
-            "journey": onboarding_journey.describe(step, connected=extra.get("connected"), saved=saved,
-                                                     next_target=extra.get("next_target")),
+            "journey": onboarding_journey.describe(step, connected=extra.get("connected"), saved=saved),
             "step_index": STEPS.index(stepper), "step_count": len(STEPS),
             "tuning": tuning_steps(), "knowledge_source_review_enabled": settings.knowledge_source_review_enabled, **extra}
 
@@ -308,24 +307,7 @@ def _kb_redirect(msg: str | None = None, err: str | None = None) -> RedirectResp
 
 
 def _finish(ctx: TenantCtx) -> RedirectResponse:
-    """Onboarding complete → straight into the app. Every sign-up is already
-    on the full-Pro 14-day trial (db.ensure_tenant_for_user seeds it), so the
-    plans page was a redundant interstitial (Julius, 2026-08-02) — choosing a
-    plan belongs at trial end, where the trial banners/Settings link to
-    /billing/plans. Landing on /app also hands straight over to the guided
-    settings walk-through (src/app/setup_handoff.py).
-
-    Drafting is HELD on the way out (Kris 2026-09-01). The wizard ends and the
-    inbox fills with the tenant's real mail — including every newsletter,
-    supplier and no-reply robot they have never marked as ignored, because until
-    this moment they have never seen their inbox through this product. Drafting
-    from here would spend tokens answering mail that was never going to be
-    answered. So the last step of onboarding is theirs: read what landed, ignore
-    whom you like, then turn drafting on in Settings.
-
-    Written explicitly rather than left to the column default, so it holds however
-    the tenant_config row came to exist — including rows created before the column
-    did."""
+    """Approve the final rehearsal before opening the app with drafting held."""
     voice_completion.require_saved(ctx)
     from app import knowledge_review
     knowledge = knowledge_review.load(ctx.tenant_id)
@@ -333,10 +315,10 @@ def _finish(ctx: TenantCtx) -> RedirectResponse:
         return _kb_redirect(err='Review and save your Knowledge before continuing. Every pending note needs a decision.')
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     if not knowledge_sample.current(cfg, knowledge).get('approved'):
-        return _kb_redirect(err='Try a typical customer enquiry and approve the reply before continuing.')
-    from app import setup_handoff
-    nxt = setup_handoff.first_open(setup_handoff.load_steps(ctx.tenant_id, client=ctx.client))
-    target = _prepare_guided_setup(ctx) if nxt else '/app/'
+        return _kb_redirect(err='Review and approve the example reply before continuing.')
+    preceding = _before_knowledge(ctx, cfg)
+    if preceding:
+        return RedirectResponse(preceding, status_code=303)
     db.set_onboarded(ctx.tenant_id, client=ctx.client)
     # Best-effort: the column already defaults to held, so this is the belt to
     # that braces. A config-write blip must not 500 the very last step of
@@ -346,31 +328,37 @@ def _finish(ctx: TenantCtx) -> RedirectResponse:
     except Exception:
         logging.getLogger("blautom8.onboarding").warning(
             "could not stamp draft_hold at finish for %s", ctx.tenant_id, exc_info=True)
-    # Knowledge hands over to the directed in-app settings walkthrough.
-    # Existing tenants with no remaining settings review continue to Today.
-    return RedirectResponse(target, status_code=303)
+    return RedirectResponse('/app/', status_code=303)
+
+
+def _before_knowledge(ctx, cfg, *, onboarded=None):
+    """New signups finish the guided settings before the final rehearsal."""
+    progress = (cfg.get('onboarding_state') or {}).get('guide') or {}
+    if progress.get('final_knowledge'):
+        if progress.get('status') == 'finished':
+            return None
+        from app import guided_setup_routes, onboarding_state
+        return guided_setup_routes.resume_href(ctx, onboarding_state.load(ctx))
+    if onboarded is None:
+        onboarded = db.is_onboarded(ctx.tenant_id, client=ctx.client)
+    if onboarded:
+        return None
+    return '/app/setup/guide' if cfg.get('voice_profile_source') else '/onboarding/voice'
 
 
 def _prepare_guided_setup(ctx: TenantCtx) -> str:
-    """Knowledge's explicit Continue owns initial guide metadata, never a GET."""
+    """A successful Voice submission starts or resumes the native settings guide."""
     from app import guided_setup_routes, onboarding_state
     guided_setup_routes.require_manager(ctx)
     context = onboarding_state.load(ctx, knowledge=True)
     existing = context['state'].get('guide') or {}
-    if existing.get('intro_ack') and existing.get('current') != 'intro':
+    if existing.get('intro_ack'):
+        if existing.get('status') == 'finished':
+            return '/onboarding/knowledge'
         return guided_setup_routes.resume_href(ctx, context)
-    return guided_setup_routes.start_guide(ctx, context)['stop']['href']
-
-
-def _next_step_target(ctx: TenantCtx) -> dict:
-    from app import setup_handoff
-    nxt = setup_handoff.first_open(setup_handoff.load_steps(ctx.tenant_id, client=ctx.client))
-    return {"label": nxt["label"], "href": nxt["href"]} if nxt else {"label": "Today", "href": "/app/"}
-
-
-def _next_step_label(ctx: TenantCtx) -> str:
-    target = _next_step_target(ctx)
-    return "Finish setup" if target["href"] == "/app/" else "Next: " + target["label"]
+    if db.is_onboarded(ctx.tenant_id, client=ctx.client):
+        return '/onboarding/knowledge'
+    return guided_setup_routes.start_guide(ctx, context, final_knowledge=True)['stop']['href']
 
 
 # ── resume ───────────────────────────────────────────────────────────────────
@@ -398,7 +386,7 @@ def home(ctx: TenantCtx = Depends(require_tenant)):
     # voice_profile_source; nothing before the step does.
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     if voice_completion.complete(cfg):
-        return RedirectResponse("/onboarding/knowledge", status_code=303)
+        return RedirectResponse(_before_knowledge(ctx, cfg, onboarded=False) or "/onboarding/knowledge", status_code=303)
     return RedirectResponse("/onboarding/voice", status_code=303)
 
 
@@ -663,7 +651,7 @@ async def voice_accept(request: Request, ctx: TenantCtx = Depends(require_tenant
         if not (cfg.get('examples') or '').strip() and (cfg.get('voice_sample_draft') or '').strip():
             values['examples']=cfg['voice_sample_draft']
         voice_completion.save(ctx,form.get('voice_expected'),values)
-        return RedirectResponse('/onboarding/knowledge',status_code=303)
+        return RedirectResponse(_prepare_guided_setup(ctx), status_code=303)
     return await run_in_threadpool(_blocking)
 
 
@@ -707,15 +695,19 @@ async def voice_post(request: Request, ctx: TenantCtx = Depends(require_tenant))
         voice_completion.save(ctx,form.get('voice_expected'),cfg)
         from app import setup_held
         setup_held.mark_used(ctx.tenant_id, "voice", client=ctx.client)
-        return RedirectResponse("/onboarding/knowledge", status_code=303)
+        return RedirectResponse(_prepare_guided_setup(ctx), status_code=303)
     return await run_in_threadpool(_blocking)
 
 
 # ── 4 · knowledge (reuses the KB ingest) ─────────────────────────────────────
 @router.get("/knowledge")
 def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
-    if not voice_completion.complete(db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}):
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    if not voice_completion.complete(cfg):
         return RedirectResponse("/onboarding/voice", status_code=303)
+    preceding = _before_knowledge(ctx, cfg)
+    if preceding:
+        return RedirectResponse(preceding, status_code=303)
     from app import knowledge_coverage, knowledge_review
     review_context = knowledge_review.load(ctx.tenant_id)
     sources = [{**s,"chunks":s.get("chunks",1)} for s in review_context["sources"] if s.get("mailbox_id") is None]
@@ -735,7 +727,6 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     # on, and nothing "Website — …" has been saved yet; the page starts the
     # read itself and the review cards land for their tick. Review-before-save
     # remains explicit — website/save stages a review; atomic admission writes the facts.
-    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     website = (cfg.get("website") or "").strip()
     site_notes = [s for s in sources if str(s.get("source") or "").startswith(WEBSITE_SOURCE_PREFIX)]
     site_reviews = [r for r in review_context["reviews"] if r["state"]=="saved" and r["payload"].get("origin","").startswith("Website")]
@@ -750,68 +741,105 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     from app import setup_held
     held_notes = setup_held.for_page(
         [i for i in (cfg.get("setup_held") or []) if isinstance(i, dict)], "knowledge")
-    next_target = _next_step_target(ctx)
+    suggestions = knowledge_sample.setup_notes(cfg, db.get_scheduling_config(ctx.tenant_id, client=ctx.client),
+                                               db.get_invoice_settings(ctx.tenant_id, client=ctx.client))
     return templates.TemplateResponse(request, "onboarding/knowledge.html", _step_ctx(
         "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov,
         review_coverage=knowledge_review.topic_view(review_context), pending_reviews=pending_reviews,
         sample=knowledge_sample.current(cfg, review_context),
-        last_enquiry=((cfg.get('onboarding_state') or {}).get('knowledge_sample') or {}).get('enquiry', ''),
+        previous_sample=(cfg.get('onboarding_state') or {}).get('knowledge_sample') or {},
+        setup_notes=[(heading, fact) for heading, fact in suggestions
+                     if not any(fact == s['content'].partition('\n\nSource evidence:')[0].strip() for s in sources)],
         source_texts=text_by_source,
         saved_review_ids=[r['id'] for r in review_context['reviews'] if r['state']=='saved'],
         coverage_ask=coverage_ask, site_url=website, auto_site=auto_site,
         site_state=knowledge_review.website_state(review_context),
         site_done=site_read, site_note_count=len(site_sources), held_notes=held_notes,
-        next_target=next_target,
-        next_label="Finish setup" if next_target["href"] == "/app/" else "Next: " + next_target["label"],
+        next_label="Finish setup",
         msg=request.query_params.get("msg"), err=request.query_params.get("err")))
 
 
 @router.post("/knowledge/sample", dependencies=[Depends(require_csrf)])
-async def knowledge_sample_post(operation: str = Form(...), enquiry: str = Form("", max_length=2000),
+async def knowledge_sample_post(request: Request, operation: str = Form(...), enquiry: str = Form("", max_length=2000),
                                 sample_id: str = Form(""), ctx: TenantCtx = Depends(require_tenant)):
-    from copy import deepcopy
-    from app import onboarding_contract, onboarding_state, knowledge_review
     from app.onboarding_routes import require_manager
     require_manager(ctx)
+    if operation == 'ensure':
+        async with knowledge_sample.arrival_lock(ctx.tenant_id):
+            return await _knowledge_sample(request, ctx, operation, '', '')
+    return await _knowledge_sample(request, ctx, operation, enquiry, sample_id)
+
+
+async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
+    from copy import deepcopy
+    from app import onboarding_contract, onboarding_state, knowledge_review
+    arrival = operation == 'ensure'
+
+    def result(sample, pending):
+        if arrival:
+            return templates.TemplateResponse(request, 'onboarding/_sample_enquiry.html',
+                                              dict(sample=sample, pending_reviews=pending))
+        return _kb_redirect()
+
+    def failed(message, status):
+        if arrival:
+            raise HTTPException(status, message)
+        return _kb_redirect(err=message)
+
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     before = onboarding_contract.read_state(cfg.get('onboarding_state'))
     stored = before.get('knowledge_sample') or {}
     knowledge = knowledge_review.load(ctx.tenant_id)
-    if any(r['state'] == 'pending' for r in knowledge['reviews']):
+    pending = any(r['state'] == 'pending' for r in knowledge['reviews'])
+    if pending and not arrival:
         return _kb_redirect(err='Save your Knowledge and finish reviewing drafts before testing a reply.')
     current = knowledge_sample.current(cfg, knowledge)
-    if sample_id != current.get('id', ''):
+    if arrival and current:
+        return result(current, pending)
+    if not arrival and sample_id != current.get('id', ''):
         return _kb_redirect(err='The sample changed. Review the current reply and try again.')
     if operation == 'approve':
         if not knowledge_sample.can_test(knowledge) or not current.get('reply') or current.get('question'):
             return _kb_redirect(err='Review a sample reply before approving it.')
         sample = dict(current, approved=True)
-    elif operation == 'try':
+    elif arrival or operation == 'try':
         if not fairuse.onboarding_allowed(ctx.tenant_id, 'concierge_onboard', client=ctx.client):
-            return _kb_redirect(err='Your daily Assistant allowance has been reached. Try again tomorrow.')
+            return failed('Your daily Assistant allowance has been reached. Try again tomorrow.', 429)
         try:
             sample = await knowledge_sample.prepare(ctx.tenant_id, cfg, knowledge,
                                                     enquiry.strip() or stored.get('enquiry', ''))
         except HTTPException as exc:
-            return _kb_redirect(err=str(exc.detail))
+            return failed(str(exc.detail), exc.status_code)
         except Exception:
             logging.getLogger(__name__).exception('Knowledge sample failed for tenant %s', ctx.tenant_id)
-            return _kb_redirect(err='The sample reply could not be prepared. Please try again.')
+            return failed('The example could not be prepared. You can still add knowledge below.', 503)
     else:
         raise HTTPException(400, 'Unknown sample action.')
     latest = knowledge_review.load(ctx.tenant_id)
     latest_cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
-    if any(r['state'] == 'pending' for r in latest['reviews']) or knowledge_sample.version(latest_cfg, latest) != sample['version']:
-        return _kb_redirect(err='Your business facts changed. Try the enquiry again with the latest facts.')
+    pending = any(r['state'] == 'pending' for r in latest['reviews'])
+    if (pending and not arrival) or knowledge_sample.version(latest_cfg, latest) != sample['version']:
+        return failed('Your business facts changed. Reload to check the example against your latest notes.', 409)
     after = deepcopy(before)
     after['knowledge_sample'] = sample
-    onboarding_state.save(ctx, before, after)
-    return _kb_redirect()
+    try:
+        onboarding_state.save(ctx, before, after)
+    except HTTPException as exc:
+        if not arrival or exc.status_code != 409:
+            raise
+        # A different worker may have finished this arrival first.
+        fresh_cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+        fresh_facts = knowledge_review.load(ctx.tenant_id)
+        winner = knowledge_sample.current(fresh_cfg, fresh_facts)
+        if not winner:
+            raise
+        return result(winner, any(r['state'] == 'pending' for r in fresh_facts['reviews']))
+    return result(sample, pending)
 
 
 @router.post("/knowledge/text", dependencies=[Depends(require_csrf)])
 async def knowledge_text(request: Request, label: str = Form(""), content: str = Form(""),
-                         then: str = Form(""), ctx: TenantCtx = Depends(require_tenant)):
+                         then: str = Form(""), answer_to: str = Form(""), ctx: TenantCtx = Depends(require_tenant)):
     """Stage pasted text only through Review note. Continue preserves unsaved
     text and requires saved Knowledge with no pending review batches."""
     content = (content or "").strip()
@@ -835,6 +863,16 @@ async def knowledge_text(request: Request, label: str = Form(""), content: str =
             return _kb_redirect(err='Review and save your Knowledge before continuing. Every pending note needs a decision.')
     if not content:
         return (_finish(ctx) if finishing else _kb_redirect(err="Type a note first, then Add note."))
+
+    if answer_to:
+        from app import knowledge_review
+        facts = knowledge_review.load(ctx.tenant_id)
+        cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+        sample = knowledge_sample.current(cfg, facts)
+        if sample.get('id') != answer_to or not sample.get('question'):
+            return stay('The question changed. Review your answer before adding it as a note.')
+        label = sample['question'][:160]
+        content = sample['question'] + '\n' + content
 
     if not kb.is_configured():
         return stay("Knowledge base is off — set VOYAGE_API_KEY to enable it. "

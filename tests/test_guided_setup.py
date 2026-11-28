@@ -1028,7 +1028,7 @@ def test_model_failure_keeps_question_and_typed_false_fallback_needs_no_provider
     assert j.row('scheduling_config',j.tenant) is None
 
 
-def test_knowledge_continue_starts_records_once_and_resumes_current_question(journey,monkeypatch):
+def test_voice_handoff_starts_records_once_and_resumes_current_question(journey,monkeypatch):
     from app import onboarding
     from app.auth import require_tenant
     from app.main import app
@@ -1046,13 +1046,44 @@ def test_knowledge_continue_starts_records_once_and_resumes_current_question(jou
     assert refused.status_code==422 and 'Complete Voice' in refused.text
     assert not onboarded and j.state()==before and not j.state().get('guide')
     seed_reviewed_voice(j)
-    monkeypatch.setattr(onboarding.knowledge_sample,'current',lambda cfg, knowledge: {'approved':True})
-    r=j.http.post('/onboarding/knowledge/text',data={'content':'','then':'continue'},follow_redirects=False)
-    assert r.status_code==303 and r.headers['location']=='/app/diary/dependants'
-    assert onboarded==[True] and j.state()['guide']['intro_ack']
+    monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: False)
+    assert onboarding._prepare_guided_setup(ctx) == '/app/diary/dependants'
+    assert not onboarded and j.state()['guide']['final_knowledge']
     assert j.state()['guide']['current']=='relevance.records.relationships'
     after=j.state();assert onboarding._prepare_guided_setup(ctx)=='/app/diary/dependants'
     assert j.state()==after
+
+@pytest.mark.parametrize('assistant', [False, True])
+def test_last_settings_review_opens_knowledge_only_after_review(guide_journey, assistant):
+    from app import onboarding_contract
+    j = guide_journey
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    state['guide'].update(final_knowledge=True, current='finished')
+    onboarding_state.save(j.ctx, context['state'], state)
+
+    def finish():
+        if assistant:
+            return j.http.post('/app/setup/guide/action', json={'stop':'finished', 'operation':'finish',
+                                'revision':j.state()['revision']})
+        return j.http.post('/app/setup/guide/knowledge', data={'revision':j.state()['revision']},
+                           follow_redirects=False)
+
+    assert finish().status_code in (400, 409)
+    assert j.state()['guide']['status'] != 'finished'
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    for group in onboarding_contract.group_steps(context['modules'], state=state):
+        for section in group['substeps']:
+            state['reviews'][section['id']] = {'state':'deferred', 'by':'owner', 'at':onboarding_state.stamp()}
+    onboarding_state.save(j.ctx, context['state'], state)
+    result = finish()
+    if assistant:
+        assert result.status_code == 200 and result.json()['stop']['href'] == '/onboarding/knowledge'
+    else:
+        assert result.status_code == 303 and result.headers['location'] == '/onboarding/knowledge'
+    assert j.state()['guide']['status'] == 'finished'
+
 
 def test_guided_stream_scrolls_without_scrollbar_chrome():
     css=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.css').read_text(encoding='utf-8')
@@ -1061,13 +1092,13 @@ def test_guided_stream_scrolls_without_scrollbar_chrome():
     assert '.guided-stream::-webkit-scrollbar{display:none}' in css
 
 
-def test_question_and_answers_are_pinned_under_the_thread_without_pause_setup():
+def test_question_leads_the_thread_and_actions_stay_above_the_composer():
     js=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.js').read_text(encoding='utf-8')
     css=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.css').read_text(encoding='utf-8')
     assert "parent.insertBefore(navigation,parent.querySelector('#bc-form'))" in js
     assert "stream.appendChild(navigation)" not in js
-    assert "var pinnedQuestion=stop.kind==='relevance'||stop.kind==='need'" in js
-    assert "if(pinnedQuestion)pinned.unshift(el('p',stop.question,'guided-ask'))" in js
+    assert "var choiceQuestion=stop.kind==='relevance'||stop.kind==='need'" in js
+    assert "if(choiceQuestion)host.prepend(el('p',stop.question,'guided-ask'))" in js
     assert "if(secondary.childElementCount)pinned.push(more)" in js
     assert 'Pause setup' not in js and "e.key==='Escape'" not in js
     nav=css.split('.guided-navigation{')[1].split('}')[0]

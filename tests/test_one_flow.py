@@ -124,35 +124,36 @@ def client():
     app.dependency_overrides.clear()
 
 
-def test_finish_lands_on_the_first_open_tuning_step(client, monkeypatch, review_store):
+def test_finish_requires_completed_settings_then_lands_on_today(client, monkeypatch, review_store):
     monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
     monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.knowledge_sample,'current',lambda cfg, knowledge: {'approved':True})
-    monkeypatch.setattr(onboarding,'_prepare_guided_setup',lambda ctx:'/app/diary/dependants')
-    monkeypatch.setattr(setup_handoff, "load_steps", lambda tid, client=None: list(STEPS))
+    monkeypatch.setattr(onboarding.db, "is_onboarded", lambda *a, **kw: False)
     review_store.sources = [{'source':'Reviewed facts','content':'Confirmed business facts.'}]
     assert review_store.rows == []  # saved Knowledge and no pending review allow handoff
     r = client.post("/onboarding/knowledge/text", data={"label": "", "content": "", "then": "continue"},
                     follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"] == "/app/diary/dependants"
-    monkeypatch.setattr(setup_handoff, "load_steps", lambda tid, client=None: [dict(s, done=True) for s in STEPS])
+    assert r.headers["location"] == "/onboarding/voice"
+    monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda *a, **kw: {"agent_name":"Team","tone":"Warm","sign_off":"Thanks",
+        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
     r = client.post("/onboarding/knowledge/text", data={"label": "", "content": "", "then": "continue"},
                     follow_redirects=False)
     assert r.headers["location"] == "/app/"                          # nothing left → Today
 
 
-def test_knowledge_button_says_next_with_the_first_step(client, monkeypatch, review_store):
+def test_knowledge_button_finishes_setup(client, monkeypatch, review_store):
     from app import knowledge as kb
     monkeypatch.setattr(kb, "is_configured", lambda: False)
     monkeypatch.setattr(onboarding.db, "list_knowledge_sources", lambda tid, client=None: [])
     monkeypatch.setattr(onboarding.db, "knowledge_source_texts", lambda tid, client=None: [])
     monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda tid, client=None: {"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
-    monkeypatch.setattr(setup_handoff, "load_steps", lambda tid, client=None: setup_handoff.steps({"crm"}, {}, [], 14, {}, review_state={}))
+    monkeypatch.setattr(onboarding.db, "is_onboarded", lambda *a, **kw: True)
+    monkeypatch.setattr(onboarding.db, "get_scheduling_config", lambda *a, **kw: {})
+    monkeypatch.setattr(onboarding.db, "get_invoice_settings", lambda *a, **kw: {})
     r = client.get("/onboarding/knowledge")
-    assert ">Next: Records and workflows</button>" in r.text
-    assert "Finish setup</button>" not in r.text
+    assert "Finish setup</button>" in r.text
 
 
 def test_load_steps_never_raises(monkeypatch):
@@ -217,7 +218,7 @@ def test_the_wizard_stepper_draws_all_nine():
     html = _read("src/app/templates/onboarding/base.html")
     assert 'data-stepper-total="{{ total }}"' in html
     assert 'data-tuning-step="{{ key }}"' in html and 'key=t.key' in html
-    assert "step_circle(step_count + loop.index, t.label" in html                  # numbered 5..9
+    assert "step_circle(step_count - 1 + loop.index, t.label" in html                  # settings precede Knowledge
     assert 'class="onboarding-progress"' in html
     assert "--label-start" in html and "--label-end" in html
     assert "label.offsetWidth" in html and "getBoundingClientRect()" in html

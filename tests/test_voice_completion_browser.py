@@ -31,6 +31,16 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
     prelude='''
     document.documentElement.dataset.theme=THEME;
     sessionStorage.clear();
+    if (location.hash === '#voice') {
+      sessionStorage.setItem('blam8_concierge_onb_step:offline','mailbox');
+      sessionStorage.setItem('blam8_concierge_log:offline', JSON.stringify([
+        {role:'user', content:'Manage bookings',field_selection:{step:'interview',question:'What would you like BLAM8 to help with?',
+          choices:['Answer enquiries','Manage bookings','Follow up quotes'],answers:['Manage bookings'],answer:'Manage bookings'}},
+        {role:'user',content:'Google',field_selection:{step:'mailbox',question:'Who hosts your customer inbox?',
+          choices:['Google','Microsoft'],answer:'Google'}},
+        {role:'user',content:'Just a typed reply'}
+      ]));
+    }
     var posts=0;
     window.fetch=async function(url,options){
       if(String(url).includes('/concierge/onboard') && JSON.parse(options.body).question==='I am unsure')
@@ -124,8 +134,16 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
         check(form.elements.tone.value==='Friendly and casual' && !pending('tone'),'One click fills the exact tone');
         check(guide().textContent.includes('call itself') && posts===0,'Choice advances to name without saving');
         document.getElementById('bc-close').click();document.getElementById('bc-bubble').click();
-        const history=document.querySelectorAll('.field-guide-completed'),answered=history[0];
-        check(history.length===1 && answered.innerText.includes('How should your replies sound?'),'Question survives reopening the dock');
+        const history=document.querySelectorAll('.field-guide-completed'),answered=history[2];
+        const messages=document.getElementById('bc-messages');
+        check(Math.abs(guide().getBoundingClientRect().top-messages.getBoundingClientRect().top)<20,'Current Voice question opens at the top');
+        messages.scrollTop=0;
+        check(history[0].querySelector('.guided-title').textContent.includes('BLAM8 to help') &&
+          history[0].querySelector('.field-guide-selected').textContent==='Selected: Manage bookings' &&
+          history[1].querySelector('.field-guide-selected').textContent==='Selected: Google' &&
+          !history[0].closest('details') && !history[0].querySelector('button'),'Earlier selections remain read-only with their own questions');
+        check(Array.from(messages.querySelectorAll('[data-bc-role=user]')).some(row=>row.textContent==='Just a typed reply'),'Typed history stays text');
+        check(history.length===3 && answered.innerText.includes('How should your replies sound?'),'Question survives reopening the dock');
         check(answered.querySelectorAll('.field-guide-option').length===3 && answered.querySelector('.field-guide-selected').textContent.includes('Friendly and casual') && !answered.querySelector('button'),'Selected answer in read-only original choices');
         check(!Array.from(document.querySelectorAll('[data-bc-role=user]')).some(b=>b.textContent==='Friendly and casual'),'No duplicate answer bubble');
         const input=document.getElementById('bc-input');input.value='Use Office team, warm and professional, Kind regards, The team.';

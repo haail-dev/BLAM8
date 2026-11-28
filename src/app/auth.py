@@ -501,7 +501,7 @@ class OnboardingRedirect(Exception):
 
 
 @instrument("onboarding")
-async def require_onboarded(ctx: TenantCtx = Depends(require_tenant)) -> TenantCtx:
+async def require_onboarded(request: Request, ctx: TenantCtx = Depends(require_tenant)) -> TenantCtx:
     """Dependency for /app routes: a valid tenant that has completed onboarding.
     Un-onboarded tenants are bounced to the wizard by the exception handler.
     Only True is cached (onboarding never un-happens), so completing the wizard
@@ -510,6 +510,17 @@ async def require_onboarded(ctx: TenantCtx = Depends(require_tenant)) -> TenantC
             "t:" + ctx.tenant_id + ":onboarded", 600.0,
             lambda: db.is_onboarded(ctx.tenant_id, client=ctx.client),
             cache_if=bool):
+        from app.onboarding_journey import settings_surface
+        if settings_surface(request.url.path, request.method):
+            cfg = await run_in_threadpool(db.get_tenant_config, ctx.tenant_id, client=ctx.client)
+            progress = ((cfg or {}).get('onboarding_state') or {}).get('guide') or {}
+            if not progress and request.url.path in ('/app/setup/guide', '/app/setup/guide/state', '/app/setup/guide/action'):
+                from app import voice_completion
+                if cfg and cfg.get('voice_profile_source') and voice_completion.complete(cfg):
+                    request.state.start_final_knowledge_guide = True
+                    return ctx
+            if progress.get('final_knowledge') and progress.get('status') in ('active', 'paused', 'finished'):
+                return ctx
         raise OnboardingRedirect()
     return ctx
 

@@ -1,5 +1,13 @@
 'use strict';
 /* Field choices update wizard drafts. The visible form owns validation and saving. */
+(() => {
+  function line(parent, tag, text, classes) {
+    const el = document.createElement(tag);
+    el.className = classes;
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
 window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton, scope, pageAction, choose}) {
   const interview = step === 'interview';
   const mailbox = step === 'mailbox';
@@ -74,13 +82,6 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     if (status && status.textContent === hint.textContent && status.textContent) status.textContent = '';
     hint.hidden = !message;
     hint.textContent = message;
-  }
-  function line(parent, tag, text, classes) {
-    const el = document.createElement(tag);
-    el.className = classes;
-    el.textContent = text;
-    parent.append(el);
-    return el;
   }
   function action(parent, text, classes, handle) {
     const button = line(parent, 'button', text, classes);
@@ -159,7 +160,14 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
       if (!picked) return;
     }
     line(card, 'p', mailboxPrompt(), 'mt-3 text-sm');
-    if (provider() !== 'google' || !inviteEmail || inviteEmail.value.trim() || !loginEmail) return;
+    if (provider() !== 'google' || !inviteEmail) return;
+    if (inviteEmail.form.dataset.inviteFound === 'true') {
+      const connect = inviteEmail.form.elements.namedItem('gmail-invite-btn');
+      const actions = line(card, 'div', '', 'mt-3');
+      action(actions, connect.textContent.trim(), 'mailbox-connect', () => connect.click());
+      return;
+    }
+    if (inviteEmail.value.trim() || !loginEmail) return;
     const row = line(card, 'section', '', 'guided-prefill');
     line(row, 'strong', 'Suggested email', 'block');
     line(row, 'p', loginEmail, 'break-words');
@@ -195,36 +203,16 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     });
     confirm.disabled = working || !selectedGoals.size;
   }
-  function prompt(parent, item, completed) {
-    line(parent, 'h3', item.question, 'guided-title');
-    if (!completed && item.key === 'goals') { goalChoices(parent); return; }
+  function prompt(parent, key) {
+    const field = fields[key];
+    line(parent, 'h3', field.question, 'guided-title');
+    if (key === 'goals') { goalChoices(parent); return; }
     const choices = line(parent, 'div', '', 'guided-actions');
-    const answers = Array.isArray(item.answers) && item.answers.every(answer => item.choices.includes(answer)) &&
-      item.answers.join(', ') === item.answer ? item.answers : [item.answer];
-    const options = completed ? [...new Set([...item.choices, ...answers])] : item.choices;
-    options.forEach(answer => {
-      if (completed) {
-        const option = line(choices, 'span', answer, 'field-guide-option');
-        if (answers.includes(answer)) {
-          option.classList.add('field-guide-selected');
-          const label = line(option, 'span', 'Selected: ', 'sr-only');
-          option.prepend(label);
-        }
-      } else {
-        action(choices, answer, '', () => {
-          say(''); fillField(item.key, answer); choose(answer, selection(item.key, answer));
-        });
-      }
-    });
-  }
-  function history(message) {
-    const item = message.field_selection;
-    if (message.role !== 'user' || !(item?.step === step || mailbox && item?.step === 'interview') || typeof item.question !== 'string' ||
-        typeof item.answer !== 'string' || !Array.isArray(item.choices) || !item.choices.every(v => typeof v === 'string')) return null;
-    const block = document.createElement('section');
-    block.className = 'guided-question field-guide-completed';
-    prompt(block, item, true);
-    return block;
+    for (const answer of field.choices || []) {
+      action(choices, answer, '', () => {
+        say(''); fillField(key, answer); choose(answer, selection(key, answer));
+      });
+    }
   }
   function refresh() {
     const keys = Object.keys(pending), key = current();
@@ -250,7 +238,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
       keys.forEach(review);
       if (interview) line(card, 'p', 'Accept adds a suggestion to the form. Continue saves your answers.', 'guided-section');
     } else if (key) {
-      prompt(card, {key, question: fields[key].question, choices: fields[key].choices || []}, false);
+      prompt(card, key);
     } else {
       line(card, 'p', interview ? 'Review your business details, then choose Next to continue to your customer inbox.' : !form ? 'Learning your voice from sent emails.' :
         form.classList.contains('hidden') ? 'Review the learned style in the form. Choose Next to use it, or adjust the settings.' :
@@ -282,12 +270,18 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   }, true);
   input.addEventListener('input', () => { say(''); refresh(); });
   if (providers) {
-    providers.addEventListener('change', () => { say(''); refresh(); });
+    providers.addEventListener('change', event => {
+      if (!event.target.matches('input[name="mailbox-provider"]')) return;
+      const choices = Array.from(providers.querySelectorAll('.mailbox-provider strong'), label => label.textContent);
+      const answer = event.target.closest('label').querySelector('strong').textContent;
+      say('');
+      choose(answer, {step, question: providers.querySelector('legend').textContent, choices, answer});
+    });
     document.addEventListener('blam8:mailbox-invite', refresh);
   }
   return {
-    question, refresh, next, history,
-    mount() { messages.append(card); refresh(); },
+    question, refresh, next,
+    mount() { messages.append(card); refresh(); return card; },
     beginTurn() { if (working) return false; working = true; say(''); refresh(); return true; },
     endTurn() { working = false; refresh(); },
     propose(fill, message, previous) {
@@ -308,3 +302,28 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     }
   };
 };
+
+// The recorded choice owns its question and options, including after a page change.
+window.Blam8FieldGuide.history = function (message) {
+  const item = message.field_selection;
+  if (message.role !== 'user' || !item || typeof item.question !== 'string' ||
+      typeof item.answer !== 'string' || !Array.isArray(item.choices) ||
+      !item.choices.every(value => typeof value === 'string')) return null;
+  const answers = Array.isArray(item.answers) && item.answers.every(value => item.choices.includes(value)) &&
+    item.answers.join(', ') === item.answer ? item.answers : [item.answer];
+  const block = document.createElement('section');
+  block.className = 'guided-question field-guide-completed';
+  block.dataset.bcRole = 'user';
+  block.dataset.guideStop = message.guide_stop || '';
+  line(block, 'h3', item.question, 'guided-title');
+  const group = line(block, 'div', '', 'guided-actions');
+  for (const value of new Set([...item.choices, ...answers])) {
+    const option = line(group, 'span', value, 'field-guide-option');
+    if (answers.includes(value)) {
+      option.classList.add('field-guide-selected');
+      option.prepend(line(option, 'span', 'Selected: ', 'sr-only'));
+    }
+  }
+  return block;
+};
+})();

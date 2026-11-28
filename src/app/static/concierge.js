@@ -191,8 +191,8 @@
   // question left people unsure what the assistant was for).
   // Describe both phases without promising a fixed count of later decisions;
   // those follow the available modules and the owner's relevance choices.
-  var ONB_INTRO = "I'm the BLAM8 AI assistant. First we'll cover your business, your customer inbox, your reply style and the knowledge your agent can use. Your customer inbox can be different from the account you signed in with.\n\n"
-    + "Then we'll set up Records and workflows, Diary, and Charges and payments where they apply. You can answer here or edit the form directly.";
+  var ONB_INTRO = "I'm the BLAM8 AI assistant. First we'll cover your business, your customer inbox, and your reply style. Your customer inbox can be different from the account you signed in with.\n\n"
+    + "Then we'll set up Records and workflows, Diary, and Charges and payments where they apply. We’ll finish with Knowledge and a practice reply to a customer enquiry. You can answer here or edit the form directly.";
   var mailboxConnected = ONB_STEP === "mailbox" && !!document.querySelector("[data-connected-inbox]") && !!document.querySelector("[data-onb-continue]");
   var mailboxNext = "Your inbox is connected. Review your import status or continue to Voice.";
   function knowledgeOpening() {
@@ -461,6 +461,27 @@
     if (el) el.classList.remove("mt-auto", "order-last");
   }
 
+  function sampleCard(box) {
+    var card = document.createElement('section');
+    card.dataset.bcSample = '';
+    card.className = 'flex-none space-y-3 text-sm';
+    card.appendChild(box.querySelector('[data-sample-message]').cloneNode(true));
+    box.querySelectorAll('[data-sample-action]').forEach(function (original) {
+      var button = document.createElement('button');
+      button.type = 'button'; button.textContent = original.textContent; button.className = original.className;
+      button.addEventListener('click', function () { original.click(); });
+      card.appendChild(button);
+    });
+    return card;
+  }
+  document.addEventListener('blam8:knowledge-sample', function () {
+    var previous = msgs.querySelector('[data-bc-sample]');
+    if (!previous) return;
+    var follow = Math.abs(previous.getBoundingClientRect().top - msgs.getBoundingClientRect().top) < 24;
+    var card = sampleCard(document.querySelector('[data-knowledge-sample]'));
+    previous.replaceWith(card);
+    if (follow) pinToTop(card);
+  });
   function renderAll() {
     function displayContent(m) {
       var content = m.content;
@@ -495,29 +516,14 @@
         }
       }
     }
-    var earlierMailboxHistory;
-    var mailboxStart = ONB_STEP === 'mailbox' ? log.findIndex(function (m) {
-      return m.onboarding_step === 'mailbox';
-    }) : 0;
-    if (ONB_STEP === 'mailbox' && log.length && mailboxStart !== 0) {
-      earlierMailboxHistory = document.createElement('details');
-      var earlierLabel = document.createElement('summary');
-      earlierLabel.className = 'cursor-pointer text-sm text-slate-600';
-      earlierLabel.textContent = 'Earlier setup conversation';
-      earlierMailboxHistory.appendChild(earlierLabel);
-      msgs.appendChild(earlierMailboxHistory);
-    }
     log.forEach(function (m, index) {
-      if (earlierMailboxHistory && (mailboxStart < 0 || index < mailboxStart)) {
-        earlierMailboxHistory.appendChild(fieldGuide && fieldGuide.history(m) || bubbleEl(m.role, displayContent(m), ''));
-        return;
-      }
-      var completed = fieldGuide && fieldGuide.history(m);
-      if (completed) { msgs.appendChild(completed); return; }
+      var completed = window.Blam8FieldGuide?.history(m);
+      if (completed) { msgs.appendChild(completed); knowledgeHistory = null; return; }
       var beforeGuide = guideIntro && !m.guide_stop;
       if (beforeGuide || ONB_STEP === 'knowledge' && index !== currentIndex || ONB_STEP !== 'knowledge' && m.knowledge_card) {
         if ((beforeGuide || ONB_STEP === 'knowledge') && !knowledgeHistory) {
           knowledgeHistory = document.createElement('details');
+          knowledgeHistory.open = true;
           knowledgeHistory.setAttribute('data-knowledge-history', '');
           knowledgeHistory.className = 'rounded-lg border border-slate-200 p-3 text-xs text-slate-500';
           var heading = document.createElement('summary');
@@ -596,31 +602,21 @@
       msgs.appendChild(lastAssistant);
     }
     var sampleBox = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-sample]');
+    if (ONB_STEP === 'knowledge' && !receiptText && lastAssistant.dataset.bcGreeting !== undefined) msgs.appendChild(lastAssistant);
     if (sampleBox && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
-      var sampleText = sampleBox.querySelector('[data-sample-message]').innerText.trim();
-      if (sampleText) {
-        lastAssistant = bubbleEl('assistant', sampleText);
-        msgs.appendChild(lastAssistant);
-      }
-      var actions = document.createElement('div');
-      actions.className = 'flex flex-wrap gap-2';
-      sampleBox.querySelectorAll('button[data-sample-action]').forEach(function(original) {
-        var button = document.createElement('button');
-        button.type = 'button'; button.textContent = original.textContent; button.className = original.className;
-        button.addEventListener('click', function(){ original.click(); });
-        actions.appendChild(button);
-      });
-      msgs.appendChild(actions);
+      lastAssistant = sampleCard(sampleBox);
+      msgs.appendChild(lastAssistant);
     }
     refreshTitle();
     if (window.Blam8GuidedSetup) window.Blam8GuidedSetup.messagesChanged();
     // Opening the panel shows the latest assistant message from its first line,
     // like a live reply (Kris 30 Sep: the long welcome opened at its bottom).
     if (fieldGuide) {
-      fieldGuide.mount();
-      if (ONB_STEP === 'interview' && !log.length) msgs.scrollTop = 0;
-      else scrollDown();
-    } else if (!log.length || log[log.length - 1].role === "assistant") pinToTop(lastAssistant);
+      var currentQuestion = fieldGuide.mount();
+      if (ONB_STEP === 'interview' && !log.length) msgs.appendChild(lastAssistant);
+      pinToTop(currentQuestion);
+    } else if (window.Blam8GuidedSetup?.active()) window.Blam8GuidedSetup.scrollToQuestion();
+    else if (ONB_STEP === 'knowledge' || !log.length || log[log.length - 1].role === "assistant") pinToTop(lastAssistant);
     else scrollDown();
   }
 
@@ -1748,8 +1744,8 @@
         values: notes.map(function (n) { return { name: "note", value: n.label + " | " + n.content }; }) });
     }
     showContinueHint();
-    if (fieldGuide) { fieldGuide.mount(); scrollDown(); }
-    else pinToTop(replyEl);
+    if (fieldGuide) fieldGuide.mount();
+    pinToTop(replyEl);
     return spoke;
   }
 
@@ -3126,7 +3122,7 @@
   // A step hand-off reads like a NEW thread (Julius): pin the just-appended
   // step message to the TOP of the view — history sits above, one scroll up.
   // rAF so the panel's layout has settled before measuring.
-  if (HANDOFF) requestAnimationFrame(pinLastToTop);
+  if (HANDOFF && !fieldGuide && ONB_STEP !== "knowledge") requestAnimationFrame(pinLastToTop);
 
   // Availability is application-owned, including arrival and manual changes.
   if (ONB_MODE) {

@@ -37,7 +37,7 @@ def test_shared_stepper_has_one_visible_current_name_and_safe_disclosures(step):
     visible=[label for label in labels if 'hidden' not in label]
     assert len(visible)==1 and visible[0]['id']==active[0]['aria-controls']
     assert all(button['aria-controls'] in {label['id'] for label in labels} for button in buttons)
-    assert 'Step 7: Charges and payments, upcoming' in html
+    assert 'Step 7: Knowledge, ' + ('current step' if step == 'knowledge' else 'upcoming') in html
     assert 'data-step-line' not in html
     assert 'inside the app)' not in html
     assert 'class="onboarding-progress"' in html
