@@ -5,10 +5,13 @@ settings question. An owner who already saved Voice can refresh or follow an old
 and payments, then opens Knowledge. Returning owners resume their saved question.
 Owners who completed the earlier onboarding flow keep access to the application.
 
-On the Related records form, saving a record type answers the guide's relevance
-question. Owners can also choose Not needed or Decide later directly on the form.
-Decide later records a deferred decision for the business and shows For later
-in the Records and workflows review. It allows setup to continue without a timed reminder.
+Related records opens with a shared record-type picker in the form and assistant.
+BLAM8 can suggest multiple types from the owner's submitted business details and saved
+knowledge. The owner can select suggestions, rename them or add their own. Next
+saves the selected names together and opens Information and evidence, where details
+can be added. Previously saved types keep their fields and stages. Not needed and
+Decide later apply to record types alone. Progress and follow-up follows Information
+and evidence, then setup continues to Diary.
 Closing the assistant lets the owner continue in the form-based review.
 On Record fields, Help and the B button reopen the assistant. After the contact
 field review, the guide asks about Companies, then Deals. Choosing Needed highlights
