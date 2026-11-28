@@ -59,6 +59,7 @@
 .guided-running #bc-panel{display:flex!important;position:fixed;right:1rem;bottom:1rem;width:23rem;max-width:calc(100vw - 2rem);height:min(46rem,calc(var(--guided-viewport,100dvh) - 5rem))!important;max-height:calc(var(--guided-viewport,100dvh) - 5rem)!important;transition:none}
 .guided-running #bc-panel>header{flex:none}
 .guided-running #bc-form{flex:none}
+#bc-panel:not(:has(#bc-input[data-has-message])) .guided-save-text{display:none}
 .guided-running #bc-input{min-width:0}
 .guided-composer-next{flex:none;height:2.25rem;padding:0 .75rem;border:1px solid var(--guided-border);border-radius:.75rem;font-size:.875rem}
 .guided-composer-next.guided-primary{background:#2455df;border-color:#2455df;color:white}
@@ -190,7 +191,6 @@
 #progress-picker:not([hidden]) ~ #native-crm-settings { display: none; }
 #progress-picker:not([hidden]), #progress-picker [data-progress-view], .progress-picker-view { display: grid; gap: .85rem; }
 #progress-picker h2 { font-weight: 650; }
-#progress-picker details { border-top: 1px solid var(--guided-border); padding-top: .7rem; }
 #progress-picker [data-progress-choice="needed"] { margin-inline-start: auto; background: #2455df; color: white; }
 #progress-picker [data-rows] > div, .progress-picker-view [data-rows] > div { padding-block: .35rem; }
 [data-add-stage], [data-suggest-days] { color: var(--guided-accent, #5390e7); }

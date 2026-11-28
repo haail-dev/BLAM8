@@ -73,6 +73,10 @@ def fallback_suggestions(pack, state):
             result.append(dict(label=(source['label'] + ' dates')[:contract.DIARY_LABEL].strip(),
                                reason=f'Because your records keep: {source["label"]}',
                                signal_ids=[signal], seed=dict(date_source=source['id'])))
+    goals = setup_context.signal(pack, 'business:goals')
+    if goals and 'manage bookings' in {goal.strip().casefold() for goal in goals['text'].split(',')} and not any(s['seed'].get('service') for s in result):
+        result.append(dict(label='Customer bookings', reason='You chose Manage bookings during setup.',
+                           signal_ids=[goals['id']], seed={}))
     return _numbered([s for s in result if s['label'].casefold() not in seen and not seen.add(s['label'].casefold())])
 
 
@@ -127,7 +131,10 @@ async def _call(tenant_id, system, messages, schema):
 
 async def suggest(tenant_id, pack, state):
     system = (RULES + ' Suggest up to five diaries this business may keep, each in a short plain label, with a one-line '
-              'reason naming the fact it rests on and the ids of the signals it cites. Cite a date source or saved '
+              'reason naming the fact it rests on and the ids of the signals it cites. Start with the work and goals '
+              'the owner described in About you, their saved services, and dates they chose to track in Records. '
+              'Group activities that belong on one calendar. Suggest separate diaries only for distinct uses. '
+              'Cite a date source or saved '
               'service only by its exact id or name. Existing diaries: '
               + json.dumps([d['label'] for d in contract.active_diaries(state)], ensure_ascii=False)
               + '\nDIARY CONTEXT: ' + json.dumps(setup_context.model_view(pack, 'diary'), ensure_ascii=False))

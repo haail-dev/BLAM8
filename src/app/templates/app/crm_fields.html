@@ -2,6 +2,7 @@
 {% block title %}Fields · CRM · BLAM8{% endblock %}
 {% block heading %}Record fields{% endblock %}
 {% block card_header %}
+{% if onboarding_progress %}<p class="guided-progress" data-records-section hidden></p>{% endif %}
 <div class="flex flex-wrap items-center justify-between gap-2">
   {{ super() }}
   {% include "app/_help_hint.html" %}
@@ -52,7 +53,9 @@
     <div data-field-cards></div>
     <div class="field-picker-actions">
       <button type="button" data-field-choice="off">No extra fields</button>
+{% if (guided_setup_meta|default({}, true)).get('decisions', {}).get('choice.records') != 'needed' %}
       <button type="button" data-field-choice="deferred">Decide later</button>
+{% endif %}
       <button type="button" class="guided-primary" data-field-choice="needed">Next</button>
     </div>
   </section>

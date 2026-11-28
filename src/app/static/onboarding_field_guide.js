@@ -242,7 +242,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     } else {
       line(card, 'p', interview ? 'Review your business details, then choose Next to continue to your customer inbox.' : !form ? 'Learning your voice from sent emails.' :
         form.classList.contains('hidden') ? 'Review the learned style in the form. Choose Next to use it, or adjust the settings.' :
-        'Your reply style is ready. Choose Next to save and continue to Knowledge.', 'text-slate-700');
+        'Your reply style is ready. Choose Next to save and continue.', 'text-slate-700');
     }
   }
   function blocked() {

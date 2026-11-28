@@ -27,7 +27,9 @@
     saving=true;failure='';refresh();
     try{
       var response=await (window.Blam8DeviceSync ? window.Blam8DeviceSync.request : fetch)(target.action,{method:'POST',body:body});
-      if(!response.ok || !response.redirected || new URL(response.url).pathname!=='/onboarding/knowledge')throw new Error('Voice could not be saved. Your entries are still here. Try Continue again.');
+      var destination=new URL(response.url, window.location.href);
+      var nextStep=destination.pathname==='/onboarding/knowledge' || destination.pathname.startsWith('/app/');
+      if(!response.ok || !response.redirected || destination.origin!==window.location.origin || !nextStep)throw new Error('Voice could not be saved. Your entries are still here. Try Continue again.');
       window.location.assign(response.url);
     }catch(error){failure=error.message || 'Voice could not be saved. Your entries are still here.';saving=false;refresh();}
   });

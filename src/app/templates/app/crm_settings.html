@@ -2,7 +2,7 @@
 {% block title %}Settings · CRM · BLAM8{% endblock %}
 {% block heading %}{{ "Progress and follow-up" if onboarding_progress else "CRM" }}{% endblock %}
 {% block card_header %}
-{% if onboarding_progress %}<p class="guided-progress">Records and workflows · Section 3 of 3</p>{% endif %}
+{% if onboarding_progress %}<p class="guided-progress" data-records-section hidden></p>{% endif %}
 <div class="flex items-center justify-between gap-2">
   {{ super() }}
   {% include "app/_help_hint.html" %}
@@ -28,7 +28,9 @@
     <div data-progress-view></div>
     <div class="field-picker-actions">
       <button type="button" data-progress-choice="off">Not needed</button>
+{% if (guided_setup_meta|default({}, true)).get('decisions', {}).get('choice.records') != 'needed' %}
       <button type="button" data-progress-choice="deferred">Decide later</button>
+{% endif %}
       <button type="button" data-progress-choice="needed" disabled>Next</button>
     </div>
     <template data-stage-template>
@@ -38,8 +40,6 @@
         <p data-saved hidden></p><strong data-suggested hidden>Suggested from your setup</strong>
         <div data-rows></div><button type="button" data-add-stage>+ Add my own stage</button>
       </div>
-      <details data-preview-nudges><summary>Gone-quiet nudges</summary>
-        <p>Next, choose when BLAM8 flags a quiet contact for you to follow up.</p></details>
     </template>
     <template data-quiet-template>
       <h2>Gone-quiet nudges</h2>

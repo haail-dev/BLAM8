@@ -91,7 +91,6 @@
     if (view === chat) {
       view.querySelector('h2').remove();
       view.querySelector('p').remove();
-      view.querySelector('[data-preview-nudges]')?.remove();
     }
     if (phase === 'stages') {
       const saved = view.querySelector('[data-saved]');
