@@ -1,11 +1,16 @@
-{% extends "app/base.html" %}
-{% block title %}Guided setup · BLAM8{% endblock %}
-{% block heading %}Set up your app{% endblock %}
-{% block content %}
-<section class="space-y-4" data-guided-intro>
-  <p>Review the suggested settings on each page. Accept saves a change. Next moves on.</p>
-  <p>You can leave a suggestion or pause and come back later.</p>
-  <button type="button" disabled class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50" data-guided-start>{{ 'Resume guided setup' if guide_description.guide and guide_description.guide.intro_ack else 'Start guided setup' }}</button>
-  <p class="text-sm" data-guided-intro-status role="status"></p>
-</section>
-{% endblock %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Opening your setup step · BLAM8</title>
+</head>
+<body>
+  <form method="post" action="/app/setup/guide">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <noscript><button type="submit">Continue to your setup step</button></noscript>
+  </form>
+  <script>document.forms[0].requestSubmit();</script>
+</body>
+</html>

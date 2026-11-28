@@ -514,7 +514,7 @@ async def require_onboarded(request: Request, ctx: TenantCtx = Depends(require_t
         if settings_surface(request.url.path, request.method):
             cfg = await run_in_threadpool(db.get_tenant_config, ctx.tenant_id, client=ctx.client)
             progress = ((cfg or {}).get('onboarding_state') or {}).get('guide') or {}
-            if not progress and request.url.path in ('/app/setup/guide', '/app/setup/guide/state', '/app/setup/guide/action'):
+            if not progress.get('intro_ack') and request.url.path in ('/app/setup/guide', '/app/setup/guide/state', '/app/setup/guide/action'):
                 from app import voice_completion
                 if cfg and cfg.get('voice_profile_source') and voice_completion.complete(cfg):
                     request.state.start_final_knowledge_guide = True

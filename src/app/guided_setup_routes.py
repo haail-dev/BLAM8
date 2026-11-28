@@ -164,9 +164,40 @@ def related_records_choice(revision: int, choice: Literal['off', 'deferred', 'ne
 @router.get('')
 def introduction(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     context = context_for(ctx)
-    from app.dashboard import _ctx
-    return templates.TemplateResponse(request, 'app/guided_setup.html', _ctx('settings', ctx,
-        guide_description=guide.describe(context)), headers={'Cache-Control': 'no-store'})
+    progress = context['state'].get('guide') or {}
+    if progress.get('intro_ack') and progress.get('status') != 'paused':
+        return RedirectResponse(resume_href(ctx, context), status_code=303)
+    # A bookmarked link or pre-upgrade Voice save can arrive before the guide
+    # exists. Initialise it via CSRF-protected POST before loading any cards.
+    return templates.TemplateResponse(request, 'app/guided_setup.html', {},
+                                      headers={'Cache-Control': 'no-store'})
+
+
+@router.post('', dependencies=[Depends(require_csrf)])
+def enter_guide(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
+    require_manager(ctx)
+    context = state_store.load(ctx, knowledge=True)
+    progress = context['state'].get('guide') or {}
+    try:
+        if not progress.get('intro_ack'):
+            final = getattr(request.state, 'start_final_knowledge_guide', False)
+            target = start_guide(ctx, context, final_knowledge=final)['stop']['href']
+        elif progress.get('status') == 'paused':
+            state = deepcopy(context['state'])
+            state['guide']['status'] = 'active'
+            target = save(ctx, context, state)['stop']['href']
+        else:
+            target = resume_href(ctx, context)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        # A second tab can enter the same step while the first is saving it.
+        latest = context_for(ctx)
+        winner = latest['state'].get('guide') or {}
+        if not winner.get('intro_ack') or winner.get('status') == 'paused':
+            raise
+        target = resume_href(ctx, latest)
+    return RedirectResponse(target, status_code=303)
 
 
 @router.get('/state')

@@ -1,7 +1,7 @@
 # Guided setup on actual application pages
 
 After About you and Customer inbox, saving Voice opens the first applicable
-settings question. The owner reviews Records and workflows, Diary, and Charges
+settings question. An owner who already saved Voice can refresh or follow an old setup link to reach the same question automatically. The owner reviews Records and workflows, Diary, and Charges
 and payments, then opens Knowledge. Returning owners resume their saved question.
 Owners who completed the earlier onboarding flow keep access to the application.
 

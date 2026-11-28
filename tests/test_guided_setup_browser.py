@@ -198,7 +198,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             c=TestClient(app)
             try:result=c.request(self.command,self.path,content=body,headers=dict(self.headers),follow_redirects=False)
             finally:c.close()
-            if self.path.startswith(('/device-sync/','/app/setup/guide/','/concierge/','/onboarding/')):
+            if self.path.startswith(('/device-sync/','/app/setup/guide','/concierge/','/onboarding/')):
                 try:incoming=json.loads(body) if body else {};outgoing=result.json()
                 except ValueError:incoming={};outgoing={}
                 requests.append(dict(path=self.path,method=self.command,status=result.status_code,
@@ -233,7 +233,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 browser.kill();browser.wait(timeout=10)
         if area.startswith('handoff'):
             assert not any(r['operation']=='start' for r in requests)
-            assert len([r for r in requests if r['operation']=='resume'])==1
+            assert len([r for r in requests if r['path']=='/app/setup/guide' and r['method']=='POST' and r['status']==303])==1
             from app import intake
             saved=j.row('scheduling_config',j.tenant)
             assert not intake.stay_mode(saved)

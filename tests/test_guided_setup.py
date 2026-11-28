@@ -1028,6 +1028,47 @@ def test_model_failure_keeps_question_and_typed_false_fallback_needs_no_provider
     assert j.row('scheduling_config',j.tenant) is None
 
 
+@pytest.mark.parametrize('stored_intro', [False, True])
+def test_saved_voice_bookmark_enters_records_before_cards_load(guide_journey, monkeypatch, stored_intro):
+    from app.auth import require_tenant, require_onboarded
+    from app.main import app
+    from app.security import require_csrf
+    j = guide_journey
+    seed_reviewed_voice(j)
+    j.execute('alter table tenant_config add column if not exists voice_profile_source text')
+    j.execute("update tenant_config set voice_profile_source='manual' where tenant_id=%s", j.tenant)
+    seed_reviewed_voice(j)
+    j.execute('alter table tenant_config add column if not exists voice_profile_source text')
+    j.execute('update tenant_config set voice_profile_source=%s where tenant_id=%s', 'manual', j.tenant)
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    if stored_intro:
+        state['guide'] = guided_setup.neutral()
+    else:
+        state.pop('guide')
+    onboarding_state.save(j.ctx, context['state'], state)
+    app.dependency_overrides.pop(require_onboarded)
+    app.dependency_overrides.pop(require_csrf)
+    app.dependency_overrides[require_tenant] = lambda: j.ctx
+    monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: False)
+
+    entry = 'https://testserver/app/setup/guide'
+    first = j.http.get(entry, follow_redirects=False)
+    assert first.status_code == 200 and 'requestSubmit()' in first.text
+    assert 'Start guided setup' not in first.text and 'setup_cards.js' not in first.text
+    assert j.http.post(entry, follow_redirects=False).status_code == 403
+    token = j.http.cookies.get('bl_csrf')
+    before = j.state()['revision']
+    result = j.http.post(entry, data={'csrf_token':token}, follow_redirects=False)
+    assert result.status_code == 303 and result.headers['location'] == '/app/diary/dependants', result.text
+    assert j.state()['guide']['final_knowledge'] and j.state()['revision'] == before + 1
+    assert j.http.get(entry, follow_redirects=False).headers['location'] == result.headers['location']
+    assert j.http.post(entry, data={'csrf_token':token}, follow_redirects=False).headers['location'] == result.headers['location']
+    assert j.state()['revision'] == before + 1
+    cards = j.http.get('/concierge/setup-cards', follow_redirects=False)
+    assert cards.status_code == 200 and isinstance(cards.json(), dict)
+
+
 def test_voice_handoff_starts_records_once_and_resumes_current_question(journey,monkeypatch):
     from app import onboarding
     from app.auth import require_tenant
