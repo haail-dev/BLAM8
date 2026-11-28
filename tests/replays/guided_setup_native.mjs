@@ -127,12 +127,22 @@ try{
        assert(await evaluate(`(()=>{
          const card=document.querySelector('[data-onboarding-card]'), title=card.querySelector('h1');
          const help=title.parentElement.querySelector('a[href="/help"]');
-         if(!help || title.textContent.trim()!=='CRM' || card.querySelector('a[href="/app/crm/fields"]'))return false;
+         if(!help || title.textContent.trim()!=='Progress and follow-up' || card.querySelector('a[href="/app/crm/fields"]'))return false;
          const heading=title.getBoundingClientRect(), link=help.getBoundingClientRect();
          return link.left>=heading.right && link.top<heading.bottom && link.bottom>heading.top;
        })()`),'CRM heading and Help share a row, without a Fields detour');
      }
-     if(stop==='relevance.records.relationships' && area==='handoff'){
+     if(stop==='relevance.records.progress' && area==='handoff_assistant'){
+       await until(`document.querySelector('.guided-question [aria-label="Keep Request received"]')`);
+       assert(!await evaluate('document.querySelector("[href*=\'/crm/export\']") || document.body.innerText.includes("Review record fields again")'));
+       await click('.guided-question [aria-label="Keep Request received"]');
+       assert(await evaluate('document.querySelector("#progress-picker input[type=checkbox]").checked'));
+       await click('#progress-picker [data-progress-choice=needed]');
+       await until('document.querySelector("#progress-picker [data-suggest-days]")?.checkVisibility()');
+       await click('#progress-picker [data-suggest-days]');
+       assert.equal(await evaluate('document.querySelector(".guided-question [data-days]").value'),'9');
+       await click('#bc-form [data-progress-choice=needed]');
+     }else if(stop==='relevance.records.relationships' && area==='handoff'){
        await click('[data-record-type-choice] [value=deferred]');
      }else {
        const selector = '.guided-navigation button';

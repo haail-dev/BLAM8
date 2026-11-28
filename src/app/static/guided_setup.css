@@ -187,4 +187,12 @@
 .field-picker-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .field-picker-actions button { padding: .4rem .65rem; border: 1px solid var(--guided-border); border-radius: .5rem; font-size: .875rem; }
 .field-picker-actions [data-field-choice="needed"] { margin-inline-start: auto; background: #2455df; color: white; }
+#progress-picker:not([hidden]) ~ #native-crm-settings { display: none; }
+#progress-picker:not([hidden]), #progress-picker [data-progress-view], .progress-picker-view { display: grid; gap: .85rem; }
+#progress-picker h2 { font-weight: 650; }
+#progress-picker details { border-top: 1px solid var(--guided-border); padding-top: .7rem; }
+#progress-picker [data-progress-choice="needed"] { margin-inline-start: auto; background: #2455df; color: white; }
+#progress-picker [data-rows] > div, .progress-picker-view [data-rows] > div { padding-block: .35rem; }
+[data-add-stage], [data-suggest-days] { color: var(--guided-accent, #5390e7); }
+[data-days] { width: 4.5rem; }
 .field-picker-actions button:disabled { opacity: .55; }

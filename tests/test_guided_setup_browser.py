@@ -77,6 +77,12 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         monkeypatch.setattr(db,'module_active',lambda tid,module,**kw:module in ('scheduling','crm'))
         monkeypatch.setattr(db,'is_enterprise',lambda *a,**k:False)
         monkeypatch.setattr(db,'get_member',lambda *a,**k:{'role':'owner'})
+        from app import setup_draft
+        async def progress_options(tenant, pack, phase, saved):
+            if phase == 'quiet':
+                return [dict(days=9, reason='Follow up after nine days.')]
+            return [dict(label='Request received', stage_type='active', reason='Track new requests.')]
+        monkeypatch.setattr(setup_draft, 'progress_options', progress_options)
         # Exercise the actual incomplete-intake condition. Only the guided
         # orientation may render the Diary before its later intake step.
         monkeypatch.setattr(dashboard,'_intake_configured',lambda ctx:False)
@@ -253,7 +259,10 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert not intake.stay_mode(saved)
             assert j.state()['guide']['intro_ack'] is True
             assert {c:j.state()['capabilities'].get(c) for c in ('related_records','record_information','lifecycle')}=={
-                'related_records':'deferred','record_information':'deferred','lifecycle':'deferred'}
+                'related_records':'deferred','record_information':'deferred','lifecycle':'needed' if area=='handoff_assistant' else 'deferred'}
+            if area=='handoff_assistant':
+                assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
+                assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
             assert j.state()['guide']['decisions']['diary_settings/stay_mode']=='applied'
             answers={a['question']:a['value'] for a in j.state()['answers'].values()}
             assert answers['activity.purpose']==('I inspect equipment on site.' if area=='handoff_assistant' else 'We inspect equipment.')

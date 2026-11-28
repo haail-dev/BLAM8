@@ -25,6 +25,15 @@ passively. Next saves selected fields and advances to the next type, then to
 Progress and follow-up. No extra fields keeps existing settings. Decide later
 records the deferred choice. The full CRM editor remains available in settings.
 
+Progress and follow-up offers pipeline stages based on the owner's goals and
+workflow. The selected record types and fields give context. Suggestions start
+unchecked. Both the form and assistant support custom stages and show which
+outcomes close an enquiry. Next saves selected stages and opens the reminder
+question. An explicit earlier follow-up interval can be offered for confirmation.
+The owner can also enter days, keep the current threshold or decide later.
+Completing this question opens Diary. Export tools belong in ordinary CRM
+settings. Guided onboarding has no data transfer controls.
+
 On Record fields, Help and the B button reopen the assistant. After the contact
 field review, the guide asks about Companies, then Deals. Choosing Needed highlights
 that form. The owner saves each field with Add and chooses Next when finished.

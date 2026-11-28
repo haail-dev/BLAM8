@@ -125,6 +125,54 @@ async def _grounded_options(tenant_id, pack, prompt, parameters, keys, record_si
         return [], set()
 
 
+def _quoted_days(quote):
+    import re
+    numbers = dict(zip('one two three four five six seven eight nine ten eleven twelve thirteen fourteen'.split(), range(1, 15)))
+    numbers['a'] = numbers['an'] = 1
+    matches = re.findall(r'\b(\d{1,3}|' + '|'.join(numbers) + r')[ -]+(days?|weeks?|fortnights?)\b', quote.casefold())
+    if len(matches) == 1:
+        number, unit = matches[0]
+        return (int(number) if number.isdigit() else numbers[number]) * (7 if unit.startswith('week') else 14 if unit.startswith('fortnight') else 1)
+
+
+async def progress_options(tenant_id, pack, phase, saved):
+    """Use owner statements as evidence; saved fields give context, not workflow policy."""
+    records = [s['value'] for s in pack['signals'] if s['kind'] == 'record' and s.get('value')]
+    if phase == 'quiet':
+        prompt = ('Find an explicit owner preference for when to flag a contact after silence. '
+                  'Return one option with the interval in whole days as label, the exact supporting quote as reason '
+                  'and its signal_id. Ignore other deadlines, payment terms and booking notice. '
+                  'If no such preference was stated, return no options.')
+    else:
+        prompt = ('Suggest up to four distinct enquiry pipeline stages supported by the owner activities, goals or '
+                  'workflow they described. Use their terms. Saved record types and fields can make a stage more '
+                  'specific, but tracking a field alone does not make it a prerequisite. Do not infer stages from '
+                  'an industry name. For each include a short label, practical reason, supporting signal_id and '
+                  'stage_type (active, won, lost or dormant). Only use a closing type for a clear outcome. '
+                  'Exclude saved stages. Return no options if unsupported.')
+    keys = ('label', 'reason', 'signal_id') if phase == 'quiet' else ('label', 'reason', 'signal_id', 'stage_type')
+    rows, ids = await _grounded_options(tenant_id, pack, prompt, dict(records=records, saved=saved), keys)
+    options = []
+    seen = {name.strip().casefold() for name in saved}
+    sources = {s['id']: s['text'] for s in pack['signals'] if s['kind'] in ('answer', 'business', 'knowledge_answer')}
+    for row in rows:
+        label = ' '.join(row['label'].split())
+        reason = row['reason'].strip()
+        if not label or not reason or row['signal_id'] not in ids:
+            continue
+        if phase == 'quiet':
+            if (label.isascii() and label.isdigit() and len(label) <= 3 and 1 <= int(label) <= 365
+                    and _quoted_days(reason) == int(label) and reason.casefold() in sources.get(row['signal_id'], '').casefold()):
+                return [dict(days=int(label), reason=reason[:240])]
+        elif (len(label) <= 60 and label.casefold() not in seen
+              and row['stage_type'] in ('active', 'won', 'lost', 'dormant')):
+            options.append(dict(label=label, reason=reason[:240], stage_type=row['stage_type']))
+            seen.add(label.casefold())
+            if len(options) == 4:
+                break
+    return options
+
+
 async def record_field_options(tenant_id, pack, current, existing):
     from app import crm_fields
     scopes = {'contact': 'the customer', 'company': 'a company', 'deal': 'a sales opportunity'}
