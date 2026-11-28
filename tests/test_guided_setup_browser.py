@@ -52,7 +52,7 @@ def test_changed_knowledge_requires_visible_resolution_before_native_accept(guid
 
 def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
     if area.startswith('handoff'):
-        from app import onboarding, onboarding_state
+        from app import onboarding, onboarding_state, onboarding_routes
         from copy import deepcopy
         seed_reviewed_voice(j)
         monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: False)
@@ -203,7 +203,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
     views={path:view}
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
-    if area.startswith('handoff'):views.update({'/app/diary/dependants':dashboard.diary_dependants,
+    if area.startswith('handoff'):views.update({'/app/setup/records':lambda request,ctx:onboarding_routes.group_page(request,'records',ctx=ctx),
+        '/app/setup/diary':lambda request,ctx:onboarding_routes.group_page(request,'diary',ctx=ctx),
+        '/app/diary/dependants':dashboard.diary_dependants,
         '/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page,
         '/app/diary':dashboard.diary_view,'/app/diary/settings':dashboard.diary_settings})
     page_routes=[APIRoute(url,render(handler)) for url,handler in views.items()]
@@ -218,10 +220,10 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             c=TestClient(app)
             try:result=c.request(self.command,self.path,content=body,headers=dict(self.headers),follow_redirects=False)
             finally:c.close()
-            if self.path.startswith(('/device-sync/','/app/setup/guide','/concierge/','/onboarding/')):
+            if self.path.startswith(('/device-sync/','/app/setup/','/concierge/','/onboarding/')):
                 try:incoming=json.loads(body) if body else {};outgoing=result.json()
                 except ValueError:incoming={};outgoing={}
-                requests.append(dict(path=self.path,method=self.command,status=result.status_code,
+                requests.append(dict(path=self.path,method=self.command,status=result.status_code,location=result.headers.get('location'),
                     revision=incoming.get('revision'),result_revision=outgoing.get('revision'),operation=incoming.get('operation'),
                     patch_keys=sorted((incoming.get('patch') or {}).keys()),
                     channel=self.headers.get('X-Blam8-Channel'),workspace_revision=self.headers.get('X-Blam8-Revision')))
@@ -259,7 +261,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert not intake.stay_mode(saved)
             assert j.state()['guide']['intro_ack'] is True
             assert {c:j.state()['capabilities'].get(c) for c in ('related_records','record_information','lifecycle')}=={
-                'related_records':'deferred','record_information':'deferred','lifecycle':'needed' if area=='handoff_assistant' else 'deferred'}
+                'related_records':'off' if area=='handoff_assistant' else 'deferred',
+                'record_information':'off' if area=='handoff_assistant' else 'deferred','lifecycle':'needed' if area=='handoff_assistant' else 'deferred'}
             if area=='handoff_assistant':
                 assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9

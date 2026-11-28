@@ -2,6 +2,7 @@
 {% block title %}Related records · BLAM8{% endblock %}
 {% block heading %}Related records{% endblock %}
 {% block card_header %}
+{% if onboarding_progress %}<p class="guided-progress" data-records-section hidden></p>{% endif %}
 <div class="flex flex-wrap items-center justify-between gap-2">
   {{ super() }}
   {% include "app/_help_hint.html" %}
@@ -160,11 +161,15 @@
       {% else %}<span class="text-xs text-slate-400">You can add up to {{ max_groups }} record types.</span>{% endif %}
       {% if guided_setup_meta %}
       <div data-record-type-choice {% if not choosing_records %}hidden{% endif %}>
+{% if (guided_setup_meta|default({}, true)).get('decisions', {}).get('choice.records') != 'needed' %}
         <p class="text-xs text-slate-500">Choose Decide later to revisit record types in your setup review.</p>
+{% endif %}
         <div class="flex flex-wrap items-center gap-2">
           {% if groups %}<button form="record-type-choice" name="choice" value="needed" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Continue with saved record types</button>{% endif %}
           <button form="record-type-choice" name="choice" value="off" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Not needed</button>
+{% if (guided_setup_meta|default({}, true)).get('decisions', {}).get('choice.records') != 'needed' %}
           <button form="record-type-choice" name="choice" value="deferred" class="rounded-lg border border-slate-200 px-3 py-1.5 text-sm">Decide later</button>
+{% endif %}
         </div>
       </div>
       {% endif %}

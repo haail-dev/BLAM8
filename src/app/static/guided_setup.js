@@ -136,6 +136,12 @@
     var notice=document.querySelector('#bc-form .guided-next-notice');
     if(notice&&(!blocked||notice.dataset.stop!==state.stop.id))notice.remove();
   }
+  function clearSubmittedText(input, submitted){
+    if(input.value.trim()===submitted){
+      input.value='';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+  }
   function advance(){
     if(!hasOutstandingSuggestion())return action('next');
     var form=document.getElementById('bc-form'), notice=form.querySelector('.guided-next-notice');
@@ -182,6 +188,7 @@
       paint();
       if(operation==='pause'&&window.blam8ConciergeClose)window.blam8ConciergeClose();
       if(operation!=='pause')navigate();
+      return true;
     }catch(e){note(e.message+' Your page and text are kept.');}
     finally{busy=false;controlsBusy(false);composer.forEach(function(pair){pair[0].disabled=pair[1];});}
   }
@@ -192,6 +199,13 @@
     parent.insertBefore(host,parent.querySelector('#bc-messages'));
   }
   function paint(){
+    var section=state && state.section;
+    var sectionText=section ? section.group+(section.number?' · Section '+section.number+' of '+section.total:'') : 'Guided setup';
+    var formSection=document.querySelector('[data-records-section]');
+    if(formSection){
+      formSection.hidden=!(section && state.stop.substep.startsWith('records.') && state.stop.href.split('#')[0]===location.pathname);
+      if(!formSection.hidden)formSection.textContent=sectionText;
+    }
     if(state&&state.stop&&state.stop.substep&&state.progress){
       document.dispatchEvent(new CustomEvent('onboarding:progress',{detail:{
         current:state.stop.substep.split('.')[0],groups:state.progress}}));
@@ -233,8 +247,7 @@
     }
     if(opener&&(!window.Blam8DeviceSync||window.Blam8DeviceSync.isReady()))opener();
     var stop=state.stop;
-    var sectionNumber=state.section?{A:1,B:2,C:3}[state.section.badge]:null;
-    host.appendChild(el('p',state.section?state.section.group+(sectionNumber?' · Section '+sectionNumber+' of 3':''):'Guided setup','guided-progress'));
+    host.appendChild(el('p',sectionText,'guided-progress'));
     if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
     var fieldSnapshot=state.field_review && document.getElementById('saved-record-field-review');
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
@@ -258,9 +271,10 @@
     var choiceQuestion=stop.kind==='relevance'||stop.kind==='need';
     var prices=state.price_reference, pricingQuestion=prices&&prices.current;
     var reviewingExample=stop.question_id==='diary.example' && state.discovery && state.discovery.prefill && state.discovery.prefill.value!=null;
+    var optedIntoCrm=state.guide.decisions['choice.records']==='needed';
     function addQuestion(text){
       var question=el('p',text,'guided-ask');
-      if((stop.substep || '').startsWith('records.'))host.appendChild(question);
+      if(stop.options || (stop.substep || '').startsWith('records.'))host.appendChild(question);
       else host.prepend(question);
     }
     if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
@@ -316,7 +330,19 @@
       host.appendChild(box);
     });
     if(stop.why && stop.why!==contextText && !pending && !stop.why.startsWith('The owner ')){var why=el('details',null,'guided-why');why.appendChild(el('summary','Why this matters'));why.appendChild(el('p',stop.why));host.appendChild(why);}
-    if(stop.kind==='fact'){
+    var diaryFact=stop.kind==='fact' && stop.substep.startsWith('diary.');
+    var diaryFixedChoice=diaryFact && ['boolean','choice'].includes(stop.answer_kind);
+    if(diaryFixedChoice){
+      var options=el('div',null,'guided-choices');
+      var values=stop.answer_kind==='boolean'?[true,false]:stop.choices;
+      var labels=stop.choice_labels||{};
+      values.forEach(function(value){
+        var label=stop.answer_kind==='boolean'?(value?'Yes':'No'):(labels[value]||value);
+        options.appendChild(button(label,function(){action('answer',value);}));
+      });
+      host.appendChild(options);
+    }
+    if(stop.kind==='fact' && !diaryFact){
       var direct=el('label',pricingQuestion?'Review or edit prices':'Answer directly','guided-answer-field');
       var field;
       if(stop.answer_kind==='boolean'||stop.answer_kind==='choice'){
@@ -358,12 +384,17 @@
     var secondary=el('div',null,'guided-actions');more.appendChild(secondary);
     if(stop.kind==='intro'){
       actions.appendChild(button('Start guided setup',function(){action('start');},true));
+    }else if(stop.options){
+      stop.options.forEach(function(option){
+        var setup = option[0] === 'needed';
+        actions.appendChild(button(setup ? 'Set up' : option[1],function(){action('relevance',option[0]);},setup));
+      });
     }else if(progressView){
       progressPicker.mount(host);
       var progressNext=button('Next',function(){progressPicker.submit('needed');},true);
       progressNext.dataset.progressChoice='needed';
       placeNext(progressNext,true);
-      ['off','deferred'].forEach(function(choice){
+      (optedIntoCrm?['off']:['off','deferred']).forEach(function(choice){
         var control=button(choice==='off'?progressPicker.secondaryLabel():'Decide later',function(){progressPicker.submit(choice);});
         control.dataset.progressChoice=choice;actions.appendChild(control);
       });
@@ -373,7 +404,7 @@
       fieldsNext.dataset.fieldPickerNext='';
       placeNext(fieldsNext,true);
       actions.appendChild(button('No extra fields',function(){fieldPicker.submit('off');}));
-      actions.appendChild(button('Decide later',function(){fieldPicker.submit('deferred');}));
+      if(!optedIntoCrm)actions.appendChild(button('Decide later',function(){fieldPicker.submit('deferred');}));
     }else if(stop.kind==='relevance'||stop.kind==='need'){
       var operation=stop.kind==='need'?'need':'relevance';
       if(onRecords && picker){
@@ -383,7 +414,7 @@
         placeNext(pickerNext,true);
       }else actions.appendChild(button('Needed',function(){action(operation,'needed');},true));
       actions.appendChild(button('Not needed',function(){action(operation,'off');}));
-      actions.appendChild(button('Decide later',function(){action(operation,'deferred');}));
+      if(!onRecords || !optedIntoCrm)actions.appendChild(button('Decide later',function(){action(operation,'deferred');}));
     }else if(stop.kind==='review'){
       var savedFields=fieldSnapshot;
       if(savedFields){
@@ -410,7 +441,16 @@
       discovery(stop,actions,secondary);
     }else{
       var nextLabel=(stop.decision_id||stop.id)==='crm_settings/quiet_days' && decision==='applied' && !state.guide.stages_first?'Next: Pipeline stages':'Next';
-      if(field){
+      if(diaryFact && !diaryFixedChoice){
+        var composer=document.getElementById('bc-input');
+        var saveText=button('Save and continue',async function(){
+          var text=composer.value.trim();
+          if(text && await action('answer',text))clearSubmittedText(composer,text);
+        },true);
+        saveText.classList.add('guided-save-text');
+        actions.appendChild(saveText);
+        placeNext(button('Next',advance,true),true);
+      }else if(field){
         var nextAnswer=button('Next',function(){
           if(field.value===savedValue)return advance();
           if(!field.value.trim()){note('Enter an answer or choose an option below.');field.focus();return;}
@@ -474,7 +514,7 @@
     }).catch(function(){note('');});
   }
   // What the owner typed or ticked survives a repaint (suggestions arrive while they type).
-  var draft={stop:null,text:'',picked:{}};
+  var draft={stop:null,picked:{}};
   var DAYS=[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
   var WORDS={'diary.starter':{customers:'Customers ask for it',we_arrange:'We arrange it',both:'Customers ask, or we arrange it',
       from_records:'It follows a date we already keep',internal:'Just us, no customer'},
@@ -487,11 +527,25 @@
     unavailable:'Not available on this account',undecided:'Not decided yet'};
   async function diaryAction(operation,extra){
     if(busy)return;busy=true;controlsBusy(true);
-    var send=function(){return request('/diary',Object.assign({revision:state.revision,stop:state.stop.id,operation:operation},extra||{}));};
+    var stopId=state.stop.id;
+    var picked=(extra && extra.suggestions || []).map(function(id){return state.discovery.suggestions.find(function(s){return s.id===id;});});
+    var send=function(){return request('/diary',Object.assign({revision:state.revision,stop:stopId,operation:operation},extra||{}));};
     try{
       // Suggestions save in the background; a stale revision reloads once and resends the same choice.
-      try{state=await send();}catch(e){if(e.status!==409)throw e;state=await request('/state');state=await send();}
-      clear();paint();navigate();
+      try{state=await send();}catch(e){
+        if(e.status!==409)throw e;
+        state=await request('/state');paint();
+        if(state.stop.id!==stopId)throw Error('The question changed. Review it before continuing.');
+        if(picked.length){
+          extra.suggestions=picked.map(function(previous){
+            var match=previous && state.discovery.suggestions.find(function(s){return s.label===previous.label && JSON.stringify(s.seed)===JSON.stringify(previous.seed);});
+            if(!match)throw Error('The suggestions changed. Review your choices before continuing.');
+            return match.id;
+          });
+        }
+        state=await send();
+      }
+      clear();paint();navigate();return true;
     }catch(e){note(e.message+' Your answers so far are kept.');}
     finally{busy=false;controlsBusy(false);}
   }
@@ -550,17 +604,19 @@
     }else if(stop.answer_kind==='reference'){
       (state.discovery.date_sources||[]).forEach(function(d){list.appendChild(button(d.label,function(){answerWith(d.id);}));});
     }else{
-      var field=el('input'),unit=null;field.className='guided-direct-answer';field.setAttribute('aria-label',stop.question);
-      if(stop.answer_kind==='count'||stop.answer_kind==='length'){field.type='number';field.min='1';field.max='999';field.step='1';}
-      else{field.type='text';field.maxLength=200;}
-      list.appendChild(field);
+      var field=document.getElementById('bc-input'),unit=null;
+      field.placeholder=stop.answer_kind==='count' || stop.answer_kind==='length'?'Enter an amount or ask a question…':'Answer or ask a question…';
       if(stop.answer_kind==='length'){unit=el('select');unit.setAttribute('aria-label','Unit');
         ['minutes','hours','days'].forEach(function(u){var o=el('option',u);o.value=u;unit.appendChild(o);});list.appendChild(unit);}
-      actions.appendChild(button('Use answer',function(){
-        var raw=field.value.trim();if(!raw){note('Type an answer, or choose Not sure.');return;}
-        if(stop.answer_kind==='count')return answerWith(parseInt(raw,10));
-        if(stop.answer_kind==='length')return answerWith({amount:parseInt(raw,10),unit:unit.value});
-        answerWith(raw);},true));
+      actions.appendChild(button('Use answer',async function(){
+        var raw=field.value.trim(),value=raw;
+        if(!raw){field.focus();return;}
+        if(stop.answer_kind==='count'||stop.answer_kind==='length'){
+          if(!/^\d+$/.test(raw)){note('Enter a whole number, or send a message to explain.');field.focus();return;}
+          value=stop.answer_kind==='count'?Number(raw):{amount:Number(raw),unit:unit.value};
+        }
+        if(await answerWith(value))clearSubmittedText(field,raw);
+      },true));
     }
     host.appendChild(list);
   }
@@ -622,22 +678,24 @@
     d.diaries.forEach(function(item){var li=el('li',item.label);
       li.appendChild(button('Remove',function(){diaryAction('remove',{diary:item.id});}));existing.appendChild(li);});
     if(d.diaries.length){host.appendChild(el('p','Your diaries','guided-section'));host.appendChild(existing);}
-    if(draft.stop!==state.stop.id)draft={stop:state.stop.id,text:'',picked:{}};
+    if(draft.stop!==state.stop.id)draft={stop:state.stop.id,picked:{}};
+    if(d.suggestions.length)host.appendChild(el('p','Suggested from your setup','guided-section'));
     var boxes=(d.suggestions||[]).map(function(s){
       var label=el('label',null,'guided-suggestion'),box=el('input');box.type='checkbox';box.value=s.id;
       box.checked=!!draft.picked[s.label];box.addEventListener('change',function(){draft.picked[s.label]=box.checked;});
       label.appendChild(box);label.appendChild(el('strong',' '+s.label));label.appendChild(el('span',' — '+s.reason,'guided-why'));
       host.appendChild(label);return box;});
     (d.proposed_labels||[]).forEach(function(p){host.appendChild(button('Add “'+p.label+'”',function(){diaryAction('accept_label',{label:p.label});}));});
-    var other=el('textarea');other.rows=2;other.maxLength=400;other.className='guided-direct-answer';
-    other.placeholder=boxes.length?'Other diaries, one per line':'Name your diaries, one per line';
-    other.setAttribute('aria-label',other.placeholder);host.appendChild(other);
-    other.value=draft.text;other.addEventListener('input',function(){draft.text=other.value;});
-    actions.appendChild(button('Continue',function(){
-      var labels=other.value.split(/\n|,/).map(function(s){return s.trim();}).filter(Boolean);
+    var composer=document.getElementById('bc-input');
+    composer.placeholder='Add diary names or ask a question…';
+    host.appendChild(el('p',boxes.length?'Choose any that fit, or enter your own diary names below.':'Enter one or more diary names below, separated by commas.','guided-why'));
+    actions.appendChild(button('Continue',async function(){
+      var raw=composer.value.trim();
+      var labels=raw.split(/\n|,/).map(function(s){return s.trim();}).filter(Boolean);
       var picked=boxes.filter(function(b){return b.checked;}).map(function(b){return b.value;});
       if(!labels.length&&!picked.length&&!d.diaries.length){note('Choose or name at least one diary, or choose Not sure.');return;}
-      diaryAction('choose',{suggestions:picked,labels:labels});},true));
+      if(await diaryAction('choose',{suggestions:picked,labels:labels}))clearSubmittedText(composer,raw);
+    },true));
     if(!d.diaries.length){
       secondary.appendChild(button('Not sure',function(){diaryAction('choose',{state:'unknown'});}));
       secondary.appendChild(button('None of these apply',function(){diaryAction('choose',{state:'not_applicable'});}));

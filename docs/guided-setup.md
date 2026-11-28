@@ -5,14 +5,22 @@ settings question. An owner who already saved Voice can refresh or follow an old
 and payments, then opens Knowledge. Returning owners resume their saved question.
 Owners who completed the earlier onboarding flow keep access to the application.
 
+After Voice, owners with Records and workflows available choose whether to set
+it up. The form offers Set up records and workflows, Not needed, or Decide later,
+with examples of the details they could track. The assistant shortens the first
+button to Set up so the choices fit on one row. Opting in opens
+the first record question. Either skip choice moves directly to the next
+available group, normally Diary. Setup records the distinction and preserves
+saved CRM data. Owners can change individual choices later under Setup >
+Records and workflows. An existing walkthrough resumes at its saved question.
+
 Related records opens with a shared record-type picker in the form and assistant.
 BLAM8 can suggest multiple types from the owner's submitted business details and saved
 knowledge. The owner can select any suggestions that fit or add a custom record type. Unticking
 a blank custom type removes it from both views. A named type stays available to
 select again. Next requires a named selection or an existing saved type. It
 saves the selected names together and opens Information and evidence, where details
-can be added. Previously saved types keep their fields and stages. Not needed and
-Decide later apply to record types alone. Progress and follow-up follows Information
+can be added. Previously saved types keep their fields and stages. Not needed on the record-type picker applies to record types alone. Progress and follow-up follows Information
 and evidence, then setup continues to Diary.
 Closing the assistant lets the owner continue in the form-based review.
 On arrival at Record fields, the owner reviews one saved related type at a time
@@ -22,15 +30,18 @@ Company and deal fields are under Other record fields. Suggestions use the
 owner's setup evidence. When there is no customer-specific suggestion, an optional
 phone number is labelled as a common option. New CRM fields collect shared details
 passively. Next saves selected fields and advances to the next type, then to
-Progress and follow-up. No extra fields keeps existing settings. Decide later
-records the deferred choice. The full CRM editor remains available in settings.
+Progress and follow-up. No extra fields keeps existing settings. The full CRM editor remains available in settings.
+
+The guided CRM pages count related records, record fields, pipeline stages and
+gone-quiet nudges as sections 1 through 4. The form and assistant show the same
+section number. Next on the pipeline page opens the reminder question.
 
 Progress and follow-up offers pipeline stages based on the owner's goals and
 workflow. The selected record types and fields give context. Suggestions start
 unchecked. Both the form and assistant support custom stages and show which
 outcomes close an enquiry. Next saves selected stages and opens the reminder
 question. An explicit earlier follow-up interval can be offered for confirmation.
-The owner can also enter days, keep the current threshold or decide later.
+The owner can also enter days or keep the current threshold.
 Completing this question opens Diary. Export tools belong in ordinary CRM
 settings. Guided onboarding has no data transfer controls.
 
@@ -187,14 +198,26 @@ drafting or changes saved operation through relevance choices.
 
 ## Diary discovery
 
-Diary is answers first, settings after. It opens on the real Diary settings page
-with four kinds of stop before any setting is proposed:
+The Diary choice comes before calendar and booking settings. It explains separate
+calendars, booking availability and the details customers may need to provide.
+Set up opens diary discovery. Not needed and Decide later both open Charges and
+payments and record the owner's choice for later review. Returning owners resume
+their saved question.
+
+The Diary settings page uses the assistant composer for custom diary names and
+free-text answers. Owners can select several suggested calendars and add their
+own names in the same step. Fixed answers, such as who confirms booking times,
+save with one tap. The assistant
+can use the owner's business brief, goals, saved services and record dates to
+explain each suggestion. Four kinds of stop precede the settings:
 
 1. **Your diaries.** The owner picks suggested diaries or names their own (up to
    eight), or says they are not sure or keep none. Each suggestion shows the
    fact it rests on; suggestions that cite no trusted fact are dropped, and a
-   fallback list from saved services and record dates is used when the model is
-   unavailable.
+   fallback list uses saved services, record dates and an explicit booking goal
+   when the model is unavailable. A selected service can supply an example entry;
+   a selected record date can suggest how a diary starts. The owner can confirm
+   or change either suggestion.
 2. **Each diary.** A few short questions, skipped when an earlier answer makes
    them irrelevant: an example, who starts it, the record date it follows, what
    it takes up and how many at once, how its time is set and how long, whether

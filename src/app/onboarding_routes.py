@@ -155,6 +155,12 @@ def group_page(request: Request, group: str, scope_type: str = 'organisation', s
     context = state_store.load(ctx, knowledge=True)
     groups, found = _group(context, group)
     from app.dashboard import _ctx
+    from app import guided_setup
+    if group in guided_setup.GROUP_CHOICES and (context['state'].get('guide') or {}).get('current') == guided_setup.GROUP_CHOICES[group]:
+        choice = guided_setup.diary_choice_stop() if group == 'diary' else guided_setup.crm_choice_stop(context['modules'])
+        return templates.TemplateResponse(request, 'app/crm_setup_choice.html', _ctx('settings', ctx,
+            group_choice=choice, choice_area='diary' if group == 'diary' else 'crm', revision=context['state']['revision']),
+            headers={'Cache-Control': 'no-store'})
     return templates.TemplateResponse(request, 'app/onboarding_group.html', _ctx('settings', ctx,
         review_groups=groups, review_error=None, review_saved=request.query_params.get('saved') == '1',
         **page_context(context, found, scope_type, scope_id)), headers={'Cache-Control': 'no-store'})

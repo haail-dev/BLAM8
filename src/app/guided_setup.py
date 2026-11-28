@@ -352,6 +352,32 @@ def read(state):
     return result
 
 
+CRM_CHOICE = 'choice.records'
+DIARY_CHOICE = 'choice.diary'
+GROUP_CHOICES = {'records': CRM_CHOICE, 'diary': DIARY_CHOICE}
+
+
+def crm_choice_stop(modules):
+    crm = 'crm' in modules
+    return dict(id=CRM_CHOICE, kind='relevance', substep=None, anchor=None,
+                title='Records and workflows', href='/app/setup/records',
+                question='Would you like to use BLAM8 as a CRM?' if crm else 'Would you like to keep related records?',
+                description=('Keep customer contact details, track enquiries from first contact to booking, '
+                             'and choose when to follow up.' if crm else
+                             'Keep details of people, places or items linked to a customer, such as a site or a piece of equipment.'),
+                options=[('needed','Set up records and workflows'), ('off','Not needed'), ('deferred','Decide later')])
+
+
+def diary_choice_stop():
+    return dict(id=DIARY_CHOICE, kind='relevance', substep=None, anchor=None,
+                title='Diary', href='/app/setup/diary',
+                question='Would you like to use a diary in BLAM8?',
+                description='Keep bookings, team schedules or dates from your records on a calendar. '
+                            'You can keep separate diaries for different uses. For bookings, choose when '
+                            'you’re available and what customers need to provide.',
+                options=[('needed', 'Set up Diary'), ('off', 'Not needed'), ('deferred', 'Decide later')])
+
+
 def steps(context):
     state = context['state']
     subs = [s for group in contract.group_steps(context['modules'], context['cfg'], state, context['groups'])
@@ -361,12 +387,21 @@ def steps(context):
         question='Next we’ll set up the app together. I’ll explain each area, ask about what you need, and show suggestions on its real page. Accept saves the displayed changes; Next only moves the guide.',
         href='/app/setup/guide', anchor=None, substep=None)]
     guide = read(state) or neutral()
+    if any(sub['id'].startswith('records.') for sub in subs):
+        result.append(crm_choice_stop(context['modules']))
+        if guide['decisions'].get(CRM_CHOICE) in ('off', 'deferred'):
+            subs = [sub for sub in subs if not sub['id'].startswith('records.')]
     seen_capabilities=set()
     seen_needs=set()
     flags = profile_flags(context)
-    last_diary = ([s['id'] for s in subs if s['id'].startswith('diary.')] or [None])[-1]
+    skip_diary = guide['decisions'].get(DIARY_CHOICE) in ('off', 'deferred')
+    last_diary = next((s['id'] for s in reversed(subs) if not skip_diary and s['id'].startswith('diary.')), None)
     for sub in subs:
         sid = sub['id']
+        if sid == 'diary.activities':
+            result.append(diary_choice_stop())
+        if skip_diary and sid.startswith('diary.'):
+            continue
         if sid == 'diary.activities':
             # Discovery replaces the empty-diary orientation and the yes/no time
             # gate: the confirmed profile decides time_occupancy instead.
@@ -519,7 +554,7 @@ def price_reference(context, stop):
 
 
 def can_finish_progress(context, stop, following):
-    if stop['id'] != 'dependants/ladder' or [s['id'] for s in following[:2]] != ['review.records.progress', DIARIES_STOP]:
+    if stop['id'] != 'dependants/ladder' or [s['id'] for s in following[:2]] != ['review.records.progress', DIARY_CHOICE]:
         return False
     state = context['state']
     return (not review_blocker(state, 'records.progress')
@@ -567,6 +602,12 @@ def describe(context):
     section = next((dict(group=g['label'], label=sub['label'], badge=contract.SUBSTEPS[sub['id']][1])
                     for g in groups for sub in g['substeps'] if sub['id']==stop.get('substep')), None)
     decision_id = stop.get('decision_id', stop['id'])
+    if section:
+        section['number'] = {'A': 1, 'B': 2, 'C': 3}.get(section['badge'])
+        has_reminder = stop['substep'].startswith('records.') and 'crm' in context['modules']
+        section['total'] = 4 if has_reminder else 3
+        if has_reminder and decision_id == 'crm_settings/quiet_days':
+            section['number'] = 4
     reviewing = stop['kind'] == 'review'
     unresolved=unresolved_required(context,stop['substep']) if reviewing else []
     field_review = stop['id'] == 'review.records.information' and 'crm' in context['modules']

@@ -53,6 +53,7 @@ def guide_journey(journey, monkeypatch):
         return response
     j.guide_action=action;j.move=move;j.diary=diary
     action('start')
+    action('relevance','needed')
     return j
 
 
@@ -326,7 +327,7 @@ def test_progress_picker_keeps_settings_and_rejects_stale_writes(guide_journey, 
     days = body('quiet', 'needed', days=9)
     j.execute('update tenant_config set crm_quiet_days=12 where tenant_id=%s', j.tenant)
     assert post(days).status_code == 409
-    assert post(body('quiet', 'off')).json()['href'].startswith('/app/diary/settings')
+    assert post(body('quiet', 'off')).json()['href'] == '/app/setup/diary'
     assert j.row('tenant_config', j.tenant)['crm_quiet_days'] == 12
     assert j.query('select name,stage_type from crm_stages where tenant_id=%s', j.tenant, all=True) == [('Request received','active')]
 
@@ -683,6 +684,51 @@ def test_unavailable_knowledge_never_certifies_an_imported_answer(guide_journey,
     assert not (j.row('tenant_config',j.tenant).get('setup_cards') or {}).get('invoice_settings')
 
 
+@pytest.mark.parametrize('choice,with_diary', [('off', True), ('deferred', True), ('off', False)])
+def test_whole_crm_choice_skips_once_and_settings_can_be_revisited(guide_journey, monkeypatch, choice, with_diary):
+    j = guide_journey
+    if not with_diary:
+        monkeypatch.setattr(db, 'visible_modules', lambda *a, **kw: {'crm'})
+    # Revisit the group choice through the real Back action.
+    j.guide_action('back')
+    assert j.state()['guide']['current'] == guided_setup.CRM_CHOICE
+    previous = j.state()
+    for operation in ('next', 'later', 'not_needed', 'review'):
+        j.guide_action(operation, expected=400)
+    page = '/app/setup/guide/crm-choice'
+    form = dict(revision=previous['revision'], choice=choice)
+    response = j.http.post(page, data=form, follow_redirects=False)
+    assert response.status_code == 303, response.text
+    saved = j.state()
+    assert saved['guide']['decisions'][guided_setup.CRM_CHOICE] == choice
+    assert saved['guide']['current'] == (guided_setup.DIARY_CHOICE if with_diary else 'orientation.money')
+    for sid in ('records.relationships','records.information','records.progress'):
+        assert saved['reviews'][sid]['state'] == choice
+    assert saved['answers'] == previous['answers']
+    assert j.row('tenant_config',j.tenant)['crm_quiet_days'] == 14
+    assert j.http.post(page,data=form,follow_redirects=False).status_code == 409
+    # Changing a capability in the grouped settings review keeps the current guide position.
+    j.action('capability', dict(capability='record_information',decision='needed'))
+    reopened = j.state()
+    assert reopened['capabilities']['record_information'] == 'needed'
+    assert reopened['guide']['decisions'][guided_setup.CRM_CHOICE] == 'needed'
+    assert reopened['reviews']['records.relationships']['state'] == choice
+    assert reopened['guide']['current'] == saved['guide']['current']
+
+
+def test_typed_crm_choice_preserves_an_earlier_individual_decision(guide_journey):
+    j = guide_journey
+    j.action('capability', dict(capability='related_records', decision='off'))
+    receipt = j.state()['reviews']['records.relationships']
+    j.guide_action('back')
+    assert turn(j, 'Decide later').json()['stop']['id'] == guided_setup.DIARY_CHOICE
+    assert j.state()['reviews']['records.relationships'] == receipt
+    j.guide_action('back')
+    assert turn(j, 'Yes').json()['stop']['id'] == 'relevance.records.relationships'
+    assert j.state()['reviews']['records.relationships'] == receipt
+    assert 'records.information' not in j.state()['reviews']
+
+
 def test_start_opens_records_then_asks_which_diaries_and_get_never_mutates(guide_journey):
     j=guide_journey
     before=j.state()
@@ -941,7 +987,7 @@ def test_complete_progress_opens_diary_and_records_review(guide_journey):
     j.move('dependants/ladder')
     assert j.http.get('/app/setup/guide/state').json()['finish_progress']
     result=j.guide_action('finish_progress').json()
-    assert result['stop']['id']==guided_setup.DIARIES_STOP
+    assert result['stop']['id']==guided_setup.DIARY_CHOICE
     assert result['guide']['decisions']['dependants/ladder']=='reviewed_unchanged'
     assert j.state()['reviews']['records.progress']['state']=='reviewed'
 
@@ -1255,7 +1301,7 @@ def test_saved_voice_bookmark_enters_records_before_cards_load(guide_journey, mo
     token = j.http.cookies.get('bl_csrf')
     before = j.state()['revision']
     result = j.http.post(entry, data={'csrf_token':token}, follow_redirects=False)
-    assert result.status_code == 303 and result.headers['location'] == '/app/diary/dependants', result.text
+    assert result.status_code == 303 and result.headers['location'] == '/app/setup/records', result.text
     assert j.state()['guide']['final_knowledge'] and j.state()['revision'] == before + 1
     assert j.http.get(entry, follow_redirects=False).headers['location'] == result.headers['location']
     assert j.http.post(entry, data={'csrf_token':token}, follow_redirects=False).headers['location'] == result.headers['location']
@@ -1283,10 +1329,10 @@ def test_voice_handoff_starts_records_once_and_resumes_current_question(journey,
     assert not onboarded and j.state()==before and not j.state().get('guide')
     seed_reviewed_voice(j)
     monkeypatch.setattr(db, 'is_onboarded', lambda *a, **kw: False)
-    assert onboarding._prepare_guided_setup(ctx) == '/app/diary/dependants'
+    assert onboarding._prepare_guided_setup(ctx) == '/app/setup/records'
     assert not onboarded and j.state()['guide']['final_knowledge']
-    assert j.state()['guide']['current']=='relevance.records.relationships'
-    after=j.state();assert onboarding._prepare_guided_setup(ctx)=='/app/diary/dependants'
+    assert j.state()['guide']['current']==guided_setup.CRM_CHOICE
+    after=j.state();assert onboarding._prepare_guided_setup(ctx)=='/app/setup/records'
     assert j.state()==after
 
 @pytest.mark.parametrize('assistant', [False, True])
@@ -1334,7 +1380,7 @@ def test_records_question_follows_its_context_and_actions_stay_above_the_compose
     assert "parent.insertBefore(navigation,parent.querySelector('#bc-form'))" in js
     assert "stream.appendChild(navigation)" not in js
     assert "var choiceQuestion=stop.kind==='relevance'||stop.kind==='need'" in js
-    assert "if((stop.substep || '').startsWith('records.'))host.appendChild(question)" in js
+    assert "if(stop.options || (stop.substep || '').startsWith('records.'))host.appendChild(question)" in js
     assert "if(secondary.childElementCount)pinned.push(more)" in js
     assert 'Pause setup' not in js and "e.key==='Escape'" not in js
     nav=css.split('.guided-navigation{')[1].split('}')[0]
@@ -1389,5 +1435,7 @@ def test_any_move_onto_the_diaries_question_reads_its_context_first(guide_journe
     state=j.state();state['capabilities'].pop('lifecycle',None);state['guide'].pop('diary',None)
     onboarding_state.save(j.ctx,j.state(),state)
     j.guide_action('relevance','deferred')
+    assert j.state()['guide']['current']==guided_setup.DIARY_CHOICE
+    j.guide_action('relevance','needed')
     assert j.state()['guide']['current']==guided_setup.DIARIES_STOP
     assert 'context_revision' in j.state()['guide']['diary']

@@ -126,6 +126,16 @@ def start_guide(ctx, context, *, final_knowledge=False):
     return save(ctx, context, state, prepare_known_choice(ctx, context, state))
 
 
+@router.post('/diary-choice', dependencies=[Depends(require_csrf)], name='diary-choice')
+@router.post('/crm-choice', dependencies=[Depends(require_csrf)], name='crm-choice')
+def submit_group_choice(request: Request, revision: int = Form(...),
+                      choice: Literal['needed', 'off', 'deferred'] = Form(...),
+                      ctx: TenantCtx = Depends(require_onboarded)):
+    stop_id = guide.DIARY_CHOICE if request.scope['route'].name == 'diary-choice' else guide.CRM_CHOICE
+    result = action(Action(revision=revision, stop=stop_id, operation='relevance', choice=choice), request, ctx)
+    return RedirectResponse(result['stop']['href'], status_code=303)
+
+
 def records_choice_context(ctx, revision):
     context = context_for(ctx, revision)
     progress = context['state'].get('guide') or {}
@@ -515,6 +525,8 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
         else:
             current, stop = guide.current(context, body.stop)
             current = state['guide']
+            if stop['id'] in guide.GROUP_CHOICES.values() and body.operation in ('next', 'later', 'not_needed', 'review'):
+                raise ValueError('Choose whether to set up this area.')
             if body.operation == 'retry_knowledge':
                 if body.choice is not None:
                     raise ValueError('Retry Knowledge does not choose an answer.')
@@ -712,9 +724,18 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                     raise ValueError('Those suggestions changed. Reload and choose again.')
                 for identity in body.suggestions:
                     item = offered[identity]
-                    diary_profile.create(state, item['label'], ctx.user_id, provenance='owner_selected_suggestion',
-                                         suggestion=dict(reason=item['reason'], signal_ids=item['signal_ids']),
-                                         seed=item.get('seed'))
+                    seed = item.get('seed') or {}
+                    diary_id = diary_profile.create(state, item['label'], ctx.user_id, provenance='owner_selected_suggestion',
+                        suggestion=dict(reason=item['reason'], signal_ids=item['signal_ids']), seed=seed)
+                    suggested_answers = {}
+                    if seed.get('service'):
+                        suggested_answers['diary.example'] = seed['service']
+                    if seed.get('date_source'):
+                        suggested_answers['diary.starter'] = 'from_records'
+                    if suggested_answers:
+                        saved.setdefault('prefills', {})[diary_id] = {
+                            key: dict(value=value, source='suggestion', signal_ids=item['signal_ids'])
+                            for key, value in suggested_answers.items()}
                 for label in body.labels:
                     diary_profile.create(state, label, ctx.user_id, provenance='owner_typed')
                 if not contract.active_diaries(state):
@@ -759,6 +780,8 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                                     signal_ids=view['prefill'].get('signal_ids', []),
                                     evidence_revision=saved.get('context_revision')))
             (saved.get('prefills') or {}).get(scope[1], {}).pop(stop['question_id'], None)
+            if op == 'dismiss_prefill' and stop['question_id'] == 'diary.date_source':
+                state['diaries'][stop['diary']]['seed'].pop('date_source', None)
             if op == 'dismiss_prefill' and stop['kind'] == 'hours':
                 saved['context_prefills'] = {k: v for k, v in (saved.get('context_prefills') or {}).items() if k != 'diary.hours'}
                 saved['hours_prefill_dismissed'] = saved.get('context_revision')
@@ -1069,10 +1092,34 @@ def prepare_known_choice(ctx, context, state):
     return dict(page=stop['page'],revision=revision,card=changed,expected_settings=None,settings_patch=None)
 
 
+def apply_group_choice(context, state, stop, choice, user_id):
+    progress = state['guide']
+    for group in contract.group_steps(context['modules'], context['cfg'], state, context['groups']):
+        if guide.GROUP_CHOICES.get(group['key']) != stop['id']:
+            continue
+        for sub in group['substeps']:
+            sid, capability = sub['id'], sub['capability']
+            receipt = state['reviews'].get(sid, {})
+            if receipt.get('origin') == stop['id']:
+                if receipt.get('set_capability') and state['capabilities'].get(capability) == receipt['state']:
+                    state['capabilities'].pop(capability)
+                state['reviews'].pop(sid)
+            if choice != 'needed' and sid not in state['reviews']:
+                missing = capability not in state['capabilities']
+                state['capabilities'].setdefault(capability, choice)
+                state['reviews'][sid] = dict(state=choice, origin=stop['id'], set_capability=missing,
+                                             at=state_store.stamp(), by=user_id)
+    progress['decisions'][stop['id']] = choice
+    _move(context, state, stop, 1, user_id)
+
+
 def apply_guide_choice(context, state, stop, choice, user_id):
     if choice not in ('needed', 'off', 'deferred'):
         raise ValueError('Choose Needed, Not needed or Decide later.')
     current = state['guide']
+    if stop['id'] in guide.GROUP_CHOICES.values():
+        apply_group_choice(context, state, stop, choice, user_id)
+        return
     if stop['kind'] == 'need':
         if current['decisions'].get(stop['id']) != choice:
             state['reviews'].pop(stop['substep'], None)
@@ -1149,7 +1196,7 @@ def _allowed(stop, card, patch):
 
 
 @router.post('/turn', dependencies=[Depends(require_csrf_header)])
-async def turn(body: Turn, ctx: TenantCtx = Depends(require_onboarded)):
+async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     context = context_for(ctx, body.revision)
     try:
         current, stop = guide.current(context, body.stop)
@@ -1165,6 +1212,9 @@ async def turn(body: Turn, ctx: TenantCtx = Depends(require_onboarded)):
         choice = {'yes': 'needed', 'needed': 'needed', 'no': 'off', 'not needed': 'off',
                   'decide later': 'deferred'}.get(body.question.strip().rstrip('.!').strip().casefold())
         if choice:
+            if stop['id'] in guide.GROUP_CHOICES.values():
+                output = action(Action(revision=body.revision, stop=stop['id'], operation='relevance', choice=choice), request, ctx)
+                return dict(**output, reply='Choice saved.', guide_advanced=True, fallback=False)
             state = deepcopy(context['state'])
             apply_guide_choice(context, state, stop, choice, ctx.user_id)
             card_write = prepare_known_choice(ctx, context, state)
@@ -1226,6 +1276,11 @@ async def turn(body: Turn, ctx: TenantCtx = Depends(require_onboarded)):
         state = deepcopy(context['state'])
 
         advanced = choice not in (None, 'unanswered')
+        if stop['id'] in guide.GROUP_CHOICES.values():
+            if advanced:
+                output = action(Action(revision=body.revision, stop=stop['id'], operation='relevance', choice=choice), request, ctx)
+                return dict(**output, reply='Choice saved.', guide_advanced=True, fallback=False)
+            return dict(**guide.describe(context), reply=result.reply, guide_advanced=False, fallback=False)
         if advanced:
             apply_guide_choice(context, state, stop, choice, ctx.user_id)
 

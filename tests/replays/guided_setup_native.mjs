@@ -64,9 +64,9 @@ try{
    const layout=await evaluate(`(()=>{
      const bar=document.querySelector('#record-picker [data-picker-actions]');
      const bounds=s=>bar.querySelector(s).getBoundingClientRect();
-     return bounds('p').bottom<=bounds('[value=deferred]').top && bounds('[value=deferred]').right<=bounds(':scope > button').left;
+     return !bar.querySelector('[value=deferred]') && bounds('[value=off]').right<=bounds(':scope > button').left;
    })()`);
-   assert(layout,'The deferral hint sits above the secondary actions with Next on the right');
+   assert(layout,'A CRM opt-in leaves the record-type choice and Next');
    await click(chat+' input[data-record-index="0"]');
    assert(await evaluate('document.querySelector("#record-picker input").checked'));
    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.record-options'),
@@ -106,8 +106,9 @@ try{
      if(await evaluate('!document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-close');
      await click('[data-onb-continue]');
    }
-   // Records comes first. An owner who is not ready leaves each section for later.
-   await until('location.pathname==="/app/diary/dependants" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.relationships"');
+   await until('location.pathname==="/app/setup/records" && window.Blam8GuidedSetup?.currentStop()==="choice.records"');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("CRM")'));
+   assert(!await evaluate('document.querySelector("#record-picker")'));
    assert.equal(await evaluate('window.initialTranscriptVisibility'),'hidden');
    assert.deepEqual(await evaluate(`(()=>{const header=document.querySelector('header[data-bc-full-width]');return {brand:header.querySelector('[data-onboarding-brand]').textContent,height:header.getBoundingClientRect().height,background:getComputedStyle(document.body).backgroundColor,steps:document.querySelectorAll('[data-step-name-toggle]').length};})()`),chrome);
    assert(await evaluate(`!document.querySelector('[data-guided-intro]')`));
@@ -120,9 +121,30 @@ try{
    assert(Math.abs(layout.first.width-layout.width)<=1, JSON.stringify(layout));
    assert(+widthText>=768 ? layout.padding>300 : layout.padding===0, JSON.stringify(layout));
    await shot('00-records-handoff');
-   for(const [stop,next] of [['relevance.records.relationships','/app/crm/fields'],['relevance.records.information','/app/crm/settings'],
-                             ['relevance.records.progress','/app/diary/settings']]){
-     await until('window.Blam8GuidedSetup?.currentStop()==='+JSON.stringify(stop)+' && window.Blam8DeviceSync?.isReady()');
+   async function checkRecordsSection(number) {
+     const labels = await evaluate(`['[data-records-section]', '.guided-question .guided-progress'].map(selector => {
+       const label = document.querySelector(selector);
+       return label?.checkVisibility() ? label.textContent : '';
+     })`);
+     const expected = 'Records and workflows · Section ' + number + ' of 4';
+     assert.deepEqual(labels, [expected, expected]);
+   }
+   if(area==='handoff') {
+     await click('[data-setup-choice] [value=deferred]');
+   } else {
+     const choices = await evaluate(`Array.from(document.querySelectorAll('.guided-navigation .guided-actions button'), button => ({
+       label: button.textContent, top: button.getBoundingClientRect().top
+     }))`);
+     assert.deepEqual(choices.map(choice => choice.label), ['Set up', 'Not needed', 'Decide later']);
+     assert(choices.every(choice => choice.top === choices[0].top), 'CRM choices share one row in the assistant');
+     assert.equal(await evaluate(`document.querySelector('[data-setup-choice] [value=needed]').textContent`),'Set up records and workflows');
+     await click('.guided-navigation .guided-actions button');
+   }
+   for(const [stop,next] of (area==='handoff'?[]:[['relevance.records.relationships','/app/crm/fields'],['relevance.records.information','/app/crm/settings'],
+                             ['relevance.records.progress','/app/setup/diary']])){
+     const path = {'relevance.records.relationships':'/app/diary/dependants','relevance.records.information':'/app/crm/fields','relevance.records.progress':'/app/crm/settings'}[stop];
+     await until('location.pathname==='+JSON.stringify(path)+' && window.Blam8GuidedSetup?.currentStop()==='+JSON.stringify(stop)+' && window.Blam8DeviceSync?.isReady()');
+     await checkRecordsSection({'relevance.records.relationships':1,'relevance.records.information':2,'relevance.records.progress':3}[stop]);
      if(stop==='relevance.records.progress'){
        assert(await evaluate(`(()=>{
          const card=document.querySelector('[data-onboarding-card]'), title=card.querySelector('h1');
@@ -134,25 +156,27 @@ try{
      }
      if(stop==='relevance.records.progress' && area==='handoff_assistant'){
        await until(`document.querySelector('.guided-question [aria-label="Keep Request received"]')`);
+       assert(!await evaluate('document.querySelector("#progress-picker").innerText.includes("Gone-quiet nudges")'));
        assert(!await evaluate('document.querySelector("[href*=\'/crm/export\']") || document.body.innerText.includes("Review record fields again")'));
        await click('.guided-question [aria-label="Keep Request received"]');
        assert(await evaluate('document.querySelector("#progress-picker input[type=checkbox]").checked'));
        await click('#progress-picker [data-progress-choice=needed]');
        await until('document.querySelector("#progress-picker [data-suggest-days]")?.checkVisibility()');
+       await checkRecordsSection(4);
        await click('#progress-picker [data-suggest-days]');
        assert.equal(await evaluate('document.querySelector(".guided-question [data-days]").value'),'9');
        await click('#bc-form [data-progress-choice=needed]');
-     }else if(stop==='relevance.records.relationships' && area==='handoff'){
-       await click('[data-record-type-choice] [value=deferred]');
      }else {
-       const selector = '.guided-navigation button';
-       await until(`Array.from(document.querySelectorAll('${selector}')).some(b=>b.textContent==='Decide later')`);
-       await evaluate(`Array.from(document.querySelectorAll('${selector}')).find(b=>b.textContent==='Decide later').dataset.chatLater='1'`);
-       await click('[data-chat-later]');
+       assert(!await evaluate('document.querySelector(".guided-navigation").innerText.includes("Decide later")'));
+       await button(stop==='relevance.records.relationships'?'Not needed':'No extra fields');
      }
      await until('location.pathname==='+JSON.stringify(next)+' && document.querySelector(".guided-title")');
    }
-   // Diary then starts by asking which diaries the business keeps, on the real settings page.
+   await until('location.pathname==="/app/setup/diary" && window.Blam8GuidedSetup?.currentStop()==="choice.diary"');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("separate diaries")'));
+   if(area==='handoff')await click('[data-setup-choice] [value=needed]');
+   else await click('.guided-navigation .guided-actions button');
+   // Once opted in, discovery starts on the real settings page.
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    await shot('00-diary-handoff');
    await click('#bc-close');
@@ -180,9 +204,10 @@ try{
    await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    assert(Math.abs(await sheet()-dragged)<=2,JSON.stringify({dragged,next:await sheet()}));
    // Answers first: name a diary, describe it with the controls, give hours, confirm.
-   await type('.guided-question textarea','Inspections');await button('Continue');
+   assert(!await evaluate('document.querySelector(".guided-question textarea")'));
+   await type('#bc-input','Inspections');await button('Continue');
    await until('document.querySelector(".guided-title")?.textContent==="Inspections"');
-   const answerText=async(text)=>{await type('.guided-choices input:not([type=checkbox])',text);await button('Use answer');};
+   const answerText=async(text)=>{await type('#bc-input',text);await button('Use answer');};
    const stopNow=()=>evaluate('Blam8GuidedSetup.currentStop()');
    const after=async(work)=>{const before=await stopNow();await work();await until('Blam8GuidedSetup.currentStop()!=='+JSON.stringify(before));};
    await after(()=>answerText('Boiler check at 4 Elm Road'));
@@ -213,18 +238,16 @@ try{
    await button('That’s right');
    await until('document.querySelector(".guided-question")?.textContent.includes("Already covered — We inspect equipment.")');
    await shot('01-reused-answer');
-   const direct='.guided-answer-field .guided-direct-answer';
-   assert(await evaluate(`document.querySelector('${direct}').checkVisibility() && !document.querySelector('${direct}').closest('details')`));
+   assert(!await evaluate('document.querySelector(".guided-question textarea")'));
    if(area==='handoff_assistant'){
-     await type(direct,'I inspect equipment on site.');
+     await type('#bc-input','I inspect equipment on site.');
      await button('Save and continue');
    }else{
      await button('Next');
    }
-   await until('Blam8GuidedSetup.currentStop()==="question.activity.authority" && document.querySelector(".guided-answer-field select")');
-   await click(direct);await key('ArrowDown','ArrowDown',40);await key('Enter','Enter',13);
-   await until('document.querySelector(".guided-navigation .guided-primary")?.textContent==="Save and continue"');
-   await button('Save and continue');
+   await until('Blam8GuidedSetup.currentStop()==="question.activity.authority" && document.querySelector(".guided-choices button")');
+   assert(!await evaluate('document.querySelector(".guided-answer-field")'));
+   await button('I arrange and confirm times myself');
    await until('Blam8GuidedSetup.currentStop()!=="question.activity.authority"');
    for(let n=0;n<12&&await evaluate('Blam8GuidedSetup.currentStop()!=="diary_settings/stay_mode"');n++){
      const before=await evaluate('Blam8GuidedSetup.currentStop()');await button('Next');

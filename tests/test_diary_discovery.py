@@ -17,8 +17,62 @@ def at_discovery(guide_journey):
     j = guide_journey
     for _ in range(3):
         j.guide_action('relevance', 'deferred')
-    assert j.state()['guide']['current'] == 'diary.discover.diaries'
+    assert j.state()['guide']['current'] == guided_setup.DIARY_CHOICE
+    j.guide_action('relevance', 'needed')
+    assert j.state()['guide']['current'] == guided_setup.DIARIES_STOP
     return j
+
+
+@pytest.mark.parametrize('choice', ['off', 'deferred'])
+def test_skip_whole_diary_then_revisit(guide_journey, choice):
+    j = guide_journey
+    j.guide_action('back')
+    j.guide_action('relevance', 'deferred')
+    before = j.state()
+    assert before['guide']['current'] == guided_setup.DIARY_CHOICE
+    j.guide_action('next', expected=400)
+    if choice == 'off':
+        assert say(j, 'No')['stop']['href'] == '/app/money'
+    else:
+        response = j.http.post('/app/setup/guide/diary-choice',
+            data=dict(revision=before['revision'], choice=choice), follow_redirects=False)
+        assert (response.status_code, response.headers['location']) == (303, '/app/money')
+    saved = j.state()
+    assert saved['diaries'] == before['diaries'] and saved['answers'] == before['answers']
+    assert saved['guide'].get('diary') == before['guide'].get('diary')
+    for sub in ('diary.activities','diary.time','diary.conditions'):
+        assert saved['reviews'][sub]['state'] == choice
+    assert saved['reviews']['records.progress'] == before['reviews']['records.progress']
+    j.guide_action('back')
+    assert j.state()['guide']['current'] == guided_setup.DIARY_CHOICE
+    j.guide_action('relevance', 'needed')
+    assert stop(j)['stop']['id'] == guided_setup.DIARIES_STOP
+    assert 'diary.activities' not in j.state()['reviews']
+
+
+def test_existing_diary_session_resumes_its_saved_question(at_discovery):
+    j = at_discovery
+    j.diary('choose', labels=['Visits', 'Renewals'])
+    j.diary('answer', state='answered', value='Service visit')
+    state = j.state()
+    state['guide']['decisions'].pop(guided_setup.DIARY_CHOICE)
+    onboarding_state.save(j.ctx, j.state(), state)
+    before = j.state()
+    assert stop(j)['stop']['id'] == before['guide']['current']
+    assert stop(j)['stop']['question_id'] == 'diary.starter'
+    assert j.state() == before
+
+
+def test_booking_goal_offers_a_diary_before_settings(at_discovery):
+    from app import diary_discovery
+    j = at_discovery
+    context = onboarding_state.load(j.ctx)
+    context['config']['goals'] = 'Answer enquiries, Manage bookings'
+    state = context['state']
+    diary_discovery.refresh(context, state)
+    offers = state['guide']['diary']['suggestions']
+    assert any(s['label'] == 'Customer bookings' and s['signal_ids'] == ['business:goals'] for s in offers)
+    assert not state['diaries']
 
 
 def scripted(monkeypatch, *replies):
@@ -248,6 +302,21 @@ def test_suggestions_keep_only_cited_trusted_facts(at_discovery, monkeypatch):
     j.diary('choose', suggestions=['s1'])
     created = next(iter(j.state()['diaries'].values()))
     assert created['label_provenance'] == 'owner_selected_suggestion' and created['suggestion']['signal_ids'] == ['module:scheduling']
+
+
+def test_suggested_service_offers_an_example_for_confirmation(at_discovery):
+    j = at_discovery
+    state = j.state()
+    state['guide']['diary']['suggestions'] = [dict(id='s1', label='Visits', reason='A saved activity',
+        signal_ids=['service:visits'], seed=dict(service='Site inspection'))]
+    onboarding_state.save(j.ctx, j.state(), state)
+    result = j.diary('choose', suggestions=['s1'], labels=['Internal dates']).json()
+    assert len(result['discovery']['diaries']) == 2
+    assert result['discovery']['prefill']['value'] == 'Site inspection'
+    assert result['discovery']['answer'] is None
+    j.diary('accept_prefill')
+    identity = diary_id(j, 'Visits')
+    assert j.state()['answers'][key('diary.example', 'diary', identity)]['value'] == 'Site inspection'
 
 
 def test_unreadable_hours_keep_the_owners_words_as_a_proposal(at_discovery, monkeypatch):

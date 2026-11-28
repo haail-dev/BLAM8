@@ -58,6 +58,7 @@ SOURCE_CAPABILITIES = {
     'src/app/onboarding_contract.py': 'product.help',
     'src/app/onboarding_state.py': 'product.help',
     'src/app/onboarding_routes.py': 'product.help',
+    'src/app/templates/app/crm_setup_choice.html': 'product.help',
     'src/app/templates/app/onboarding_group.html': 'product.help',
     'src/app/static/onboarding_group.css': 'product.help',
     'src/app/templates/onboarding/interview.html': 'product.help',

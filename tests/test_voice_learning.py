@@ -336,7 +336,7 @@ def test_voice_status_endpoint(client, monkeypatch):
 
 def _voice_save_env(monkeypatch,cfg):
     from app import onboarding
-    monkeypatch.setattr(onboarding, '_prepare_guided_setup', lambda ctx: '/app/diary/dependants')
+    monkeypatch.setattr(onboarding, '_prepare_guided_setup', lambda ctx: '/app/setup/records')
     from types import SimpleNamespace
     from app import voice_completion,setup_held
     _voice_env(monkeypatch,cfg)
@@ -360,7 +360,7 @@ def test_voice_accept_applies_and_continues(client,monkeypatch):
     cfg={'voice_profile':_profile(),'voice_learning_status':'ready'}
     writes=_voice_save_env(monkeypatch,cfg)
     result=_voice_post(client,cfg,{},'/onboarding/voice/accept')
-    assert (result.status_code,result.headers['location'])==(303,'/app/diary/dependants')
+    assert (result.status_code,result.headers['location'])==(303,'/app/setup/records')
     assert writes[0]['voice_profile_source']=='auto_learned'
 
 
@@ -373,7 +373,7 @@ def test_voice_manual_save_marks_hybrid_over_a_learned_profile(client,monkeypatc
     cfg={'voice_profile':_profile(),'voice_learning_status':'ready'}
     writes=_voice_save_env(monkeypatch,cfg)
     result=_voice_post(client,cfg,{'agent_name':'Office team','tone':'brisk','sign_off':'Regards'})
-    assert result.headers['location']=='/app/diary/dependants'
+    assert result.headers['location']=='/app/setup/records'
     assert writes[0]['voice_profile_source']=='hybrid' and writes[0]['tone']=='brisk'
 
 

@@ -204,6 +204,12 @@ def transact(ctx, context, body):
             capability = data['capability']
             state['capabilities'][capability] = data['decision']
             state['position'] = next(sid for sid, spec in contract.SUBSTEPS.items() if spec[3] == capability)
+            if data['decision'] == 'needed':
+                from app.guided_setup import GROUP_CHOICES
+                area = GROUP_CHOICES.get(contract.SUBSTEPS[state['position']][0])
+                choices = (state.get('guide') or {}).get('decisions', {})
+                if area and choices.get(area) in ('off', 'deferred'):
+                    choices[area] = 'needed'
             for sid, spec in contract.SUBSTEPS.items():
                 if spec[3] == capability:
                     state['reviews'].pop(sid, None)
