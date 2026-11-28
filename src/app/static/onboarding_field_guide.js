@@ -2,8 +2,12 @@
 /* Field choices update wizard drafts. The visible form owns validation and saving. */
 window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton, scope, pageAction, choose}) {
   const interview = step === 'interview';
+  const mailbox = step === 'mailbox';
+  const providers = mailbox && document.getElementById('mailbox-providers');
+  const inviteEmail = providers && document.getElementById('gmail-invite-email');
+  const loginEmail = providers && document.querySelector('[data-signer-email]')?.textContent.trim();
   const form = document.getElementById(interview ? 'interview-form' : 'voice-form');
-  const fields = interview ? {
+  const fields = mailbox ? {} : interview ? {
     industry: {label: 'Business type', question: 'How would you describe your type of business?'},
     business_name: {label: 'Business name', question: 'What name do your customers know you by?'},
     business_brief: {label: 'Business description', question: 'What do you offer, and who are your customers?'},
@@ -19,7 +23,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
       choices: ['Kind regards', 'Best wishes', 'Thanks']},
     voice_notes: {label: 'Writing notes'}
   };
-  const storageKey = 'blam8:' + (interview ? 'interview' : 'voice') + '-review:' + scope;
+  const storageKey = 'blam8:' + step + '-review:' + scope;
   const version = interview && form
     ? JSON.stringify(Object.keys(fields).map(key => form.elements[key].defaultValue))
     : form?.elements.voice_expected.value;
@@ -40,6 +44,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   nextButton.addEventListener('click', next);
   input.placeholder = 'Ask or answer…';
   let pending = {}, working = false, lastView = '';
+  const selectedGoals = new Set();
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey));
     if (form && saved?.version === version) {
@@ -59,6 +64,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     return Object.keys(fields).find(key => fields[key].question && !form.elements[key].value.trim());
   }
   function question() {
+    if (mailbox) return mailboxPrompt();
     const reviews = Object.entries(pending);
     if (reviews.length) return 'Suggestions awaiting review: ' + reviews.map(([key, value]) => fields[key].label + ': ' + value).join('; ');
     return fields[current()]?.question;
@@ -92,7 +98,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   }
   function finish(key, accept) {
     const value = pending[key];
-    if (accept && !value.trim()) { say('Enter a value or choose Leave.'); return; }
+    if (accept && !value.trim()) { say('Enter a value before accepting this suggestion.'); return; }
     delete pending[key]; persist(); say('');
     if (accept) fillField(key, value);
     lastView = '';
@@ -114,7 +120,9 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
       editor.addEventListener('input', () => { pending[key] = editor.value; persist(); });
       value.replaceWith(editor); editor.focus();
     });
-    action(actions, 'Leave', 'py-1 text-slate-600', () => finish(key, false));
+    if (!form.elements[key].required) {
+      action(actions, 'Leave', 'py-1 text-slate-600', () => finish(key, false));
+    }
     action(actions, 'Accept', 'ml-auto py-1 text-brand', () => finish(key, true));
   }
   function containsPhrase(message, value) {
@@ -125,14 +133,79 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     const field = fields[key];
     return {step, question: field.question || field.label, choices: field.choices || [], answer};
   }
+  function provider() {
+    return providers && providers.querySelector('input[name="mailbox-provider"]:checked')?.value;
+  }
+  function mailboxPrompt() {
+    if (!providers) return 'Your inbox is connected. Review the import status or continue to Voice.';
+    if (!provider()) return 'Who hosts your customer inbox?';
+    if (provider() === 'microsoft') return 'Choose Connect with Microsoft to approve access in Microsoft.';
+    if (!inviteEmail) return providers.querySelector('a[href="/oauth/connect?provider=google"]')
+      ? 'Choose Connect with Google to approve access in Google.' : 'Gmail connections are full. You can request access.';
+    if (inviteEmail.form.dataset.inviteFound === 'true') return 'Your invite is ready. Choose Connect Gmail to approve access with Google.';
+    return inviteEmail.value.trim() ? 'Review your invite details in the form to connect Gmail.' : 'Which email address is on your invite?';
+  }
+  function mailboxCard() {
+    if (providers) {
+      const picked = provider();
+      line(card, 'h3', 'Who hosts your customer inbox?', 'guided-title');
+      const actions = line(card, 'div', '', 'guided-actions');
+      for (const radio of providers.querySelectorAll('[name="mailbox-provider"]')) {
+        const active = radio.checked;
+        const button = action(actions, radio.value === 'google' ? 'Google' : 'Microsoft',
+          active ? 'field-guide-selected' : '', () => radio.click());
+        button.setAttribute('aria-pressed', String(active));
+      }
+      if (!picked) return;
+    }
+    line(card, 'p', mailboxPrompt(), 'mt-3 text-sm');
+    if (provider() !== 'google' || !inviteEmail || inviteEmail.value.trim() || !loginEmail) return;
+    const row = line(card, 'section', '', 'guided-prefill');
+    line(row, 'strong', 'Suggested email', 'block');
+    line(row, 'p', loginEmail, 'break-words');
+    line(row, 'p', 'From your BLAM8 login', 'text-xs text-slate-500');
+    const actions = line(row, 'div', '', 'flex items-center justify-between');
+    action(actions, 'Edit', 'text-brand', () => inviteEmail.focus());
+    action(actions, 'Accept', 'text-brand', () => {
+      inviteEmail.value = loginEmail;
+      inviteEmail.dispatchEvent(new Event('input', {bubbles:true}));
+    });
+  }
+  function goalChoices(parent) {
+    const group = line(parent, 'div', '', 'guided-actions');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Select one or more goals');
+    for (const goal of fields.goals.choices) {
+      const button = action(group, goal, '', () => {
+        if (selectedGoals.has(goal)) selectedGoals.delete(goal);
+        else selectedGoals.add(goal);
+        button.setAttribute('aria-pressed', String(selectedGoals.has(goal)));
+        button.classList.toggle('field-guide-selected', selectedGoals.has(goal));
+        confirm.disabled = !selectedGoals.size;
+        say('');
+      });
+      button.setAttribute('aria-pressed', String(selectedGoals.has(goal)));
+      button.classList.toggle('field-guide-selected', selectedGoals.has(goal));
+    }
+    const confirm = action(line(parent, 'div', '', 'guided-actions'), 'Use selected goals', 'guided-primary', () => {
+      const answers = fields.goals.choices.filter(goal => selectedGoals.has(goal));
+      const answer = answers.join(', ');
+      say(''); fillField('goals', answer);
+      choose(answer, {...selection('goals', answer), answers});
+    });
+    confirm.disabled = working || !selectedGoals.size;
+  }
   function prompt(parent, item, completed) {
     line(parent, 'h3', item.question, 'guided-title');
+    if (!completed && item.key === 'goals') { goalChoices(parent); return; }
     const choices = line(parent, 'div', '', 'guided-actions');
-    const options = completed && !item.choices.includes(item.answer) ? [...item.choices, item.answer] : item.choices;
+    const answers = Array.isArray(item.answers) && item.answers.every(answer => item.choices.includes(answer)) &&
+      item.answers.join(', ') === item.answer ? item.answers : [item.answer];
+    const options = completed ? [...new Set([...item.choices, ...answers])] : item.choices;
     options.forEach(answer => {
       if (completed) {
         const option = line(choices, 'span', answer, 'field-guide-option');
-        if (answer === item.answer) {
+        if (answers.includes(answer)) {
           option.classList.add('field-guide-selected');
           const label = line(option, 'span', 'Selected: ', 'sr-only');
           option.prepend(label);
@@ -146,7 +219,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   }
   function history(message) {
     const item = message.field_selection;
-    if (message.role !== 'user' || item?.step !== step || typeof item.question !== 'string' ||
+    if (message.role !== 'user' || !(item?.step === step || mailbox && item?.step === 'interview') || typeof item.question !== 'string' ||
         typeof item.answer !== 'string' || !Array.isArray(item.choices) || !item.choices.every(v => typeof v === 'string')) return null;
     const block = document.createElement('section');
     block.className = 'guided-question field-guide-completed';
@@ -155,20 +228,24 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   }
   function refresh() {
     const keys = Object.keys(pending), key = current();
+    if (interview && form?.elements.goals.value.trim()) selectedGoals.clear();
     const typed = !!input.value.trim();
     sendButton.style.display = typed ? '' : 'none';
     nextButton.hidden = typed;
     const page = pageAction();
     const waiting = working || keys.length > 0;
     if (interview && page && page.disabled !== (waiting || !!key)) page.disabled = waiting || !!key;
-    const blocked = waiting || !page || page.disabled;
+    const blocked = waiting || !page || Boolean(page.disabled);
     nextButton.setAttribute('aria-disabled', String(blocked));
     nextButton.classList.toggle('opacity-50', blocked);
-    const view = JSON.stringify([keys, key, working, !!form, form?.classList.contains('hidden')]);
+    const view = JSON.stringify([keys, key, working, !!form, form?.classList.contains('hidden'),
+      mailbox && provider(), mailbox && mailboxPrompt()]);
     if (view === lastView) return;
     lastView = view;
     card.replaceChildren();
-    if (keys.length) {
+    if (mailbox) {
+      mailboxCard();
+    } else if (keys.length) {
       line(card, 'strong', 'Suggested changes', 'block text-navy');
       keys.forEach(review);
       if (interview) line(card, 'p', 'Accept adds a suggestion to the form. Continue saves your answers.', 'guided-section');
@@ -181,7 +258,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     }
   }
   function blocked() {
-    if (Object.keys(pending).length) { say('Accept, edit or leave the suggested changes before continuing.'); return true; }
+    if (Object.keys(pending).length) { say('Review the suggestions before continuing. Accept each required answer.'); return true; }
     if (working) { say('Waiting for the assistant’s reply.'); return true; }
     return false;
   }
@@ -189,9 +266,12 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     if (blocked()) return;
     const button = pageAction();
     const missing = interview && current();
-    if (missing) { say('Complete ' + fields[missing].label + ' before continuing.'); return; }
+    if (missing) {
+      say(missing === 'goals' && selectedGoals.size ? 'Click “Use selected goals” to add your choices.' : 'Complete ' + fields[missing].label + ' before continuing.');
+      return;
+    }
     if (button && !button.disabled) button.click();
-    else say(window.Blam8VoiceCompletion?.read().reason || 'Wait for the voice review or open manual setup.');
+    else say(mailbox ? mailboxPrompt() : window.Blam8VoiceCompletion?.read().reason || 'Wait for the voice review or open manual setup.');
   }
   document.addEventListener('submit', event => {
     if ((event.target === form || event.target.matches('[data-voice-accept]')) && blocked()) {
@@ -201,6 +281,10 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     }
   }, true);
   input.addEventListener('input', () => { say(''); refresh(); });
+  if (providers) {
+    providers.addEventListener('change', () => { say(''); refresh(); });
+    document.addEventListener('blam8:mailbox-invite', refresh);
+  }
   return {
     question, refresh, next, history,
     mount() { messages.append(card); refresh(); },

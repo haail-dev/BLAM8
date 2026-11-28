@@ -253,19 +253,32 @@ About you opens with a visible overview, followed by a question about business
 type. A single message can supply the type, trading name, business description,
 goals and optional website. The assistant fills empty fields when it can copy
 the owner's wording directly. Rewrites and changes to existing values appear
-in review cards. While suggestions are pending, the guide explains how to save
+in review cards. Required answers have Edit and Accept. A website suggestion
+also offers Leave. While suggestions are pending, the guide explains how to save
 accepted answers. The opening explains where to answer. The guide then asks
 for the next missing required field and also follows
-edits made directly in the form. The form shows Continue once all four required
+edits made directly in the form. Owners can select several suggested goals,
+toggle them off, then choose Use selected goals to fill the editable answer.
+The form shows Continue once all four required
 answers are filled. Next and Continue submit the same reviewed details. Portal
 branding is available in Settings.
+
+## Customer inbox
+
+Choose Google or Microsoft on the form or in the assistant. Both show the
+same selection. The separate Connect button starts provider approval. When
+Google invites apply, the form checks the invite address and keeps the
+verification explanation under Disclaimer. Microsoft goes straight to its
+Connect button. After a connection, the import choices and Continue to Voice
+are available. Earlier About you answers can be expanded in the assistant.
 
 ## Voice
 
 Voice keeps all four editable fields in the wizard form. The assistant dock asks
 about the first missing required value. Clicking an answer fills that field
 immediately and shows the next missing field. Suggestions from typed replies
-require review. Each item offers Edit, Leave and Accept. Accept copies that
+require review. Required fields offer Edit and Accept. Optional writing notes
+also offer Leave. Accept copies that
 item into the form. Next in the empty composer uses the same save action as the
 form's Continue. Pending suggestions must be resolved before either can advance.
 

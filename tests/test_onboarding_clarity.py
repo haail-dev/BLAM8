@@ -116,11 +116,11 @@ def test_mailbox_step_names_the_login_and_asks_which_inbox(client, monkeypatch):
     _mailbox_env(monkeypatch, None)
     r = client.get("/onboarding/mailbox")
     assert r.status_code == 200
-    assert "Connect the inbox your customers email" in r.text
+    assert "Connect your customer inbox" in r.text
     assert 'data-signer-email>tallyandmicky@gmail.com' in r.text
     assert "Signing in alone gives BLAM8 no access to your mail" in r.text
-    assert "connect that same account" in r.text            # same address is a fine answer
-    assert "Where is that inbox?" in r.text
+    assert "You can connect a different inbox" in r.text
+    assert "Who hosts your customer inbox?" in r.text
     assert "data-personal-inbox" not in r.text              # nothing connected yet
     assert 'href="/oauth/connect?provider=microsoft"' in r.text
     assert "Connect with Google" in r.text and "personal or Google Workspace" not in r.text
@@ -165,15 +165,6 @@ def test_connected_inbox_same_as_login_says_so_not_personal(monkeypatch):
     # a business domain, same as login: the same calm note, no domain talk
     html = _same_as_login(monkeypatch, "daycare@littledogs.co.uk")
     assert "data-same-as-login" in html and "data-personal-inbox" not in html
-
-
-def test_mailbox_message_mentions_the_invite_code_only_when_the_box_is_there():
-    js = _read("src/app/static/concierge.js")
-    assert "var GATE_BOX = !!document.querySelector('form[action=\"/oauth/google-invite\"]');" in js
-    assert 'var MAILBOX_INVITE = GATE_BOX' in js
-    block = js.split("var ONB_GREETINGS = {")[1].split("var GREETING = ")[0]
-    assert block.count("+ MAILBOX_INVITE +") == 2            # greeting + hand-off
-    assert "enter your invite code on this page or use Request access" not in block
 
 
 def test_change_re_offers_the_providers_while_connected(client, monkeypatch):

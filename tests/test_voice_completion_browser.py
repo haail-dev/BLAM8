@@ -36,7 +36,7 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
       if(String(url).includes('/concierge/onboard') && JSON.parse(options.body).question==='I am unsure')
         return {ok:true,json:async()=>({reply:'Tell me about a typical customer.',form_fill:{}})};
       if(String(url).includes('/concierge/onboard'))return {ok:true,json:async()=>({reply:'Review your suggested values.',
-        form_fill:location.hash==='#interview'?{industry:'Design',business_name:'Studio',business_brief:'Graphic design for shops',goals:'Handle enquiries'}:{agent_name:'Office team',tone:'Warm and professional',sign_off:'Kind regards, The team'},ready_to_advance:true})};
+        form_fill:location.hash==='#interview'?{industry:'Design',business_name:'Studio',business_brief:'Graphic design for shops',goals:'Handle enquiries',website:'studio.example'}:{agent_name:'Office team',tone:'Warm and professional',sign_off:'Kind regards, The team',voice_notes:'Short paragraphs'},ready_to_advance:true})};
       posts++;return {ok:false,status:503,json:async()=>({detail:'Synthetic save failure'})};
     };
     '''.replace('THEME',json.dumps(theme))
@@ -74,19 +74,38 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
           document.getElementById('bc-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
           for(let i=0;i<30 && !guide().querySelector('[data-field-suggestion]');i++)await wait();
           check(form.elements.industry.value==='Design' && form.elements.business_name.value==='Studio' && form.elements.goals.value==='Handle enquiries','One message fills all verbatim answers');
-          check(!form.elements.business_brief.value && guide().querySelectorAll('[data-field-suggestion]').length===1,'Only the rewritten brief awaits review');
+          const brief=()=>guide().querySelector('[data-field-suggestion="business_brief"]');
+          const website=guide().querySelector('[data-field-suggestion="website"]');
+          check(!form.elements.business_brief.value && brief() && website && guide().querySelectorAll('[data-field-suggestion]').length===2,'The rewritten brief and suggested website await review');
+          check(Array.from(brief().querySelectorAll('button'),b=>b.textContent).join(',')==='Edit,Accept','A required suggestion has only Edit and Accept');
+          pick(website,'Leave');
           check(!page.getClientRects().length,'Continue stays hidden until the brief is accepted');
           check(getComputedStyle(guide().querySelector('[data-field-suggestion]')).borderTopStyle==='solid' && guide().textContent.includes(saveNote),'Pending suggestions have a bordered card and save notice');
           next.click();check(document.querySelector('#bc-form [role=status]').textContent.includes('Accept'),'Review blocks Next');
-          pick(guide().querySelector('[data-field-suggestion="business_brief"]'),'Accept');
+          pick(brief(),'Edit');
+          const editor=brief().querySelector('textarea');
+          editor.value='  ';editor.dispatchEvent(new Event('input',{bubbles:true}));
+          pick(brief(),'Accept');
+          check(brief() && !form.elements.business_brief.value && next.getAttribute('aria-disabled')==='true' && !page.getClientRects().length,'A blank edit cannot resolve or skip the required answer');
+          editor.value='Graphic design for shops';editor.dispatchEvent(new Event('input',{bubbles:true}));
+          pick(brief(),'Accept');
           check(form.elements.business_brief.value==='Graphic design for shops' && !form.elements.website.value && next.getAttribute('aria-disabled')==='false','Optional website does not block a complete form');
           check(page.getClientRects().length && !page.disabled,'Continue is available with all four answers');
           check(!messages.textContent.includes(saveNote) && !guide().querySelector('[data-field-suggestion]'),'Resolving the last card removes the save notice');
           form.elements.goals.value='  ';form.elements.goals.dispatchEvent(new Event('input',{bubbles:true}));
           check(!page.getClientRects().length && next.getClientRects().length && next.classList.contains('opacity-50'),'Clearing a required answer hides Continue and mutes Next');
-          pick(guide(),'Answer enquiries');
+          const confirm=()=>Array.from(guide().querySelectorAll('button')).find(b=>b.textContent==='Use selected goals');
+          check(confirm().disabled,'Empty selection cannot be confirmed');
+          pick(guide(),'Manage bookings');pick(guide(),'Manage bookings');
+          check(confirm().disabled && !form.elements.goals.value.trim(),'Deselecting the only goal leaves the draft empty');
+          pick(guide(),'Follow up quotes');pick(guide(),'Answer enquiries');pick(guide(),'Manage bookings');pick(guide(),'Manage bookings');
+          next.click();
+          check(guide().querySelectorAll('[aria-pressed=true]').length===2 && !form.elements.goals.value.trim() && document.querySelector('#bc-form [role=status]').textContent.includes('Use selected goals'),'Multiple selections stay on the question until confirmed');
+          pick(guide(),'Use selected goals');
+          check(form.elements.goals.value==='Answer enquiries, Follow up quotes' && !page.disabled,'Confirmed goals fill one editable answer');
+          document.getElementById('bc-close').click();document.getElementById('bc-bubble').click();
           const history=document.querySelectorAll('.field-guide-completed');
-          check(history.length===2 && history[1].textContent.includes('What would you like') && history[1].querySelector('.field-guide-selected').textContent.includes('Answer enquiries'),'Selected question history');
+          check(history.length===2 && history[1].textContent.includes('What would you like') && Array.from(history[1].querySelectorAll('.field-guide-selected'),option=>option.textContent).join('|')==='Selected: Answer enquiries|Selected: Follow up quotes','Selected goals stay together in history when reopened');
           let submits=0;form.addEventListener('submit',e=>{e.preventDefault();submits++});next.click();
           check(submits===1,'Next uses the interview form');
         }else{
@@ -116,12 +135,13 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
         for(let i=0;i<30 && !pending('agent_name');i++)await wait();
         check(!form.elements.agent_name.value.trim(),'Typed proposal waits for review');
         panel().click();check(document.querySelector('#bc-form [role=status]').textContent.includes('Accept'),'Pending Next explains');
-        press(pending('tone'),'Leave');press(pending('agent_name'),'Accept');
+        check(!Array.from(pending('tone').querySelectorAll('button')).some(b=>b.textContent==='Leave'),'Required tone replacement cannot be skipped');
+        press(pending('voice_notes'),'Leave');press(pending('tone'),'Accept');press(pending('agent_name'),'Accept');
         press(pending('sign_off'),'Edit');
         const edit=pending('sign_off').querySelector('textarea');
         edit.value='See you soon';edit.dispatchEvent(new Event('input',{bubbles:true}));
         press(pending('sign_off'),'Accept');
-        check(form.elements.tone.value==='Friendly and casual' && form.elements.agent_name.value==='Office team' && form.elements.sign_off.value==='See you soon','Typed suggestions keep their separate review actions');
+        check(form.elements.tone.value==='Warm and professional' && form.elements.agent_name.value==='Office team' && form.elements.sign_off.value==='See you soon','Typed suggestions keep their separate review actions');
         check(!page.disabled && panel() && panel().getAttribute('aria-disabled')==='false','Valid required fields: both Continue controls enabled');
         check(form.elements.voice_notes.value==='','Extra voice notes optional');
         panel().click();await wait();

@@ -62,6 +62,10 @@
       btn.disabled = !eligible && code.value.trim() === '';
       btn.title = btn.disabled ? 'Enter your invite code first' : '';
       btn.textContent = eligible ? 'Connect Gmail' : 'Connect Gmail with this code';
+      {% if mailbox_picker %}
+      form.dataset.inviteFound = String(eligible);
+      document.dispatchEvent(new Event('blam8:mailbox-invite'));
+      {% endif %}
     };
     var check = function () {
       var value = email.value.trim();
@@ -79,11 +83,12 @@
           if (email.value.trim() !== value) return;
           eligible = !!result.eligible;
           status.textContent = eligible
-            ? 'We found your existing invite. You can connect without typing its code.'
+            ? {% if mailbox_picker %}'Invite found.'{% else %}'We found your existing invite. You can connect without typing its code.'{% endif %}
             : 'No unused invite found for this email. If you have a code, enter it below.';
           sync();
         })
         .catch(function () {
+          if (email.value.trim() !== value) return;
           eligible = false;
           status.textContent = 'Could not check right now. You can still enter your invite code.';
           sync();
@@ -101,7 +106,13 @@
       if (!code.value.trim()) event.preventDefault();
     });
     sync();
+    {% if mailbox_picker %}
+    var google = document.querySelector('[name="mailbox-provider"][value="google"]');
+    google.addEventListener('change', check);
+    if (google.checked && email.value.trim() && email.validity.valid) check();
+    {% else %}
     if (email.value.trim() && email.validity.valid) check();
+    {% endif %}
   })();
 </script>
 {% endif %}
@@ -117,6 +128,15 @@
     <button type="submit" class="w-full rounded-lg border border-navy px-4 py-2 text-sm font-semibold text-navy hover:bg-navy hover:text-white transition">Request access</button>
   </form>
 </details>
+{% if mailbox_picker %}
+<details class="text-sm text-slate-600">
+  <summary class="cursor-pointer text-brand underline">Disclaimer</summary>
+  <p class="mt-2">Gmail is invite-only while Google verifies BLAM8. Google may show an unverified-app notice during connection.</p>
+  {% if not gslots.verified %}<p>{{ gslots.remaining }} of {{ gslots.cap }} left.</p>{% endif %}
+  <a class="underline" href="/help/why-is-google-sign-in-invite-only">About Gmail invites and verification</a>
+</details>
+{% else %}
 <p class="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-500">
   <span class="font-semibold text-slate-600">Connecting Gmail is invite-only</span> while Google verifies our app — it allows 100 founding Gmail connections until then{% if not gslots.verified %} (<span class="{% if gslots.low %}font-semibold text-amber-600{% endif %}">{{ gslots.remaining }} of {{ gslots.cap }} left</span>){% endif %}, so we're saving them for invited founding users. Signing in was free for everyone — this only affects which inbox your agent can work. <span class="font-semibold">Microsoft 365 / Outlook connects instantly</span>, no invite needed.
 </p>
+{% endif %}
