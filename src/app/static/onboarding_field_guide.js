@@ -99,8 +99,9 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     choose(accept ? 'Accepted ' + fields[key].label + ': ' + value : 'Left ' + fields[key].label + ' unchanged.', accept ? selection(key, value) : null);
   }
   function review(key) {
-    const row = line(card, 'div', '', 'space-y-1');
+    const row = line(card, 'section', '', 'guided-prefill space-y-1');
     row.dataset.fieldSuggestion = key;
+    row.setAttribute('aria-label', 'Suggested ' + fields[key].label);
     line(row, 'strong', fields[key].label, 'block text-sm text-navy');
     const value = line(row, 'p', pending[key], 'whitespace-pre-wrap break-words text-slate-700');
     const actions = line(row, 'div', '', 'flex items-center gap-3');
@@ -126,7 +127,6 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   }
   function prompt(parent, item, completed) {
     line(parent, 'h3', item.question, 'guided-title');
-    if (!completed) line(parent, 'p', item.choices.length ? 'Choose an answer or write your own.' : 'Write your answer below or enter it in the form.', 'guided-section');
     const choices = line(parent, 'div', '', 'guided-actions');
     const options = completed && !item.choices.includes(item.answer) ? [...item.choices, item.answer] : item.choices;
     options.forEach(answer => {
@@ -171,6 +171,7 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
     if (keys.length) {
       line(card, 'strong', 'Suggested changes', 'block text-navy');
       keys.forEach(review);
+      if (interview) line(card, 'p', 'Accept adds a suggestion to the form. Continue saves your answers.', 'guided-section');
     } else if (key) {
       prompt(card, {key, question: fields[key].question, choices: fields[key].choices || []}, false);
     } else {

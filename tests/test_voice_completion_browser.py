@@ -33,6 +33,8 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
     sessionStorage.clear();
     var posts=0;
     window.fetch=async function(url,options){
+      if(String(url).includes('/concierge/onboard') && JSON.parse(options.body).question==='I am unsure')
+        return {ok:true,json:async()=>({reply:'Tell me about a typical customer.',form_fill:{}})};
       if(String(url).includes('/concierge/onboard'))return {ok:true,json:async()=>({reply:'Review your suggested values.',
         form_fill:location.hash==='#interview'?{industry:'Design',business_name:'Studio',business_brief:'Graphic design for shops',goals:'Handle enquiries'}:{agent_name:'Office team',tone:'Warm and professional',sign_off:'Kind regards, The team'},ready_to_advance:true})};
       posts++;return {ok:false,status:503,json:async()=>({detail:'Synthetic save failure'})};
@@ -44,29 +46,44 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
       const failures=[];const check=(v,m)=>{if(!v)failures.push(m)};
       const wait=()=>new Promise(r=>setTimeout(r,50));
       try{
-        await wait();document.getElementById('bc-bubble').click();
+        await wait();
+        if (!document.getElementById('bc-panel').getClientRects().length) document.getElementById('bc-bubble').click();
         if(location.hash==='#interview'){
           const form=document.getElementById('interview-form'),guide=()=>document.querySelector('[data-field-guide]');
           const pick=(root,label)=>Array.from(root.querySelectorAll('button')).find(b=>b.textContent===label).click();
           const next=document.querySelector('#bc-send + button');
+          const page=form.querySelector('[data-onb-continue]');
+          check(!page.getClientRects().length && next.getClientRects().length && next.classList.contains('opacity-50'),'Only muted Next is visible on an empty form');
           check(guide().closest('#bc-panel') && form.closest('main'),'Separate assistant and form');
           check(guide().innerText.includes('type of business') && next.getAttribute('aria-disabled')==='true','First question and gate');
           const intro=document.querySelector('[data-bc-greeting]');
           check(intro && !intro.closest('details') && intro.textContent.includes('customer inbox'),'Visible overview');
+          const saveNote='Continue saves your answers.';
+          const messages=document.getElementById('bc-messages'),input=document.getElementById('bc-input');
+          check(intro.textContent.includes('answer here or edit the form') && !guide().textContent.includes('enter it in the form'),'Answer instructions appear in the introduction');
+          input.value='I am unsure';input.dispatchEvent(new Event('input',{bubbles:true}));
+          document.getElementById('bc-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+          for(let i=0;i<30 && !messages.textContent.includes('Tell me about a typical customer.');i++)await wait();
+          check(messages.textContent.includes('Tell me about a typical customer.') && !messages.textContent.includes(saveNote) && !messages.textContent.includes('Form edits are for review') && !guide().querySelector('[data-field-suggestion]'),'An ordinary reply has no review card or save notice');
           form.elements.industry.value='Design';form.elements.industry.dispatchEvent(new Event('input',{bubbles:true}));
           next.click();
           check(guide().textContent.includes('What name') && document.querySelector('#bc-form [role=status]').textContent.includes('Business name'),'Next names the missing field');
           form.elements.industry.value='';form.elements.industry.dispatchEvent(new Event('input',{bubbles:true}));
-          const input=document.getElementById('bc-input');input.value='I run Studio. Our business type is Design. We do graphic design for shops. Handle enquiries for us.';
+          input.value='I run Studio. Our business type is Design. We do graphic design for shops. Handle enquiries for us.';
           input.dispatchEvent(new Event('input',{bubbles:true}));
           document.getElementById('bc-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
           for(let i=0;i<30 && !guide().querySelector('[data-field-suggestion]');i++)await wait();
           check(form.elements.industry.value==='Design' && form.elements.business_name.value==='Studio' && form.elements.goals.value==='Handle enquiries','One message fills all verbatim answers');
           check(!form.elements.business_brief.value && guide().querySelectorAll('[data-field-suggestion]').length===1,'Only the rewritten brief awaits review');
+          check(!page.getClientRects().length,'Continue stays hidden until the brief is accepted');
+          check(getComputedStyle(guide().querySelector('[data-field-suggestion]')).borderTopStyle==='solid' && guide().textContent.includes(saveNote),'Pending suggestions have a bordered card and save notice');
           next.click();check(document.querySelector('#bc-form [role=status]').textContent.includes('Accept'),'Review blocks Next');
           pick(guide().querySelector('[data-field-suggestion="business_brief"]'),'Accept');
           check(form.elements.business_brief.value==='Graphic design for shops' && !form.elements.website.value && next.getAttribute('aria-disabled')==='false','Optional website does not block a complete form');
-          form.elements.goals.value='';form.elements.goals.dispatchEvent(new Event('input',{bubbles:true}));
+          check(page.getClientRects().length && !page.disabled,'Continue is available with all four answers');
+          check(!messages.textContent.includes(saveNote) && !guide().querySelector('[data-field-suggestion]'),'Resolving the last card removes the save notice');
+          form.elements.goals.value='  ';form.elements.goals.dispatchEvent(new Event('input',{bubbles:true}));
+          check(!page.getClientRects().length && next.getClientRects().length && next.classList.contains('opacity-50'),'Clearing a required answer hides Continue and mutes Next');
           pick(guide(),'Answer enquiries');
           const history=document.querySelectorAll('.field-guide-completed');
           check(history.length===2 && history[1].textContent.includes('What would you like') && history[1].querySelector('.field-guide-selected').textContent.includes('Answer enquiries'),'Selected question history');
