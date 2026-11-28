@@ -193,13 +193,13 @@ def test_website_is_a_lockstep_interview_field():
     from app import concierge
     assert "website" in onboarding.INTERVIEW_CFG_FIELDS
     assert "website" in concierge.ONBOARDING_STEPS["interview"]["fields"]
-    assert "whether they have a website" in concierge.ONBOARDING_STEPS["interview"]["guidance"]
+    assert "Website is optional" in concierge.ONBOARDING_STEPS["interview"]["guidance"]
     js = _read("src/app/static/concierge.js")
     fields = js.split("var STEP_FIELDS = {")[1].split("};")[0]
     assert '"website"' in fields.split("interview:")[1].split("]")[0]
     html = _read("src/app/templates/onboarding/interview.html")
     assert 'id="website" name="website"' in html
-    assert "fill in the form yourself" in html and "Review your details" in html
+    assert "Answer here or use the assistant." in html
 
 
 @pytest.mark.parametrize("raw, want", [
@@ -224,7 +224,7 @@ def test_interview_post_saves_the_website(client, monkeypatch):
     r = client.post("/onboarding/interview",
                     data={"business_name": "LittleDogs", "industry": "other",
                           "industry_other": "Dog daycare", "business_brief": "Daycare and boarding",
-                          "goals": "", "website": " www.littledogs.co.uk "},
+                          "goals": "Answer enquiries", "website": " www.littledogs.co.uk "},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/onboarding/mailbox"
     assert saved["website"] == "www.littledogs.co.uk"
@@ -312,15 +312,13 @@ def test_the_page_signals_the_read_and_the_panel_waits_for_it():
 def test_first_greeting_orients_before_it_asks():
     js = _read("src/app/static/concierge.js")
     intro = js.split("var ONB_INTRO = ")[1].split(";")[0]
-    for line in ("1. About you", "2. Your customer inbox", "3. Voice", "4. Knowledge"):
-        assert line in intro
-    assert "separate from the account you just signed in with" in intro
+    for topic in ("your business", "customer inbox", "reply style", "knowledge"):
+        assert topic in intro
+    assert "account you signed in with" in intro
     assert "Records and workflows, Diary, and Charges and payments" in intro
-    assert "edit, accept or leave" in intro and "Next moves the walkthrough" in intro
-    assert "five more" not in intro and "Nine in all" not in intro
     assert "Your draft notes are ready." in js
     assert "Hit Finish setup" not in js and "After Finish setup" not in js   # one flow of nine
-    assert intro.rstrip().endswith('what does your business do, and who are your customers?"')
+    assert '?' not in intro  # The active guide owns the first question.
     assert "AI assistant" in intro                              # Art 50 disclosure stays first
     assert "interview: ONB_INTRO," in js
     # the knowledge greeting names the site being read when there is one
@@ -374,8 +372,9 @@ def test_interview_saves_owner_description_verbatim(client, monkeypatch):
     saved = []
     monkeypatch.setattr(onboarding.db, "set_tenant_industry", lambda tid, value, **kw: saved.append(value))
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config", lambda *a, **kw: None)
+    monkeypatch.setattr(onboarding.db, "set_tenant_name", lambda *a, **k: None)
     words = "Repairs, care & custom work for our neighbours"
-    response = client.post("/onboarding/interview", data={"industry": words}, follow_redirects=False)
+    response = client.post("/onboarding/interview", data={"industry": words, "business_name": "Studio", "business_brief": "Custom work", "goals": "Answer enquiries"}, follow_redirects=False)
     assert response.status_code == 303
     assert saved == [words]
     template = _read("src/app/templates/onboarding/interview.html")

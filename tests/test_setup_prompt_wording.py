@@ -16,11 +16,10 @@ def _booking_field():
     return settings_recommend.PAGES["booking_details"]["fields"]["field"]
 
 
-def test_website_asked_only_when_empty():
-    """F3: the website question was asked although an address was already on the page."""
+def test_optional_website_can_be_captured_without_a_follow_up():
     g = _guidance("interview")
-    assert "ONLY when the `website` field is still empty (never ask when an address is already on the page), also ask, once and on its own turn" in g
-    assert "Also ask, once and on its own turn" not in g
+    assert "Website is optional: capture an address when supplied" in g
+    assert "do not ask for it before continuing" in g
 
 
 def test_voice_rule_stays_out_of_tone():

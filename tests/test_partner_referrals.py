@@ -475,7 +475,11 @@ def tenant_client(client):
     app.dependency_overrides.clear()
 
 
+INTERVIEW_FIELDS = {"industry": "logistics", "business_name": "Studio", "business_brief": "Deliveries", "goals": "Answer enquiries"}
+
+
 def _quiet_interview_writes(monkeypatch):
+    monkeypatch.setattr(onboarding.db, "set_tenant_name", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "set_tenant_industry", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "get_tenant_referral", lambda tid: {})
@@ -488,7 +492,7 @@ def test_interview_valid_code_attaches_and_continues(tenant_client, monkeypatch)
                         lambda tid, code, signer_email=None:
                         seen.update(tid=tid, code=code) or "attached")
     r = tenant_client.post("/onboarding/interview",
-                           data={"industry": "logistics", "referral_code": "sterling41"})
+                           data={**INTERVIEW_FIELDS, "referral_code": "sterling41"})
     assert r.status_code == 303 and r.headers["location"] == "/onboarding/mailbox"
     assert seen == {"tid": "t1", "code": "sterling41"}
 
@@ -498,7 +502,7 @@ def test_interview_bad_code_rerenders_with_error_not_silent_loss(tenant_client, 
     monkeypatch.setattr(onboarding.partners, "attach_for_tenant",
                         lambda *a, **k: "invalid")
     r = tenant_client.post("/onboarding/interview",
-                           data={"industry": "logistics", "referral_code": "TYPO99"})
+                           data={**INTERVIEW_FIELDS, "referral_code": "TYPO99"})
     assert r.status_code == 303
     assert r.headers["location"] == "/onboarding/interview?ref_err=TYPO99&why=invalid"
 
@@ -507,7 +511,7 @@ def test_interview_own_code_is_refused_as_self_referral(tenant_client, monkeypat
     _quiet_interview_writes(monkeypatch)
     monkeypatch.setattr(onboarding.partners, "attach_for_tenant", lambda *a, **k: "self")
     r = tenant_client.post("/onboarding/interview",
-                           data={"industry": "logistics", "referral_code": "STERLING41"})
+                           data={**INTERVIEW_FIELDS, "referral_code": "STERLING41"})
     assert r.status_code == 303
     assert r.headers["location"] == "/onboarding/interview?ref_err=STERLING41&why=self"
 
@@ -517,12 +521,13 @@ def test_interview_no_code_continues_untouched(tenant_client, monkeypatch):
     called = []
     monkeypatch.setattr(onboarding.partners, "attach_for_tenant",
                         lambda *a, **k: called.append(a) or "attached")
-    r = tenant_client.post("/onboarding/interview", data={"industry": "logistics"})
+    r = tenant_client.post("/onboarding/interview", data=INTERVIEW_FIELDS)
     assert r.status_code == 303 and r.headers["location"] == "/onboarding/mailbox"
     assert called == []
 
 
 def test_interview_already_attributed_never_reattaches(tenant_client, monkeypatch):
+    monkeypatch.setattr(onboarding.db, "set_tenant_name", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "set_tenant_industry", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "get_tenant_referral",
@@ -531,7 +536,7 @@ def test_interview_already_attributed_never_reattaches(tenant_client, monkeypatc
     monkeypatch.setattr(onboarding.partners, "attach_for_tenant",
                         lambda *a, **k: called.append(a) or "attached")
     r = tenant_client.post("/onboarding/interview",
-                           data={"industry": "logistics", "referral_code": "SECOND20"})
+                           data={**INTERVIEW_FIELDS, "referral_code": "SECOND20"})
     assert r.status_code == 303 and r.headers["location"] == "/onboarding/mailbox"
     assert called == []                                   # first code won, forever
 

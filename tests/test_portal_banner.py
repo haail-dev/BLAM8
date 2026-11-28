@@ -7,8 +7,7 @@ Pins:
   * settings save: upload stores the path + deletes the old object, remove
     clears it, a junk/oversize file still saves the rest of the form and
     reports a banner-only error
-  * onboarding About-you: optional upload saves; invalid re-renders the step
-    with an error AFTER the rest is saved; no file just moves on
+  * About You leaves portal branding to Settings
   * /c/{slug}: banner img only when one is set
 
 Run: python -m pytest tests/test_portal_banner.py -q
@@ -190,50 +189,15 @@ def test_settings_remove_tick_clears_the_banner(client, monkeypatch):
 
 
 # ── onboarding About-you ─────────────────────────────────────────────────────
-def _interview_env(monkeypatch):
-    saved, deleted = {}, []
-    monkeypatch.setattr(onboarding.db, "upsert_tenant_config",
-                        lambda tid, cfg, **k: saved.update(cfg))
-    monkeypatch.setattr(onboarding.db, "get_tenant_config",
-                        lambda *a, **k: {"portal_banner_path": None})
-    monkeypatch.setattr(storage, "upload_banner",
-                        lambda tid, data, ctype, ext, **k: f"{tid}/banner-new.{ext}")
-    monkeypatch.setattr(storage, "delete_banner", lambda p, **k: deleted.append(p))
-    return saved, deleted
+def test_onboarding_form_has_no_banner_or_classic_picker(ob_client, monkeypatch):
+    for method in ("get_tenant", "get_tenant_config", "get_tenant_referral"):
+        monkeypatch.setattr(onboarding.db, method, lambda *a, **kw: {})
+    response = ob_client.get("/onboarding/interview")
+    assert response.status_code == 200
+    assert 'name="portal_banner"' not in response.text
+    assert 'href="/onboarding/industry"' not in response.text
 
 
-def test_onboarding_banner_upload_saves_and_continues(ob_client, monkeypatch):
-    saved, _ = _interview_env(monkeypatch)
-    res = ob_client.post("/onboarding/interview",
-                         data={"csrf_token": "x"},
-                         files={"portal_banner": ("van.jpg", JPG, "image/jpeg")},
-                         cookies={"bl_csrf": "x"}, follow_redirects=False)
-    assert res.status_code == 303
-    assert res.headers["location"] == "/onboarding/mailbox"
-    assert saved["portal_banner_path"] == "t1/banner-new.jpg"
-
-
-def test_onboarding_invalid_banner_rerenders_step_with_the_rest_saved(ob_client, monkeypatch):
-    saved, _ = _interview_env(monkeypatch)
-    res = ob_client.post("/onboarding/interview",
-                         data={"csrf_token": "x", "business_brief": "We fix boilers"},
-                         files={"portal_banner": ("cv.pdf", b"%PDF-1.7", "image/png")},
-                         cookies={"bl_csrf": "x"}, follow_redirects=False)
-    assert res.status_code == 303
-    assert "banner_err=invalid" in res.headers["location"]
-    assert saved["business_brief"] == "We fix boilers"
-    assert "portal_banner_path" not in saved
-
-
-def test_onboarding_no_file_just_moves_on(ob_client, monkeypatch):
-    saved, _ = _interview_env(monkeypatch)
-    res = ob_client.post("/onboarding/interview", data={"csrf_token": "x"},
-                         cookies={"bl_csrf": "x"}, follow_redirects=False)
-    assert res.headers["location"] == "/onboarding/mailbox"
-    assert "portal_banner_path" not in saved
-
-
-# ── /c/{slug} rendering ──────────────────────────────────────────────────────
 def _page_env(monkeypatch, cfg):
     tenant = {"id": "t1", "name": "Acme Plumbing", "portal_slug": "acme-plumbing"}
     monkeypatch.setattr(portal.db, "get_tenant_by_portal_slug",

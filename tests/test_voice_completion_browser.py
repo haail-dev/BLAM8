@@ -34,7 +34,7 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
     var posts=0;
     window.fetch=async function(url,options){
       if(String(url).includes('/concierge/onboard'))return {ok:true,json:async()=>({reply:'Review your suggested values.',
-        form_fill:location.hash==='#interview'?{industry:'Design',business_name:'Studio',business_brief:'Graphic design for shops'}:{agent_name:'Office team',tone:'Warm and professional',sign_off:'Kind regards, The team'},ready_to_advance:true})};
+        form_fill:location.hash==='#interview'?{industry:'Design',business_name:'Studio',business_brief:'Graphic design for shops',goals:'Handle enquiries'}:{agent_name:'Office team',tone:'Warm and professional',sign_off:'Kind regards, The team'},ready_to_advance:true})};
       posts++;return {ok:false,status:503,json:async()=>({detail:'Synthetic save failure'})};
     };
     '''.replace('THEME',json.dumps(theme))
@@ -51,17 +51,25 @@ def test_guided_field_choices_history_and_save(tmp_path,theme,width,step):
           const next=document.querySelector('#bc-send + button');
           check(guide().closest('#bc-panel') && form.closest('main'),'Separate assistant and form');
           check(guide().innerText.includes('type of business') && next.getAttribute('aria-disabled')==='true','First question and gate');
-          const input=document.getElementById('bc-input');input.value='I run Studio, offering graphic design for shops.';
+          const intro=document.querySelector('[data-bc-greeting]');
+          check(intro && !intro.closest('details') && intro.textContent.includes('customer inbox'),'Visible overview');
+          form.elements.industry.value='Design';form.elements.industry.dispatchEvent(new Event('input',{bubbles:true}));
+          next.click();
+          check(guide().textContent.includes('What name') && document.querySelector('#bc-form [role=status]').textContent.includes('Business name'),'Next names the missing field');
+          form.elements.industry.value='';form.elements.industry.dispatchEvent(new Event('input',{bubbles:true}));
+          const input=document.getElementById('bc-input');input.value='I run Studio. Our business type is Design. We do graphic design for shops. Handle enquiries for us.';
           input.dispatchEvent(new Event('input',{bubbles:true}));
           document.getElementById('bc-form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
           for(let i=0;i<30 && !guide().querySelector('[data-field-suggestion]');i++)await wait();
-          check(!form.elements.industry.value,'Inferred type awaits review');
-          for(const key of ['industry','business_name','business_brief'])pick(guide().querySelector('[data-field-suggestion="'+key+'"]'),'Accept');
+          check(form.elements.industry.value==='Design' && form.elements.business_name.value==='Studio' && form.elements.goals.value==='Handle enquiries','One message fills all verbatim answers');
+          check(!form.elements.business_brief.value && guide().querySelectorAll('[data-field-suggestion]').length===1,'Only the rewritten brief awaits review');
+          next.click();check(document.querySelector('#bc-form [role=status]').textContent.includes('Accept'),'Review blocks Next');
+          pick(guide().querySelector('[data-field-suggestion="business_brief"]'),'Accept');
+          check(form.elements.business_brief.value==='Graphic design for shops' && !form.elements.website.value && next.getAttribute('aria-disabled')==='false','Optional website does not block a complete form');
+          form.elements.goals.value='';form.elements.goals.dispatchEvent(new Event('input',{bubbles:true}));
           pick(guide(),'Answer enquiries');
-          check(form.elements.goals.value==='Answer enquiries' && form.elements.business_name.value==='Studio','Form updated');
-          const history=()=>document.querySelectorAll('.field-guide-completed');
-          check(history().length===4 && history()[3].textContent.includes('What would you like') && history()[3].querySelector('.field-guide-selected').textContent.includes('Answer enquiries'),'Question history in selection order');
-          check(history()[3].querySelectorAll('button').length===0 && next.getAttribute('aria-disabled')==='false','Read-only history and optional website');
+          const history=document.querySelectorAll('.field-guide-completed');
+          check(history.length===2 && history[1].textContent.includes('What would you like') && history[1].querySelector('.field-guide-selected').textContent.includes('Answer enquiries'),'Selected question history');
           let submits=0;form.addEventListener('submit',e=>{e.preventDefault();submits++});next.click();
           check(submits===1,'Next uses the interview form');
         }else{
