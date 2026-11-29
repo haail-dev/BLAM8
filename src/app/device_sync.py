@@ -183,6 +183,9 @@ def path_allowed(path):
                 "/app/crm/fields",
                 "/app/setup/records",
                 "/app/setup/diary",
+                "/app/setup/charges",
+                "/app/setup/charges/preferences",
+                "/app/setup/charges/complete",
                 "/app/invoices/settings",
             )
         )

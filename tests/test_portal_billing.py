@@ -195,3 +195,26 @@ def test_engine_resolves_callable_tenant_per_call(monkeypatch):
         "hi again", [], system="s", tools=[], tool_executor=_exec,
         tenant_id=lambda: "t1" if state["contact"] else db.PLATFORM_TENANT_ID))
     assert tenants_logged == [db.PLATFORM_TENANT_ID, "t1"]
+
+
+@pytest.mark.parametrize("mode", ["off", "track", "review"])
+def test_customer_money_answers_stay_with_owner(client, monkeypatch, mode):
+    from app import security
+    monkeypatch.setattr(security, "_BUCKETS", {})
+    recorded = _env(monkeypatch)
+    monkeypatch.setattr(portal.db, "get_tenant_config", lambda *a, **kw: {
+        "onboarding_state": {"money_assistance": {"mode": mode, "documents": ["quotes"]}}})
+    monkeypatch.setattr(portal.db, "crm_contact_by_reference", lambda *a: dict(_CONTACT))
+
+    async def proposed_reply(question, history, **kw):
+        assert not {"list_my_invoices", "list_my_quotes"} & {tool["name"] for tool in kw["tools"]}
+        assert await kw["tool_executor"]("list_my_quotes", {}) == {"error": "handled_by_business"}
+        return "Our price is £200.", {"input_tokens": 5, "output_tokens": 5}, "m"
+
+    done = _chat(client, monkeypatch, proposed_reply, ref="ACME-7K3M")
+    assert done["reply"] == "Please contact the business directly about that."
+    assert len(recorded) == 1
+    response = client.post("/api/portal/chat", json={"slug": "acme-plumbing",
+                           "ref": "ACME-7K3M", "question": "How much would that be?"})
+    assert json.loads(response.text.splitlines()[-1])["reply"] == done["reply"]
+    assert len(recorded) == 1

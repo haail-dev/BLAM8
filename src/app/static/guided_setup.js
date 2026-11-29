@@ -209,6 +209,7 @@
     host=el('section',null,'guided-question');host.setAttribute('aria-label','Current setup decision');
     parent.insertBefore(host,parent.querySelector('#bc-messages'));
   }
+  function moneyPage(){return !!document.querySelector('[data-money-choice],[data-money-preferences]');}
   var diaryCollapsed=false;
   function paint(){
     var section=state && state.section;
@@ -248,7 +249,7 @@
     var previousField=host.querySelector('.guided-answer-field .guided-direct-answer');
     host.replaceChildren();
     var hasGuide=!!(state&&state.guide), running=active();
-    if (!(state?.stop?.substep || '').startsWith('diary.')) diaryCollapsed=false;
+    if (!(state?.stop?.substep || '').startsWith('diary.') && !moneyPage()) diaryCollapsed=false;
     document.body.classList.toggle('guided-running',running && !diaryCollapsed);
     arrange();
     var diaryForm=window.Blam8DiaryForm;
@@ -282,6 +283,8 @@
       viewPage.textContent=document.body.classList.contains('guided-page-expanded')?'Return to conversation':'Expand page';
       fit();if(highlight)highlight.scrollIntoView({block:'start',behavior:'instant'});
     });viewPage.className='guided-page-toggle';host.appendChild(viewPage);
+    const moneyStep=stop.id==='orientation.money' || (stop.substep || '').startsWith('charges.');
+    if(moneyStep)host.prepend(host.querySelector('.guided-title'));
     var decision=state.guide.decisions[stop.decision_id||stop.id];
     var pending=!!state.pending && ['applied','cancelled','partial'].indexOf(decision)===-1;
     var choiceQuestion=stop.kind==='relevance'||stop.kind==='need';
@@ -290,7 +293,7 @@
     var optedIntoCrm=state.guide.decisions['choice.records']==='needed';
     function addQuestion(text){
       var question=el('p',text,'guided-ask');
-      if(stop.options || /^(records|diary)\./.test(stop.substep))host.appendChild(question);
+      if(moneyStep || stop.options || /^(records|diary)\./.test(stop.substep))host.appendChild(question);
       else host.prepend(question);
     }
     if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
@@ -400,10 +403,39 @@
     var secondary=el('div',null,'guided-actions');more.appendChild(secondary);
     if(stop.kind==='intro'){
       actions.appendChild(button('Start guided setup',function(){action('start');},true));
+    }else if(stop.kind==='money_preferences'){
+      const native=document.querySelector('[data-money-preferences] form');
+      if(native){
+        const fields=native.querySelector('[data-money-fields]').cloneNode(true);
+        fields.querySelectorAll('input').forEach(input=>{
+          const original=native.querySelector('input[name="'+input.name+'"][value="'+input.value+'"]');
+          input.checked=original.checked;
+          input.addEventListener('change',()=>{original.checked=input.checked;});
+        });
+        native.onsubmit=event=>{
+          if(!native.querySelector('[name="documents"]:checked')){
+            event.preventDefault();
+            const first=native.querySelector('[name="documents"]');
+            first.setCustomValidity('Choose at least one item.');first.reportValidity();first.setCustomValidity('');
+          }
+        };
+        native.onchange=()=>{
+          fields.querySelectorAll('input').forEach(input=>{
+            input.checked=native.querySelector('input[name="'+input.name+'"][value="'+input.value+'"]').checked;
+          });
+        };
+        host.appendChild(fields);
+        placeNext(button('Next',()=>{
+          if(!native.querySelector('[name="documents"]:checked') || !native.querySelector('[name="authority"]:checked')){
+            note('Choose what you use and how BLAM8 should help.');return;
+          }
+          native.requestSubmit();
+        },true),true);
+      }
     }else if(stop.options){
       stop.options.forEach(function(option){
         var setup = option[0] === 'needed';
-        actions.appendChild(button(setup ? 'Set up' : option[1],function(){action('relevance',option[0]);},setup));
+        actions.appendChild(button(setup && stop.id!=='orientation.money' ? 'Set up' : option[1],function(){action('relevance',option[0]);},setup));
       });
     }else if(progressView){
       progressPicker.mount(host);
@@ -921,6 +953,10 @@
   var api=window.Blam8GuidedSetup={ready:null,start:startGuide,sheet:sheet,active:active,exists:function(){return !!(state&&state.guide);},
     diaryPanel:function(open){
       diaryCollapsed=!open;
+      if(open && moneyPage())document.querySelectorAll('.guided-question [data-money-fields] input').forEach(input=>{
+        const native=document.querySelector('[data-money-preferences] form');
+        if(native)input.checked=native.querySelector('input[name="'+input.name+'"][value="'+input.value+'"]').checked;
+      });
       document.body.classList.toggle('guided-running',active() && open);
       fit();
     },

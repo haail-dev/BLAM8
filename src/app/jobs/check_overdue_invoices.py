@@ -60,6 +60,12 @@ async def run() -> dict:
             days = _days_overdue(inv.get("due_date"), today)
             if days <= 0:
                 continue
+            if tenant_id not in cfg_cache:
+                cfg_cache[tenant_id] = db.effective_config(tenant_id, None)
+            cfg = cfg_cache[tenant_id]
+            from app import money_policy
+            if not money_policy.allows_tracking(cfg, "invoices"):
+                continue
             milestone = next((m for m in MILESTONES if days >= m), 0)
             already = int(inv.get("overdue_notified_days") or 0)
             crossing = milestone > already
@@ -74,7 +80,7 @@ async def run() -> dict:
                 db.set_invoice_overdue_milestone(inv["id"], tenant_id,
                                                  max(milestone, already))
                 flipped += 1
-            if not crossing:
+            if not crossing or not money_policy.allows_draft(cfg, "invoices"):
                 continue
             touches[tenant_id] = touches.get(tenant_id, 0) + 1
             total = float(inv.get("total") or 0)
@@ -91,12 +97,9 @@ async def run() -> dict:
                 url = f"/app/invoices/{inv['id']}"
                 escalated += 1
             else:
-                if tenant_id not in cfg_cache:
-                    cfg_cache[tenant_id] = db.effective_config(tenant_id, None)
-                cfg = cfg_cache[tenant_id]
                 outcome, _ = await invoice_chase.stage_chase(
                     tenant_id, cfg, inv, days,
-                    auto=bool(cfg.get("auto_send")), dedupe_label=milestone)
+                    auto=bool(cfg.get("auto_send")) and money_policy.mode(cfg) != "review", dedupe_label=milestone)
                 to = (inv.get("customer_email") or "").strip()
                 if outcome == "sent":
                     sent += 1

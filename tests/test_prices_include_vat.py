@@ -330,6 +330,7 @@ def test_a_converted_invoice_and_the_deposit_invoice_inherit_the_quotes_basis_no
     acc = db.accept_quote(q["id"], "t1", "Kris")
     assert acc["acceptance_snapshot"]["prices_include_vat"] is True
     # mint_deposit_invoice (the real function) with the invoice store behind it
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     monkeypatch.setattr(db, "set_invoice_status", lambda *a, **k: None)
     monkeypatch.setattr(db, "link_quote_invoice", lambda *a, **k: None)
     monkeypatch.setattr(db, "set_invoice_payment_link", lambda *a, **k: None)

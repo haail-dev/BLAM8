@@ -23,6 +23,20 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/money_policy.py': 'money',
+    'src/app/concierge_draft.py': 'email',
+    'src/app/record_edits.py': 'scheduling',
+    'src/app/deposits.py': 'money',
+    'src/app/invoice_chase.py': 'money',
+    'src/app/jobs/check_overdue_invoices.py': 'automation.scheduled',
+    'src/app/jobs/check_quote_chases.py': 'automation.scheduled',
+    'src/app/jobs/deposit_lifecycle.py': 'automation.scheduled',
+    'src/app/jobs/raise_balances.py': 'automation.scheduled',
+    'src/app/quote_autodraft.py': 'money',
+    'src/app/sms.py': 'mailboxes',
+    'src/app/templates/app/money_setup_preferences.html': 'money',
+    'src/app/templates/app/money_preference_fields.html': 'money',
+    'src/app/templates/app/money_setup_complete.html': 'product.help',
     'src/app/auth.py': 'product.help',
     'src/app/templates/_gmail_gate.html': 'mailboxes',
     'src/app/templates/app/_invoice_preview.html': 'money',

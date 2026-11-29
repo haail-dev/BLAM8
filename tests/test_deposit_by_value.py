@@ -195,6 +195,7 @@ def test_a_quote_asks_for_the_rule_on_its_total(monkeypatch):
 
 # ── a confirmed booking: empty rules == today; a rule sizes the amount ────────
 def _wire(monkeypatch, settings, bookings):
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     monkeypatch.setattr(db, "get_invoice_settings", lambda *a, **k: settings)
     monkeypatch.setattr(db, "bookings_for_log", lambda *a, **k: bookings)
     monkeypatch.setattr(db, "invoiced_booking_ids", lambda *a, **k: set())

@@ -5,6 +5,7 @@ from app import db, deposits, payments
 
 
 def _rig(monkeypatch, *, can_pay=True, on=True, invoiced=()):
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     monkeypatch.setattr(db, "get_invoice_settings", lambda tid, client=None: {
         "default_deposit_percent": 25, "extras": {"deposit_on_confirm": on}})
     monkeypatch.setattr(db, "bookings_for_log", lambda lid, tid, client=None: [

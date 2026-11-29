@@ -266,6 +266,7 @@ _MEMBER_STAGERS = frozenset(("draft_reply", "update_contact", "update_dependant"
 def _run_stager(kind: str, tenant_id, client, action, member):
     """Run the stager for `kind`, handing it the person when it needs one. None
     is the account's own owner — nothing to narrow, so the call is unchanged."""
+    _check_money_permission(tenant_id, client, kind)
     stager = _STAGERS[kind]
     if member is not None and kind in _MEMBER_STAGERS:
         return stager(tenant_id, client, action, member=member)
@@ -417,6 +418,15 @@ def stage_check(tenant_id: str, action: dict, *, member: dict | None, full_qa: b
         return "several changes"
     summary, _payload, _details, _draft = _run_stager(kind, tenant_id, client, action, member)
     return summary
+
+
+def _check_money_permission(tenant_id, client, kind):
+    from app import money_policy
+    document = 'quotes' if kind.startswith('quote_') else 'invoices' if kind.startswith('invoice_') else None
+    if document:
+        cfg = db.get_tenant_config(tenant_id, client=client)
+        if not money_policy.allows_draft(cfg, document) or (kind == 'quote_convert_invoice' and not money_policy.allows_draft(cfg, 'invoices')):
+            raise ActionError(money_policy.REASON)
 
 
 def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on: bool,
@@ -573,6 +583,7 @@ async def _exec_bulk(tenant_id, client, payload, edited, selected=None):
             results.append({"index": i, "ok": False, "state": "failed", "summary": "That kind isn't supported; it was not dispatched."})
             continue
         try:
+            _check_money_permission(tenant_id, client, it["kind"])
             out = await executor(tenant_id, client, it.get("payload") or {}, None)
             if (out or {}).get("state") == "failed":
                 # a draft edit or delete that found the record changed under its card:
@@ -2445,6 +2456,7 @@ async def execute(tenant_id: str, client, kind: str, payload: dict, *,
     """Run one claimed proposal. Returns {summary, link:{label, href}} for the
     chat; raises ActionError with an honest sentence when the write fails in a
     way the customer should hear about (e.g. the slot filled up meanwhile)."""
+    _check_money_permission(tenant_id, client, kind)
     if kind == "bulk":
         return await _exec_bulk(tenant_id, client, payload, edited_draft_text, selected=selected)
     executor = _EXECUTORS.get(kind)

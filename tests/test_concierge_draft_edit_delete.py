@@ -127,7 +127,7 @@ class _Query:
 
 class _Store:
     def __init__(self):
-        self.s = {"invoices": [], "invoice_lines": [], "quotes": [], "quote_lines": []}
+        self.s = {"tenant_config": [], "invoices": [], "invoice_lines": [], "quotes": [], "quote_lines": []}
         self.writes = []
         self.counters = {}
 

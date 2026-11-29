@@ -2,7 +2,7 @@
 {% block title %}{{ group_choice.title }} · Set up BLAM8{% endblock %}
 {% block heading %}{{ group_choice.title }}{% endblock %}
 {% block content %}
-<section class="space-y-3" data-setup-choice>
+<section class="space-y-3" data-setup-choice {% if choice_area == "charges" %}data-money-choice{% endif %}>
   <p class="text-sm text-slate-500">{{ group_choice.description }}</p>
   <h2 class="font-semibold text-navy">{{ group_choice.question }}</h2>
   <form method="post" action="/app/setup/guide/{{ choice_area }}-choice" class="flex flex-wrap gap-2">

@@ -266,6 +266,9 @@ def mint_deposit_invoice(tenant_id: str, quote: dict) -> str | None:
     if not lines:
         return None
     try:
+        from app import money_policy
+        if money_policy.mode(db.get_tenant_config(tenant_id)) in ('off', 'track', 'review'):
+            return None
         inv = db.create_invoice(
             tenant_id, quote.get("customer_email"), quote.get("customer_name"),
             None, None, lines, contact_id=quote.get("contact_id"),

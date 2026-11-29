@@ -1338,6 +1338,11 @@ async def draft_reply(
     if use_tools:
         from app.scheduling import DIARY_TZ   # local import — agent stays light without tools
         today = datetime.now(DIARY_TZ).date()
+    from app import money_policy
+    money_instruction = money_policy.instruction(cfg)
+    if money_policy.blocks_content(cfg, email.get('subject'), email.get('body'), owner_instruction):
+        return DraftResult(text='', usage={}, model='', thread_state='needs_attention',
+                           category='needs_reply', category_reason=money_policy.REASON)
     cancel_tool = any(isinstance(t, dict) and t.get("name") == "cancel_booking" for t in (tools or []))
     system = build_system_prompt(cfg, knowledge=knowledge, subject=email.get("subject"),
                                  cancel_tool=cancel_tool,
@@ -1350,6 +1355,8 @@ async def draft_reply(
                                  party_context=party_context, no_dates=no_dates,
                                  other_dates=other_dates,
                                  owner_instruction=owner_instruction)
+    if money_instruction:
+        system += "\n" + money_instruction
     if booking_policy and not booking_policy["ready"]:
         system += "\n<booking_readiness>" + booking_policy["message"] + "</booking_readiness>"
     totals = metering.Totals()
@@ -1902,6 +1909,9 @@ async def draft_reply(
     # gates above may see it: they read the model's own words). Empty replies
     # (holds) stay empty; SMS keeps its register.
     parsed["reply"], applied_sign_off = sign_off.apply(parsed["reply"], cfg, channel)
+    if money_policy.blocks_content(cfg, parsed["reply"]):
+        return DraftResult(text="", usage=totals, model=msg.model, thread_state="needs_attention",
+                           category="needs_reply", category_reason=money_policy.REASON)
     return DraftResult(text=parsed["reply"], usage=totals, model=msg.model,
                        deferred=parsed["deferred"], missing=parsed["missing"],
                        blocked=parsed["blocked"],
@@ -2601,7 +2611,13 @@ async def compose_outbound(cfg: dict, purpose: str, facts: str,
         routing_operation = None
     decision = model_routing.resolve_model(routing_operation, authority=routing_authority,
                                           fallback_model=settings.anthropic_model)
+    from app import money_policy
+    money_instruction = money_policy.instruction(cfg)
+    if money_policy.blocks_content(cfg, purpose, facts):
+        return DraftResult(text='', usage={}, model='', thread_state='needs_attention', category_reason=money_policy.REASON)
     system = build_outbound_prompt(cfg, purpose, facts, channel=channel)
+    if money_instruction:
+        system += '\n' + money_instruction
     if decision.candidate:
         def validated(msg):
             raw = "".join(b.text for b in msg.content if getattr(b, "type", None) == "text")
@@ -2620,6 +2636,8 @@ async def compose_outbound(cfg: dict, purpose: str, facts: str,
             messages=[{"role": "user", "content": "Write the message now."}],
             output_config={"format": {"type": "json_schema", "schema": OUTBOUND_SCHEMA}})
         message, applied_sign_off = sign_off.apply(message, cfg, channel)
+        if money_policy.blocks_content(cfg, message):
+            return DraftResult(text="", usage=totals, model=msg.model, thread_state="needs_attention", category_reason=money_policy.REASON)
         return DraftResult(text=message, usage=totals, model=msg.model, sign_off=applied_sign_off)
     totals = metering.Totals()
     user = "Write the message now."
@@ -2646,4 +2664,6 @@ async def compose_outbound(cfg: dict, purpose: str, facts: str,
         message = ""
         user = "Write the message now. Plain sentences only — no tool calls or markup."
     message, applied_sign_off = sign_off.apply(message, cfg, channel)
+    if money_policy.blocks_content(cfg, message):
+        return DraftResult(text="", usage=totals, model=msg.model, thread_state="needs_attention", category_reason=money_policy.REASON)
     return DraftResult(text=message, usage=totals, model=msg.model, sign_off=applied_sign_off)

@@ -124,7 +124,7 @@ async def send_quote_email(tenant_id: str, quote: dict, *, client=None,
                                      client=client)
     footer = "" if cc else _portal_footer(tenant_id, to, client=client)
     await mailbox.send_mail(tenant_id, to, f"Quote {ref}", body + footer,
-                            cc=cc or None)
+                            cc=cc or None, money_approved=via in ("human", "concierge"))
     db.set_quote_status(quote_id, tenant_id, "sent", client=client)
     _log_sent_email(tenant_id, to, f"Quote {ref}", body, kind="quote", via=via)
     db.log_agent_event(tenant_id, "sent",
@@ -162,7 +162,7 @@ async def send_quote_reminder(tenant_id: str, quote: dict, text: str, *,
                                      client=client)
     footer = "" if cc else _portal_footer(tenant_id, to, client=client)
     await mailbox.send_mail(tenant_id, to, subject, text + footer,
-                            cc=cc or None)
+                            cc=cc or None, money_approved=via in ("human", "concierge"))
     db.record_quote_reminder(quote_id, tenant_id, client=client)
     _log_sent_email(tenant_id, to, subject, text, kind="quote_reminder", via=via)
     db.log_agent_event(tenant_id, "quote_reminder",

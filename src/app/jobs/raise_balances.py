@@ -29,8 +29,14 @@ async def raise_for_tenant(tenant_id: str, last_day: date) -> list[dict]:
     that ends on `last_day` and hasn't had one. Returns what it did."""
     s = invoice_config.settings_for(db.get_invoice_settings(tenant_id))
     mode = s["balance_mode"]
+    from app import money_policy
     if mode == "off":
         return []
+    cfg = db.get_tenant_config(tenant_id)
+    if not money_policy.allows_draft(cfg, "invoices"):
+        return []
+    if money_policy.mode(cfg) == "review":
+        mode = "draft"
     done = []
     for b in db.bookings_awaiting_balance(tenant_id, last_day.isoformat()):
         days = deposits.booking_days(b)

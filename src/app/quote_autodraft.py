@@ -28,7 +28,12 @@ MODES = ("off", "propose", "auto")
 
 
 def mode_for(cfg: dict | None) -> str:
+    from app import money_policy
+    if not money_policy.allows_draft(cfg, "quotes"):
+        return "off"
     mode = str((cfg or {}).get("quote_auto_draft") or "propose").strip().lower()
+    if mode == "auto" and money_policy.mode(cfg) == "review":
+        return "propose"
     return mode if mode in MODES else "propose"
 
 

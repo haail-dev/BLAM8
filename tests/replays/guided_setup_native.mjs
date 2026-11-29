@@ -154,7 +154,27 @@ try{
    await click(venue+' button:last-child');
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
    await button('Continue to Charges');
-   await until('location.pathname==="/app/money"');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Leave money out")'));
+   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("help with money")');
+   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
+   assert(await evaluate('["Set up","Leave money out","Decide later"].every(label=>[...document.querySelectorAll(".guided-navigation button")].some(b=>b.textContent===label && b.checkVisibility()))'));
+   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
+   if(+widthText===390){
+     await click('#bc-close');
+     await until('!document.querySelector("#bc-panel").checkVisibility() && document.querySelector("[data-money-choice] form").checkVisibility()');
+     await click('[data-money-choice] [value="needed"]');
+   }else await click('.guided-navigation button:first-child');
+   await until('document.querySelector(".guided-question [data-money-fields]") && document.querySelector("#bc-panel").checkVisibility()');
+   await click('.guided-question [value="quotes"]');
+   await click('.guided-question [value="review"]');
+   if(+widthText===390){
+     await click('#bc-close');
+     await until('document.querySelector("[data-money-preferences] form").checkVisibility()');
+     assert(await evaluate('document.querySelector("[data-money-preferences] [value=quotes]").checked && document.querySelector("[data-money-preferences] [value=review]").checked'));
+     await click('[data-money-preferences] button[type=submit]');
+   }else await click('#bc-form .guided-composer-next');
+   await until('!location.pathname.endsWith("/preferences")');
    return;
  }
  if(area==='picker'){
@@ -365,7 +385,12 @@ try{
    await until('document.querySelector("[data-diary-list] textarea")');
    await type('[data-diary-list] textarea','Access document');
    await button('Continue to Charges');
-   await until('location.pathname==="/app/money"');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Leave money out")'));
+   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("help with money")');
+   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
+   assert(await evaluate('["Set up","Leave money out","Decide later"].every(label=>[...document.querySelectorAll(".guided-navigation button")].some(b=>b.textContent===label && b.checkVisibility()))'));
+   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
    return;
  }
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title")');

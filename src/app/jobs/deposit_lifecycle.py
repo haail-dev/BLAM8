@@ -89,11 +89,14 @@ async def run() -> dict:
     released = drafted = sent = 0
     for tenant_id in db.tenants_with_modules(("assets",)):
         cfg = db.effective_config(tenant_id, None)
+        from app import money_policy
+        if not money_policy.allows_draft(cfg, "payments"):
+            continue
         cutoff = (now - timedelta(days=_hold_days(cfg))).isoformat()
         stale = db.deposits_stale_unpaid(tenant_id, cutoff)
         if not stale:
             continue
-        auto = bool(cfg.get("auto_send"))
+        auto = bool(cfg.get("auto_send")) and money_policy.mode(cfg) != "review"
         for deposit in stale:
             try:
                 outcome = await _release_one(tenant_id, cfg, auto, deposit)

@@ -375,7 +375,9 @@ def read(state):
 
 CRM_CHOICE = 'choice.records'
 DIARY_CHOICE = 'choice.diary'
-GROUP_CHOICES = {'records': CRM_CHOICE, 'diary': DIARY_CHOICE}
+# Keep the existing stop id so an owner already at the Money introduction lands on the choice.
+MONEY_CHOICE = 'orientation.money'
+GROUP_CHOICES = {'records': CRM_CHOICE, 'diary': DIARY_CHOICE, 'charges': MONEY_CHOICE}
 
 
 def crm_choice_stop(modules):
@@ -397,6 +399,17 @@ def diary_choice_stop():
                             'You can keep separate diaries for different uses. For bookings, choose when '
                             'you’re available and what customers need to provide.',
                 options=[('needed', 'Set up Diary'), ('off', 'Not needed'), ('deferred', 'Decide later')])
+
+
+def money_choice_stop():
+    return dict(id=MONEY_CHOICE, kind='relevance', substep=None, anchor=None,
+                title='Charges and payments', href='/app/setup/charges',
+                question='Would you like BLAM8 to help with money?',
+                description='Leave money out to keep financial messages and follow-ups with you. You can return later.',
+                options=[('needed', 'Set up'), ('off', 'Leave money out'), ('deferred', 'Decide later')])
+
+
+MONEY_PREFERENCES = 'charges.preferences'
 
 
 def steps(context):
@@ -430,9 +443,15 @@ def steps(context):
         if sid.startswith('diary.') and (guide.get('diary') or {}).get('cards'):
             continue
         if sid == 'charges.responsibility':
-            result.append(dict(id='orientation.money', kind='orientation', substep=sid, title='Your money',
-                question='Choose how you handle quotes, invoices and payments. Nothing is issued during setup.',
-                href='/app/money', anchor='orientation.money'))
+            result.append(money_choice_stop())
+            if guide['decisions'].get(MONEY_CHOICE) == 'needed':
+                result.append(dict(id=MONEY_PREFERENCES, kind='money_preferences', substep=sid, anchor=None,
+                                   title='Documents and responsibilities', href='/app/setup/charges/preferences',
+                                   question='Which documents do you use, and how may BLAM8 help?'))
+        if sid.startswith('charges.') and guide['decisions'].get(MONEY_CHOICE) in ('off', 'deferred'):
+            continue
+        if sid.startswith('charges.') and guide['decisions'].get(MONEY_PREFERENCES) == 'answered':
+            seen_capabilities.add(sub['capability'])
         if sub['capability'] not in seen_capabilities and sub['capability'] != 'time_occupancy':
             result.append(dict(id='relevance.'+sid, kind='relevance', substep=sid,
                 title=sub['label'], question=contract.CAPABILITIES[sub['capability']],
@@ -545,6 +564,8 @@ def steps(context):
         result.insert(index, orientation(context, last_diary))
     final_group = subs[-1]['id'].split('.')[0] if subs else 'charges'
     destination = '/app/setup/' + final_group
+    if guide['decisions'].get(MONEY_CHOICE) in ('off', 'deferred'):
+        destination = '/app/setup/charges/complete'
     if guide['status'] == 'finished':
         destination = '/onboarding/knowledge' if guide.get('final_knowledge') else '/app/'
     result.append(dict(id='finished', kind='finished', substep=None, title='Your setup review',

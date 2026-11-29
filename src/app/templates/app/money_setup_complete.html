@@ -1,0 +1,11 @@
+{% extends "app/base.html" %}
+{% block title %}Setup review · BLAM8{% endblock %}
+{% block heading %}Setup review{% endblock %}
+{% block content %}
+<p>Your setup choices have been saved.</p>
+<form method="post" action="/app/setup/guide/finish-review">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+  <input type="hidden" name="revision" value="{{ revision }}">
+  <button class="rounded-lg bg-brand px-3 py-2 text-white" type="submit">{{ 'Continue to Knowledge' if progress.final_knowledge else 'Finish and open Home' }}</button>
+</form>
+{% endblock %}

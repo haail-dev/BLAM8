@@ -268,12 +268,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         return page
     views={path:view}
     if area.startswith('handoff') or area=='two_diaries':
-        from app import wallet
-        for name in ('list_invoices', 'list_quotes', 'list_pending_invoice_chases'):
-            monkeypatch.setattr(db, name, lambda *a, **kw: [])
-        monkeypatch.setattr(wallet, 'summary', lambda *a, **kw: [])
-        monkeypatch.setattr(dashboard, '_require_invoicing', lambda *a, **kw: None)
-        views['/app/money']=dashboard.money_view
+        from app import onboarding_routes
+        views['/app/setup/charges']=lambda request,ctx:onboarding_routes.group_page(request,'charges',ctx=ctx)
+        views['/app/setup/charges/preferences']=onboarding_routes.money_preferences_page
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/setup/records':lambda request,ctx:onboarding_routes.group_page(request,'records',ctx=ctx),
@@ -345,6 +342,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
             assert j.state()['guide']['current']=='orientation.money'
         elif area=='two_diaries':
+            assert j.state()['money_assistance']['mode'] == 'review'
+            assert j.state()['money_assistance']['documents'] == ['quotes']
             saved={d['label']:d for d in j.state()['diaries'].values()}
             assert sorted(saved)==['Client consultations','Editing & delivery','Weddings']
             assert saved['Weddings']['requirements']==(['Access notes','Venue'] if width==390 else ['Contact number','Venue'])
