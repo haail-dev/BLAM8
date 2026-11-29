@@ -119,6 +119,12 @@
   }
   function syncNextAvailability(){
     var next=document.querySelector('#bc-form .guided-composer-next');
+    if(next && next.hasAttribute('data-diary-next')){
+      var ready=window.Blam8DiaryForm.ready();
+      next.disabled=busy || !ready;
+      next.setAttribute('aria-disabled',String(next.disabled));
+      return;
+    }
     if(next && next.hasAttribute('data-progress-choice')){
       if(!busy)window.Blam8ProgressPicker.sync();
       return;
@@ -152,7 +158,7 @@
     notice.textContent='You still have suggested settings to review. Accept the changes, edit them, or choose Leave to dismiss them.';
   }
   function controlsBusy(on){if(host)document.querySelectorAll('.guided-question button,.guided-navigation button,.guided-composer-next').forEach(function(b){b.disabled=on;});
-    if(!on && document.querySelector('#bc-form [data-record-picker-next],#bc-form [data-field-picker-next],#bc-form [data-progress-choice]'))syncNextAvailability();
+    if(!on && document.querySelector('#bc-form [data-diary-next],#bc-form [data-record-picker-next],#bc-form [data-field-picker-next],#bc-form [data-progress-choice]'))syncNextAvailability();
     document.querySelectorAll('[data-guided-start],[data-guided-entry]').forEach(function(b){b.disabled=on;});}
   function note(text){if(status)status.textContent=text;
     var intro=document.querySelector('[data-guided-intro-status]');if(intro&&!active())intro.textContent=text;}
@@ -203,7 +209,7 @@
     var sectionText=section ? section.group+(section.number?' · Section '+section.number+' of '+section.total:'') : 'Guided setup';
     var formSection=document.querySelector('[data-records-section]');
     if(formSection){
-      formSection.hidden=!(section && state.stop.substep.startsWith('records.') && state.stop.href.split('#')[0]===location.pathname);
+      formSection.hidden=!(section && (state.stop.substep || '').startsWith('records.') && state.stop.href.split('#')[0]===location.pathname);
       if(!formSection.hidden)formSection.textContent=sectionText;
     }
     if(state&&state.stop&&state.stop.substep&&state.progress){
@@ -237,6 +243,8 @@
     var hasGuide=!!(state&&state.guide), running=active();
     document.body.classList.toggle('guided-running',running);
     arrange();
+    var diaryForm=window.Blam8DiaryForm;
+    if(diaryForm)diaryForm.render(running?state:null, running?target():null);
     if(!running)syncNextAvailability();
     if(!hasGuide)return;
     status=el('p',null,'guided-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -438,7 +446,7 @@
     }else if(stop.kind==='finished'){
       actions.appendChild(button(state.guide.final_knowledge?'Continue to Knowledge':'Finish and open Home',function(){action('finish');},true));
     }else if(DISCOVERY.indexOf(stop.kind)!==-1){
-      discovery(stop,actions,secondary);
+      discovery(stop,actions,secondary,placeNext);
     }else{
       var nextLabel=(stop.decision_id||stop.id)==='crm_settings/quiet_days' && decision==='applied' && !state.guide.stages_first?'Next: Pipeline stages':'Next';
       if(diaryFact && !diaryFixedChoice){
@@ -491,6 +499,7 @@
       link.addEventListener('click',function(e){e.preventDefault();navigate();});host.appendChild(link);
       note('The current question is on its owning page. Your position is kept.');
     }
+    if(diaryForm)diaryForm.renderLinks(host);
     if(panel)project(panel.data);
     if(stream&&revealed!==stop.id){
       scrollToQuestion();
@@ -514,7 +523,6 @@
     }).catch(function(){note('');});
   }
   // What the owner typed or ticked survives a repaint (suggestions arrive while they type).
-  var draft={stop:null,picked:{}};
   var DAYS=[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
   var WORDS={'diary.starter':{customers:'Customers ask for it',we_arrange:'We arrange it',both:'Customers ask, or we arrange it',
       from_records:'It follows a date we already keep',internal:'Just us, no customer'},
@@ -673,32 +681,25 @@
     actions.appendChild(button('Add a diary',function(){diaryAction('add_more');}));
     secondary.appendChild(button('Decide later',function(){diaryAction('later');}));
   }
-  function diaries(actions,secondary){
-    var d=state.discovery,existing=el('ul',null,'guided-diary-list');
-    d.diaries.forEach(function(item){var li=el('li',item.label);
-      li.appendChild(button('Remove',function(){diaryAction('remove',{diary:item.id});}));existing.appendChild(li);});
-    if(d.diaries.length){host.appendChild(el('p','Your diaries','guided-section'));host.appendChild(existing);}
-    if(draft.stop!==state.stop.id)draft={stop:state.stop.id,picked:{}};
-    if(d.suggestions.length)host.appendChild(el('p','Suggested from your setup','guided-section'));
-    var boxes=(d.suggestions||[]).map(function(s){
-      var label=el('label',null,'guided-suggestion'),box=el('input');box.type='checkbox';box.value=s.id;
-      box.checked=!!draft.picked[s.label];box.addEventListener('change',function(){draft.picked[s.label]=box.checked;});
-      label.appendChild(box);label.appendChild(el('strong',' '+s.label));label.appendChild(el('span',' — '+s.reason,'guided-why'));
-      host.appendChild(label);return box;});
-    (d.proposed_labels||[]).forEach(function(p){host.appendChild(button('Add “'+p.label+'”',function(){diaryAction('accept_label',{label:p.label});}));});
-    var composer=document.getElementById('bc-input');
-    composer.placeholder='Add diary names or ask a question…';
-    host.appendChild(el('p',boxes.length?'Choose any that fit, or enter your own diary names below.':'Enter one or more diary names below, separated by commas.','guided-why'));
-    actions.appendChild(button('Continue',async function(){
-      var raw=composer.value.trim();
-      var labels=raw.split(/\n|,/).map(function(s){return s.trim();}).filter(Boolean);
-      var picked=boxes.filter(function(b){return b.checked;}).map(function(b){return b.value;});
-      if(!labels.length&&!picked.length&&!d.diaries.length){note('Choose or name at least one diary, or choose Not sure.');return;}
-      if(await diaryAction('choose',{suggestions:picked,labels:labels}))clearSubmittedText(composer,raw);
-    },true));
-    if(!d.diaries.length){
-      secondary.appendChild(button('Not sure',function(){diaryAction('choose',{state:'unknown'});}));
-      secondary.appendChild(button('None of these apply',function(){diaryAction('choose',{state:'not_applicable'});}));
+  function diaries(actions,placeNext){
+    var form=window.Blam8DiaryForm;
+    if(!form){note('Reload the Diary page to choose your diaries.');return;}
+    var offers=form.offers();
+    form.renderChoices(host, diaryAction);
+    var next=button('Next',async function(){
+      if(form.ready())await diaryAction('choose',{suggestions:form.selected()});
+    },true);
+    next.dataset.diaryNext='';
+    placeNext(next,true);
+    form.onSelection=syncNextAvailability;
+    actions.appendChild(button('Help me choose',function(){
+      form.cancelNaming();
+      note('What is something you put on your calendar in a normal week?');
+      document.getElementById('bc-input').focus();
+    }));
+    if(offers.length===1){
+      var ask=host.querySelector('.guided-ask');
+      if(ask)ask.textContent='Would you use a '+offers[0].label+' diary?';
     }
     if(state.guide.diary&&state.guide.diary.suggestions_source!=='model'&&suggesting!==state.stop.id&&!busy){
       suggesting=state.stop.id;
@@ -708,9 +709,9 @@
         .catch(function(){if(suggestRetried!==suggesting){suggestRetried=suggesting;suggesting=null;}});
     }
   }
-  function discovery(stop,actions,secondary){
+  function discovery(stop,actions,secondary,placeNext){
     if(!state.discovery)return;
-    if(stop.kind==='diaries')return diaries(actions,secondary);
+    if(stop.kind==='diaries')return diaries(actions,placeNext);
     if(stop.kind==='profile')return profile(actions,secondary);
     prefillBox(stop);currentAnswer(stop);
     if(state.discovery.prefill && state.discovery.prefill.value!=null)return;
@@ -726,6 +727,10 @@
   function editor(){return document.querySelector('[data-guided-editor="'+CSS.escape(state.stop.page||'')+'"]');}
   function target(){
     var stop=state.stop;
+    if(window.Blam8DiaryForm){
+      var row=window.Blam8DiaryForm.target(stop);
+      if(row)return row;
+    }
     if(stop.entity)return document.querySelector('[data-record-entity="'+CSS.escape(stop.entity)+'"]');
     var specific=document.querySelector('[data-guided-decision="'+CSS.escape(stop.focus_catalogue||stop.decision_id||stop.id)+'"]');
     if(specific)return specific;
@@ -836,10 +841,27 @@
     beforeApply:function(){if((state.knowledge_conflicts||[]).length){note('Resolve the changed Knowledge answer before accepting.');return false;}return confirmDiscard('Accepting this suggestion');},
     changed:async function(){try{await refresh();}catch(e){clear();note(e.message);}},
     turn:async function(question,history){
-      if(busy)throw Error('Wait for the current guide action.');busy=true;
-      try{var result=await request('/turn',{revision:state.revision,stop:state.stop.id,question:question,path:location.pathname,
+      if(busy)throw Error('Wait for the current guide action.');
+      var form=window.Blam8DiaryForm;
+      if(form && state.stop.kind==='diaries' && form.naming()){
+        var saved=await diaryAction('add_names',{labels:question.split(/[,\n]/).map(function(s){return s.trim();}).filter(Boolean)});
+        if(!saved){var input=document.getElementById('bc-input');if(!input.value){input.value=question;input.dispatchEvent(new Event('input',{bubbles:true}));}
+          throw Error(status.textContent || 'Your diary name could not be saved.');}
+        form.cancelNaming();paint();
+        return {reply:'Added to Your diaries. Choose Next when your list is ready.'};
+      }
+      var sections=form?form.sectionNames():[];
+      if(form)form.rememberRequest(question);
+      busy=true;
+      try{var result=await request('/turn',{revision:state.revision,stop:state.stop.id,question:question,path:location.pathname,diary_sections:sections,
         history:history.slice(-12).map(function(t){return {role:t.role,content:String(t.content||'').slice(0,4000)};})});
-        state=result;paint();return result;
+        state=result;paint();
+        if(form){
+          form.rememberRequest(question);
+          form.suggestSections(result.diary_sections || []);
+          form.refreshLinks(host);
+        }
+        return result;
       }finally{busy=false;controlsBusy(false);}
     }};
   api.ready=(async function(){try{await refresh();}catch(_){state=null;note('The guide could not be loaded. Reload to try again; your saved setup is kept.');}

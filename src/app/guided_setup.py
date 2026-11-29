@@ -240,10 +240,11 @@ def discovery_stops(context):
                 question_id=question, diary=diary['id'], scopes=['diary'], answer_kind=spec['kind'],
                 choices=diary_profile.choices(state, diary['id'], question), why=spec['why'],
                 href=DIARY_HREF, anchor=None, required=True))
-    hours = contract.question('diary.hours')
-    stops.append(dict(id=HOURS_STOP, kind='hours', substep='diary.time', title='Your hours',
-        question=hours['text'], why=hours['why'], question_id='diary.hours', scopes=['organisation'],
-        answer_kind='hours', href=DIARY_HREF, anchor=None, required=True))
+    if diary_profile.needs_booking_hours(state):
+        hours = contract.question('diary.hours')
+        stops.append(dict(id=HOURS_STOP, kind='hours', substep='diary.time', title='Your hours',
+            question=hours['text'], why=hours['why'], question_id='diary.hours', scopes=['organisation'],
+            answer_kind='hours', href=DIARY_HREF, anchor=None, required=True))
     stops.append(dict(id=PROFILE_STOP, kind='profile', substep='diary.activities', title='Your diaries',
         question='Here is how I understand your diaries. Is that right?',
         why='Nothing is set up until you confirm. Settings questions follow only for diaries that can be set up.',
@@ -266,7 +267,7 @@ def discovery_cursor(state):
         if question:
             return 'diary.ask.'+diary['id']+'.'+question.split('.', 1)[1]
     hours = _answer(state, 'diary.hours')
-    if not hours or hours['state'] == 'unanswered':
+    if diary_profile.needs_booking_hours(state) and (not hours or hours['state'] == 'unanswered'):
         return HOURS_STOP
     return PROFILE_STOP
 
@@ -614,7 +615,11 @@ def describe(context):
     from app import record_field_picker
     picker_phase = progress_picker_phase(context)
     goal = context['config'].get('goals') if picker_phase == 'stages' else None
-    return dict(section=section, progress_picker=picker_phase, progress_goal=goal if isinstance(goal, str) else None, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
+    summary = None
+    if stop['kind'] not in DISCOVERY and (stop.get('substep') or '').startswith('diary.'):
+        from app import diary_profile
+        summary = diary_profile.profile(context['state'], context['modules'], (guide.get('diary') or {}).get('date_sources', []))
+    return dict(section=section, diary_summary=summary, progress_picker=picker_phase, progress_goal=goal if isinstance(goal, str) else None, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
         field_review=field_review, finish_progress=can_finish_progress(context,stop,sequence[index+1:]), progress=[dict(key=g['key'], done=g['done']) for g in groups],
         unresolved=[dict(id=s['id'],title=s['question'] if s['kind'] in ('fact', 'need', 'relevance') else s['title'])
                     for s in sequence if s['id'] in unresolved],
@@ -668,7 +673,7 @@ def discovery_view(context, guide, stop):
         prefill=prefill,
         date_sources=[dict(id=d['id'], label=d['label']) for d in date_sources] + [
             dict(id='not_recorded', label='A date we don’t record yet')],
-        profile=diary_profile.profile(state, context['modules'], date_sources) if stop['kind'] in ('profile', 'diaries') else None,
+        profile=diary_profile.profile(state, context['modules'], date_sources),
         gaps=saved.get('gaps', []))
 
 

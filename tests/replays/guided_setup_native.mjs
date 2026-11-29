@@ -184,7 +184,7 @@ try{
    await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    // Discovery runs on the real Diary settings page, under its own heading.
-   assert.equal(await evaluate(`document.querySelector('[data-onboarding-heading]').textContent`),'Diary settings');
+   assert.equal(await evaluate(`document.querySelector('[data-onboarding-heading]').textContent`),'Your diaries');
    assert(!await evaluate(`document.querySelector('.guided-context')`));
    // The owner can drag the assistant taller; the guide keeps that size on its next page.
    const sheet=()=>evaluate(`Math.round(document.querySelector('#bc-panel').getBoundingClientRect().height)`);
@@ -205,7 +205,24 @@ try{
    assert(Math.abs(await sheet()-dragged)<=2,JSON.stringify({dragged,next:await sheet()}));
    // Answers first: name a diary, describe it with the controls, give hours, confirm.
    assert(!await evaluate('document.querySelector(".guided-question textarea")'));
-   await type('#bc-input','Inspections');await button('Continue');
+   assert(await evaluate('document.querySelector("#bc-form [data-diary-next]").disabled'));
+   await until('document.querySelector("[data-diary-list] [data-diary-offer]")');
+   await click('[data-diary-list] [data-diary-offer]');
+   assert(await evaluate('document.querySelector(".guided-question [data-diary-offer]").checked && !document.querySelector("[data-diary-next]").disabled'));
+   await click('.guided-question [data-diary-offer]');
+   assert(await evaluate('!document.querySelector("[data-diary-list] [data-diary-offer]").checked && document.querySelector("[data-diary-next]").disabled'));
+   assert(!await evaluate('document.querySelector("#diary-native-settings").checkVisibility()'));
+   await type('#bc-input','How do I set a guest limit across two rooms?');await key('Enter','Enter',13);
+   await until('document.querySelector(".guided-question .diary-setting-links")?.innerText.includes("Party size")');
+   await button('Party size');
+   assert(await evaluate('document.querySelector("[name=party_enabled]").checkVisibility() && document.querySelector("[data-diary-next]").disabled'));
+   await button('All Diary settings');
+   assert(await evaluate('document.querySelector("#diary-native-settings").checkVisibility()'));
+   await button('Back to guided settings');
+   await click('[data-diary-list] [data-name-diary]');
+   await type('#bc-input','Inspections');await key('Enter','Enter',13);
+   await until('document.querySelector("[data-diary-list]").innerText.includes("Inspections") && !document.querySelector("[data-diary-next]").disabled');
+   await click('#bc-form [data-diary-next]');
    await until('document.querySelector(".guided-title")?.textContent==="Inspections"');
    const answerText=async(text)=>{await type('#bc-input',text);await button('Use answer');};
    const stopNow=()=>evaluate('Blam8GuidedSetup.currentStop()');
@@ -568,6 +585,7 @@ try{
  // Real follower restore retains unrelated local work and never restores a
  // projected value as an approved native value.
  const originalBuffer=await evaluate('document.querySelector("[name=buffer_minutes]").value');
+ await button('All Diary settings');
  await type('[name=buffer_minutes]','10');await key('Tab','Tab',9);await evaluate('Blam8DeviceSync.flush()');
  await cdp('Page.reload',{},follower);
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[name=buffer_minutes]")?.value==="10"',follower);

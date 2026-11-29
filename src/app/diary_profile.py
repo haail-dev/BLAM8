@@ -119,6 +119,11 @@ def choices(state, identity, question):
     return spec['choices']
 
 
+def needs_booking_hours(state):
+    diaries = contract.active_diaries(state)
+    return not diaries or any((answer(state, diary['id'], 'diary.starter') or {}).get('value') != 'from_records' for diary in diaries)
+
+
 def next_question(state, identity):
     for question in applicable(state, identity):
         found = answer(state, identity, question)
@@ -247,5 +252,7 @@ def profile(state, modules, date_sources=()):
     found = state['answers'].get(key_for('diary.hours', 'organisation', 'organisation'))
     hours = found['value'] if found and found['state'] == 'answered' else None
     summary = 'No fixed weekly hours.' if found and found['state'] == 'not_applicable' else describe_hours(hours)
+    if not found and not needs_booking_hours(state):
+        summary = 'These diaries follow dates in your records.'
     return dict(diaries=lines, hours=summary,
                 hours_state=found['state'] if found else OPEN)

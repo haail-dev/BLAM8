@@ -46,6 +46,7 @@ class Turn(BaseModel):
     revision: int = Field(strict=True, ge=0)
     stop: str = Field(max_length=120)
     question: str = Field(min_length=1, max_length=4000)
+    diary_sections: list[str] = Field(default_factory=list, max_length=64)
     path: str = Field(max_length=200)
     history: list[HistoryTurn] = Field(default_factory=list, max_length=12)
 
@@ -577,6 +578,8 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
                     card = (context['config'].get('setup_cards') or {}).get(stop['page'])
                     if (pending and state['proposals'][pending['proposal']]['status'] == 'proposed') or pending_lines(stop, card):
                         raise ValueError('Review the outstanding suggested settings. Accept the changes or choose Leave to dismiss them.')
+                if body.operation == 'next' and stop['kind'] == 'diaries' and not contract.active_diaries(state):
+                    raise ValueError('Choose or name a diary before moving on.')
                 if body.operation == 'next' and stop['kind'] in ('diaries', 'profile') and not guide._answer(state, stop['question_id']):
                     raise ValueError('Choose your diaries, or say you’re not sure, before moving on.' if stop['kind'] == 'diaries'
                                      else 'Confirm your diaries, or choose Decide later, before moving on.')
@@ -645,7 +648,7 @@ class DiaryAction(BaseModel):
     model_config = ConfigDict(extra='forbid')
     revision: int = Field(strict=True, ge=0)
     stop: str = Field(max_length=200)
-    operation: Literal['choose', 'accept_label', 'rename', 'remove', 'order', 'answer', 'accept_prefill',
+    operation: Literal['choose', 'add_names', 'accept_label', 'rename', 'remove', 'order', 'answer', 'accept_prefill',
                        'dismiss_prefill', 'confirm', 'later', 'edit', 'add_more']
     diary: str | None = Field(default=None, max_length=64)
     label: str | None = Field(default=None, max_length=120)
@@ -741,6 +744,11 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                 if not contract.active_diaries(state):
                     raise ValueError('Choose at least one diary, or say you’re not sure.')
                 _list_answer(state, ctx.user_id)
+        elif op == 'add_names':
+            if stop['kind'] != 'diaries' or not body.labels:
+                raise ValueError('Enter a diary name on the diaries question.')
+            for label in body.labels:
+                diary_profile.create(state, label, ctx.user_id, provenance='owner_typed')
         elif op == 'accept_label':
             proposed = next((p for p in saved.get('proposed_labels', []) if p['label'] == body.label), None)
             if not proposed:
@@ -792,7 +800,7 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                 waiting = [d['label'] for d in contract.active_diaries(state) if not diary_profile.profiled(state, d['id'])]
                 if waiting:
                     raise ValueError('Answer, or mark as not sure, the questions for: ' + ', '.join(waiting) + '.')
-                if not guide._answer(state, 'diary.hours'):
+                if diary_profile.needs_booking_hours(state) and not guide._answer(state, 'diary.hours'):
                     raise ValueError('Answer the hours question first, or mark it as not sure.')
             _confirm_profile(ctx, context, state, 'answered' if op == 'confirm' else 'deferred')
             sequence = guide.steps({**context, 'state': state})
@@ -807,7 +815,7 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
         elif op == 'add_more':
             state['guide']['current'] = guide.DIARIES_STOP
             state['guide']['question_revision'] += 1
-        if op not in ('confirm', 'later', 'edit', 'add_more'):
+        if op not in ('confirm', 'later', 'edit', 'add_more', 'add_names') and not (op in ('remove', 'accept_label') and stop['kind'] == 'diaries'):
             diary_discovery.move_on(state)
         diary_discovery.refresh(context, state)
     except (ValueError, KeyError) as exc:
@@ -920,22 +928,30 @@ async def discovery_turn(ctx, context, body, stop):
     pack = setup_context.build(context)
     history = concierge.sanitize_history([t.model_dump() for t in body.history], 12, 4000)
     try:
-        data, msg = await diary_discovery.interpret(ctx.tenant_id, stop, body.question, history, pack, context['state'])
+        sections = [name for name in body.diary_sections if 0 < len(name) <= 80]
+        data, msg = await diary_discovery.interpret(ctx.tenant_id, stop, body.question, history, pack, context['state'],
+                                                   sections=sections)
         usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
     except Exception:
         return dict(**guide.describe(context), fallback=True,
                     reply='I couldn’t interpret that just now. Your reply is kept. You can answer with the options shown.')
     latest = context_for(ctx, body.revision)
+    returned = data.get('diary_sections')
+    requested = [name for name in sections if isinstance(returned, list) and name in returned]
+    if requested and not (data.get('answers') or data.get('new_diaries')):
+        return dict(**guide.describe(latest), diary_sections=requested, fallback=False,
+                    reply=str(data.get('reply') or 'Choose a setting to review it.')[:600])
     state = deepcopy(latest['state'])
     text, _ = diary_discovery.apply(state, stop, data, body.question, ctx.user_id,
                                     (state['guide'].get('diary') or {}).get('date_sources', []))
-    diary_discovery.move_on(state)
+    if stop['kind'] != 'diaries':
+        diary_discovery.move_on(state)
     diary_discovery.refresh({**context, 'state': state}, state)
     output = save(ctx, latest, state)
     model_reply = ' '.join(str(data.get('reply') or '').split())[:600]
     reply = (text + (' ' + model_reply if model_reply else '')).strip() if text else (
         model_reply or 'I didn’t find an answer in that. You can answer with the options shown.')
-    return dict(**output, reply=reply, fallback=False)
+    return dict(**output, reply=reply, diary_sections=requested, fallback=False)
 
 
 def reuse_confirmed_answers(ctx, context, state):

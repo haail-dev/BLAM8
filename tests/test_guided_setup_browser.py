@@ -83,6 +83,18 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 return [dict(days=9, reason='Follow up after nine days.')]
             return [dict(label='Request received', stage_type='active', reason='Track new requests.')]
         monkeypatch.setattr(setup_draft, 'progress_options', progress_options)
+        from app import diary_discovery
+        from types import SimpleNamespace
+        async def calendar_options(*args):
+            return ([dict(id='s1', label='Site visits', reason='You inspect equipment.', signal_ids=['business:brief'], seed={})],
+                    SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
+        async def calendar_help(*args, sections=()):
+            assert 'Party size' in sections and 'Resource types' in sections
+            return (dict(reply='Is the guest limit shared across rooms?', answers=[], new_diaries=[],
+                         diary_sections=['Party size', 'Resource types']),
+                    SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
+        monkeypatch.setattr(diary_discovery, 'suggest', calendar_options)
+        monkeypatch.setattr(diary_discovery, 'interpret', calendar_help)
         # Exercise the actual incomplete-intake condition. Only the guided
         # orientation may render the Diary before its later intake step.
         monkeypatch.setattr(dashboard,'_intake_configured',lambda ctx:False)

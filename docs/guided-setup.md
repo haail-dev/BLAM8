@@ -212,7 +212,10 @@ can use the owner's business brief, goals, saved services and record dates to
 explain each suggestion. Four kinds of stop precede the settings:
 
 1. **Your diaries.** The owner picks suggested diaries or names their own (up to
-   eight), or says they are not sure or keep none. Each suggestion shows the
+   eight). The form and assistant share the selection. Add my own uses the
+   existing composer and saves a name on the picker. Next beside the composer
+   opens the first question once a diary is selected or named. Help me choose
+   invites an example. Owners can defer the whole area at the Diary choice. Each suggestion shows the
    fact it rests on; suggestions that cite no trusted fact are dropped, and a
    fallback list uses saved services, record dates and an explicit booking goal
    when the model is unavailable. A selected service can supply an example entry;
@@ -222,8 +225,8 @@ explain each suggestion. Four kinds of stop precede the settings:
    them irrelevant: an example, who starts it, the record date it follows, what
    it takes up and how many at once, how its time is set and how long, whether
    it repeats, and whether anyone outside the team must agree.
-3. **Hours.** Working and contact hours are always asked, whatever else was
-   answered, in 15-minute steps. Overnight hours are refused with their reason.
+3. **Hours.** The guide skips working and contact hours when every diary follows a record date.
+   For other uses it asks about hours in 15-minute steps. Overnight hours are refused with their reason.
 4. **Profile.** One plain line per diary with a code-owned support state: ready
    to set up, shown from records, noted for later (with the reason), not
    available on this account, or not decided yet. Confirming it replaces the
@@ -245,6 +248,13 @@ answers in one revision and writes the reply from what was saved. Hours from a
 message stay a proposal to confirm, a different answer to an answered question
 is offered as a change, and a diary name the owner did not use is offered for
 them to add. Diary answers use their own `diary` scope.
+
+During discovery the form shows the owner's diaries and their answers. Relevant
+native settings open as the questions move on. All Diary settings exposes the
+full editor for the account. A request for a particular setting can open its
+native row with the original settings controls. Discuss in full settings pauses
+the guide at its saved question and takes the owner's request into settings chat.
+Diary descriptions are per diary. Booking settings can be shared across diaries.
 
 After the profile, customer-booking settings appear only for a bookable diary.
 A diary the business arranges gets hours, capacity, resources and slots. Diaries

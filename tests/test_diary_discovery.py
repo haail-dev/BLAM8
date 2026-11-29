@@ -75,6 +75,52 @@ def test_booking_goal_offers_a_diary_before_settings(at_discovery):
     assert not state['diaries']
 
 
+def test_saved_services_can_share_one_suggested_calendar():
+    from app import diary_discovery
+    pack = dict(date_sources=[], signals=[
+        dict(kind='goal', id='business:goals', text='Manage bookings'),
+        dict(kind='service', id='s1', value=dict(name='Full day')),
+        dict(kind='service', id='s2', value=dict(name='Half day'))])
+    options = diary_discovery.fallback_suggestions(pack, {'diaries': {}})
+    assert [s['label'] for s in options] == ['Customer bookings']
+    assert 'Full day, Half day' in options[0]['reason']
+
+
+def test_mixed_diaries_keep_hours_for_the_booking_calendar(at_discovery):
+    j = at_discovery
+    j.diary('choose', labels=['Renewals', 'Appointments'])
+    for value in ('A renewal date', 'from_records', 'not_recorded', 'A consultation', 'customers',
+                  ['people'], 1, 'set_time', {'amount': 1, 'unit': 'hours'}, 'no', 'no'):
+        j.diary('answer', state='answered', value=value)
+    assert stop(j)['stop']['id'] == guided_setup.HOURS_STOP
+
+
+def test_names_stay_on_picker_until_next(at_discovery):
+    j = at_discovery
+    added = j.diary('add_names', labels=['Visits', 'Renewals']).json()
+    assert added['stop']['id'] == guided_setup.DIARIES_STOP
+    assert [d['label'] for d in stop(j)['discovery']['diaries']] == ['Visits', 'Renewals']
+    assert not added['discovery']['answer']
+    j.diary('remove', diary=added['discovery']['diaries'][1]['id'])
+    assert stop(j)['stop']['id'] == guided_setup.DIARIES_STOP
+    assert j.diary('choose').json()['stop']['question_id'] == 'diary.example'
+
+
+def test_requested_settings_offer_only_rendered_editors(at_discovery, monkeypatch):
+    j = at_discovery
+    before = j.state()
+    calls = scripted(monkeypatch, dict(reply='Is that limit shared across both rooms?', answers=[],
+        new_diaries=[], diary_sections=['Resource types', 'Party size', 'Unknown section']))
+    r = j.http.post('/app/setup/guide/turn', json=dict(revision=before['revision'],
+        stop=guided_setup.DIARIES_STOP, path='/app/diary/settings', history=[],
+        question='Two rooms with twelve guests. How do I set the limit?',
+        diary_sections=['Resource types', 'Party size']))
+    assert r.status_code == 200, r.text
+    assert r.json()['diary_sections'] == ['Resource types', 'Party size']
+    assert j.state() == before
+    assert calls[0]['output_config']['format']['schema']['properties']['diary_sections']['items']['enum'] == ['Resource types', 'Party size']
+
+
 def scripted(monkeypatch, *replies):
     """Synthetic structured model replies, in order; an Exception entry raises."""
     calls, queue = [], list(replies)
@@ -177,7 +223,8 @@ def test_free_text_on_the_diaries_question_names_diaries_only_from_owner_words(a
     assert 'Noted a new diary: Repair visits.' in out['reply'] and 'Add it if that’s right' in out['reply']
     assert state['guide']['current'] == 'diary.discover.diaries'  # the list is not chosen yet
     j.diary('accept_label', label='Compliance calendar')
-    assert len(j.state()['diaries']) == 2 and j.state()['guide']['current'].startswith('diary.ask.')
+    assert len(j.state()['diaries']) == 2 and j.state()['guide']['current'] == guided_setup.DIARIES_STOP
+    assert j.diary('choose').json()['stop']['id'].startswith('diary.ask.')
 
 
 def test_controls_follow_the_skip_rules_and_reach_the_profile(at_discovery):
@@ -190,14 +237,13 @@ def test_controls_follow_the_skip_rules_and_reach_the_profile(at_discovery):
     assert stop(j)['discovery']['date_sources'][-1] == dict(id='not_recorded', label='A date we don’t record yet')
     j.diary('answer', state='answered', value='requirement_group:nope:x', expected=400)
     j.diary('answer', state='answered', value='not_recorded')
-    assert stop(j)['stop']['id'] == 'diary.ask.hours'
-    j.diary('answer', state='answered', value={'working': {'fri': ['22:00', '02:00']}}, expected=400)
-    j.diary('answer', state='answered', value={'working': WEEK, 'contact_same': True})
     d = stop(j)
     assert d['stop']['id'] == 'diary.profile'
     line = d['discovery']['profile']['diaries'][0]
     assert line['line'] == 'follows a date you don’t record yet' and line['support'] == 'from_records'
-    assert d['discovery']['profile']['hours'].startswith('Hours: Monday to Friday, 09:00 to 16:00.')
+    assert 'follow dates' in d['discovery']['profile']['hours']
+    j.diary('confirm')
+    assert key('diary.hours', 'organisation', 'organisation') not in j.state()['answers']
 
 
 def test_confirming_an_unbookable_profile_skips_booking_settings(at_discovery):
@@ -228,6 +274,7 @@ def test_a_ready_profile_opens_only_the_settings_it_needs(at_discovery, starter,
     j.diary('choose', labels=['Work'])
     for value in ('One job', starter, occupies, 2, shape, {'amount': 1, 'unit': 'days'}, 'no', 'no'):
         j.diary('answer', state='answered', value=value)
+    j.diary('answer', state='answered', value={'working': {'fri': ['22:00', '02:00']}}, expected=400)
     j.diary('answer', state='answered', value={'working': WEEK, 'contact_same': True})
     j.diary('confirm')
     state = j.state()
