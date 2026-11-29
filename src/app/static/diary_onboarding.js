@@ -159,6 +159,47 @@
         v['diary.occupies']?.includes('nothing')) return false;
     return ['customers','we_arrange','both'].includes(v['diary.starter']) ? true : null;
   }
+  function suggestedValue(field) {
+    const value=field.suggestion;
+    if(field.kind==='reference')return state.discovery.date_sources.find(s=>s.id===value)?.label || value;
+    if(field.kind==='length')return value.unit==='depends' ? value.detail : value.amount+' '+value.unit;
+    const label=v=>words[field.key]?.[v] || String(v);
+    return Array.isArray(value) ? value.map(label).join(', ') : label(value);
+  }
+  function showSuggestions(box) {
+    box.replaceChildren();
+    const card=state.discovery.card, requirements=state.stop.kind==='diary_requirements';
+    const entries=element('dl');
+    const add=(label,value,source)=>{
+      entries.append(element('dt',label));
+      const detail=element('dd',value);
+      if(source)detail.append(element('small',source));
+      entries.append(detail);
+    };
+    if(requirements){
+      const chosen=(edits.get('requirements') ?? card.requirements.join('\n')).split('\n').map(s=>s.trim().toLowerCase());
+      const available=card.requirement_suggestions.filter(s=>!chosen.includes(s.toLowerCase()));
+      if(available.length)add('Details you could ask for',available.join(', '));
+    }else{
+      const current=values();
+      for(const field of card.fields){
+        if(field.value!=null || field.suggestion==null || edits.has(field.key) || !visible(field.key,current))continue;
+        add(field.label,suggestedValue(field),field.suggestion_source==='conversation' ? 'From your Diary answers' : 'From your setup');
+      }
+      if(!edits.has('services') && card.takes_bookings==null && bookingValue(current)===true){
+        const selected=card.services.filter(name=>card.selected_services.includes(name));
+        if(selected.length)add('Services booked here',selected.join(', '),'From your setup');
+      }
+    }
+    box.hidden=!entries.childElementCount;
+    if(box.hidden)return;
+    box.append(element('strong','Suggestions for '+state.stop.title),entries,
+      element('p',requirements ? 'Add the ones you need in the open diary.' : 'These are filled in on the form. Edit them there or choose Next to save.'));
+  }
+  function refreshSuggestions() {
+    const box=document.querySelector('[data-diary-suggestions]');
+    if(box && state?.discovery?.card)showSuggestions(box);
+  }
   function rowsChanged() {
     const v=values(), booking=bookingValue(v);
     list.querySelectorAll('[data-card-key]').forEach(n=>{n.hidden=!visible(n.dataset.cardKey,v);});
@@ -166,6 +207,7 @@
     if(select)select.value=booking==null?'':String(booking);
     const services=list.querySelector('[data-card-services]');
     if(services)services.hidden=booking!==true;
+    refreshSuggestions();
   }
   function fieldRow(field) {
     const row=element('div','', 'diary-card-field'), label=element('label',field.label);
@@ -215,7 +257,7 @@
       const label=element('label','Details required before confirming');
       const area=element('textarea');area.rows=4;area.placeholder='One requirement per line';
       area.value=edits.get('requirements') ?? data.requirements.join('\n');
-      area.oninput=()=>edits.set('requirements',area.value);
+      area.oninput=()=>{edits.set('requirements',area.value);refreshSuggestions();};
       label.append(area);card.append(label);
       for(const hint of data.requirement_suggestions)card.append(control('+ '+hint,()=>{
         const lines=area.value.split(/\n/).map(s=>s.trim()).filter(Boolean);
@@ -236,7 +278,7 @@
       for(const name of data.services){
         const label=element('label'), box=element('input');box.type='checkbox';box.value=name;
         box.checked=(edits.get('services') || data.selected_services).includes(name);
-        box.onchange=()=>edits.set('services',[...links.querySelectorAll('input:checked')].map(b=>b.value));
+        box.onchange=()=>{edits.set('services',[...links.querySelectorAll('input:checked')].map(b=>b.value));refreshSuggestions();};
         label.append(box,document.createTextNode(' '+name));links.append(label);
       }
       card.append(links);
@@ -407,7 +449,7 @@
     container.append(links);
   }
   const api = window.Blam8DiaryForm = {
-    active:()=>!!state, render, ready, submitCard, offers, selected, selectedLabels, reviewRequest, cardTitle, cardQuestion, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
+    active:()=>!!state, render, ready, submitCard, showSuggestions, offers, selected, selectedLabels, reviewRequest, cardTitle, cardQuestion, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
     suggestSections(names){suggested=[...new Set([...suggested,...names.filter(n=>sectionNames().includes(n))])];},
     naming:()=>addingName, cancelNaming(){setNaming(false);},
     renderChoices(host, act){

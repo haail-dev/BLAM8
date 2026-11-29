@@ -215,7 +215,9 @@ The Diary guide stays on the settings page through three sections.
 2. **Time and availability.** Each diary expands in selection order. Review the
    suggested values, enter your own settings, or leave a detail for later. Choose
    whether this diary takes customer bookings. A booking diary can cover several
-   saved services. Each service can be linked to one diary. Next saves the card.
+   saved services. The assistant shows suggested fields beside the current
+   question, identifies earlier Diary answers, and mirrors edits in the form.
+   Each service can be linked to one diary. Next saves the card.
 3. **Booking requirements.** Only diaries that take bookings open for review.
    The others appear muted. Add a suggested detail or write a requirement on its
    own line. Next saves requirements for that diary. An empty list is valid.

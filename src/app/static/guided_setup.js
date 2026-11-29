@@ -747,11 +747,10 @@
           })
           .catch(()=>{});
       }
-      actions.appendChild(button('Review '+stop.title,function(){
-        document.body.classList.add('guided-page-expanded');sheet(null);fit();
-        const card=document.querySelector('[data-diary-list] details[open]');
-        if(card){card.querySelector('summary').focus();card.scrollIntoView({block:'nearest'});}
-      }));
+      const summary=el('section',null,'diary-chat-suggestions');
+      summary.dataset.diarySuggestions='';
+      host.appendChild(summary);
+      window.Blam8DiaryForm.showSuggestions(summary);
       placeNext(button('Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
       return;
     }

@@ -97,6 +97,9 @@ try{
    await until('document.querySelector(".guided-title")?.textContent==="Setting up Weddings · 1 of 3"');
    assert.equal(await evaluate(`document.querySelector('.diary-summary[aria-current="step"] [data-card-key="diary.capacity"] input')?.value`),'1');
    assert(!(await evaluate('document.querySelector("[data-diary-selection-hint]")')));
+   await until('document.querySelector("[data-diary-suggestions]")?.innerText.includes("From your Diary answers")');
+   assert(await evaluate('document.querySelector("[data-diary-suggestions]").innerText.includes("Suggestions for Weddings")'));
+   assert(!(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Review Weddings")')));
    await reviewBookingDiary('Weddings', true);
    await reviewBookingDiary('Editing & delivery', false);
    await reviewBookingDiary('Client consultations', false);
