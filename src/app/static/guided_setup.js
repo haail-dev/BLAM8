@@ -244,6 +244,7 @@
     ensureHost();if(!host)return;
     var oldNext=document.querySelector('#bc-form .guided-composer-next');
     if(oldNext)oldNext.remove();
+    document.querySelector('[data-diary-selection-hint]')?.remove();
     var previousField=host.querySelector('.guided-answer-field .guided-direct-answer');
     host.replaceChildren();
     var hasGuide=!!(state&&state.guide), running=active();
@@ -688,17 +689,31 @@
     actions.appendChild(button('Add a diary',function(){diaryAction('add_more');}));
     secondary.appendChild(button('Decide later',function(){diaryAction('later');}));
   }
+  async function startDiaryReview(label){
+    var form=window.Blam8DiaryForm;
+    if(!form.ready())return false;
+    return diaryAction('choose',{suggestions:form.selected(),cards:true,label:label || null});
+  }
   function diaries(placeNext){
     var form=window.Blam8DiaryForm;
     if(!form){note('Reload the Diary page to choose your diaries.');return;}
     var offers=form.offers();
     form.renderChoices(host, diaryAction);
-    var next=button('Next',async function(){
-      if(form.ready())await diaryAction('choose',{suggestions:form.selected(),cards:true});
-    },true);
+    var next=button('Next',()=>startDiaryReview(),true);
     next.dataset.diaryNext='';
     placeNext(next,true);
-    form.onSelection=syncNextAvailability;
+    var hint=el('p',null,'diary-selection-hint');
+    hint.dataset.diarySelectionHint='';
+    hint.setAttribute('role','status');
+    document.getElementById('bc-form').before(hint);
+    form.onSelection=function(){
+      var names=form.selectedLabels();
+      hint.hidden=!names.length;
+      hint.textContent=names.length ? 'You’ve chosen '+new Intl.ListFormat('en-GB').format(names)+
+        '. Add another diary, or choose Next to set up '+names[0]+'.' : '';
+      syncNextAvailability();
+    };
+    form.onSelection();
     if(offers.length===1){
       var ask=host.querySelector('.guided-ask');
       if(ask)ask.textContent='Would you use a '+offers[0].label+' diary?';
@@ -715,6 +730,11 @@
     if(!state.discovery)return;
     if(stop.kind==='diaries')return diaries(placeNext);
     if(state.discovery.card){
+      if(stop.kind==='diary_card'){
+        host.querySelector('.guided-title').textContent=window.Blam8DiaryForm.cardTitle();
+        const ask=host.querySelector('.guided-ask');
+        if(ask)ask.textContent=window.Blam8DiaryForm.cardQuestion();
+      }
       if(suggesting!==stop.id){
         suggesting=stop.id;
         request('/diary/suggest',{revision:state.revision,stop:stop.id,operation:'suggest'})
@@ -722,7 +742,7 @@
             if(!busy && state.stop.id===stop.id && next.revision===state.revision &&
                JSON.stringify(state.discovery.card)!==JSON.stringify(next.discovery.card)){
               state.discovery.card=next.discovery.card;
-              window.Blam8DiaryForm.render(state,null,WORDS);
+              paint();
             }
           })
           .catch(()=>{});
@@ -884,12 +904,21 @@
         if(!saved){var input=document.getElementById('bc-input');if(!input.value){input.value=question;input.dispatchEvent(new Event('input',{bubbles:true}));}
           throw Error(status.textContent || 'Your diary name could not be saved.');}
         form.cancelNaming();paint();
-        return {reply:'Added to Your diaries. Choose Next when your list is ready.'};
+        return {reply:'Added to Your diaries.'};
+      }
+      if(form && state.stop.kind==='diaries'){
+        var review=form.reviewRequest(question);
+        if(review){
+          if(!form.ready())return {reply:'Choose or name a diary first so I can open its settings.'};
+          if(!await startDiaryReview(review.label))throw Error(status.textContent || 'Review your diary list and try again.');
+          return {reply:'The settings for '+state.stop.title+' are open.'};
+        }
       }
       var sections=form?form.sectionNames():[];
       if(form)form.rememberRequest(question);
       busy=true;
       try{var result=await request('/turn',{revision:state.revision,stop:state.stop.id,question:question,path:location.pathname,diary_sections:sections,
+        diary_suggestions:form && state.stop.kind==='diaries' ? form.selected() : [],
         history:history.slice(-12).map(function(t){return {role:t.role,content:String(t.content||'').slice(0,4000)};})});
         state=result;paint();
         if(form){

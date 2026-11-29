@@ -130,7 +130,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                                'Your editing diary tracks when the photographs need to be ready and '
                                'when each gallery is due for delivery. Who enters each wedding after the couple confirms?',
                          new_diaries=[dict(label='Weddings', example=None),
-                                      dict(label='Editing & delivery', example=None)], answers=[]),
+                                      dict(label='Editing & delivery', example=None)],
+                         answers=[dict(diary='Weddings',question='diary.capacity',state='answered',value_json='1')]),
                     usage)
         monkeypatch.setattr(diary_discovery, 'suggest', options)
         monkeypatch.setattr(diary_discovery, 'interpret', two_diaries)

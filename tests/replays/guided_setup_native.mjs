@@ -65,10 +65,11 @@ try{
    assert(await evaluate('!document.querySelector(".guided-navigation").checkVisibility()'));
    await type('#bc-input','I have two diaries and get lost sometimes.');
    await key('Enter','Enter',13);
-   await until('document.querySelector("#bc-messages").textContent.includes("What goes in the first diary?")');
+   await until('document.querySelector("#bc-messages").textContent.includes("What would you like to keep a diary for?")');
    await type('#bc-input','My Weddings diary holds one wedding per date. I also track editing and gallery deadlines.');
    await key('Enter','Enter',13);
-   await until('document.querySelector("#bc-messages").innerText.includes("Who enters each wedding")');
+   await until('document.querySelector("[data-diary-selection-hint]")?.textContent.includes("choose Next to set up Weddings")');
+   assert(!(await evaluate('document.querySelector("#bc-messages").innerText.includes("Who enters each wedding")')));
    await until(`(() => {
      const replies = document.querySelectorAll('#bc-messages [data-bc-role="assistant"]');
      const reply = replies[replies.length-1].getBoundingClientRect();
@@ -89,7 +90,13 @@ try{
    await click('[data-diary-list] [data-name-diary]');
    await type('#bc-input','Client consultations');await key('Enter','Enter',13);
    await until('document.querySelector("[data-diary-list]").innerText.includes("Client consultations")');
-   await button('Next');
+   assert((await evaluate('document.querySelector("[data-diary-selection-hint]").textContent')).includes('Weddings, Editing & delivery and Client consultations'));
+   if(+widthText===390){
+     await type('#bc-input','That’s all');await key('Enter','Enter',13);
+   }else await button('Next');
+   await until('document.querySelector(".guided-title")?.textContent==="Setting up Weddings · 1 of 3"');
+   assert.equal(await evaluate(`document.querySelector('.diary-summary[aria-current="step"] [data-card-key="diary.capacity"] input')?.value`),'1');
+   assert(!(await evaluate('document.querySelector("[data-diary-selection-hint]")')));
    await reviewBookingDiary('Weddings', true);
    await reviewBookingDiary('Editing & delivery', false);
    await reviewBookingDiary('Client consultations', false);

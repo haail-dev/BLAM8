@@ -179,8 +179,14 @@ async def interpret(tenant_id, stop, text, history, pack, state, *, sections=())
                                                 + [dict(id='not_recorded', label='A date we don’t record yet')], ensure_ascii=False)
               + '\nDIARY CONTEXT: ' + json.dumps(setup_context.model_view(pack, 'diary'), ensure_ascii=False))
     schema = INTERPRET_SCHEMA
-    if stop['kind'] in ('diary_card', 'diary_requirements'):
-        system += ('\nOnly discuss the open diary. Supply suggestions for owner review. Never add a diary here. '
+    if stop['kind'] == 'diaries':
+        system += ('\nHelp the owner identify the diaries to include. Extract volunteered details as suggestions for review. '
+                   'Ask only about the list. Individual settings questions belong on the open diary card.')
+    elif stop['kind'] in ('diary_card', 'diary_requirements'):
+        hints = (state['guide'].get('diary', {}).get('prefills') or {}).get(stop.get('diary'), {})
+        system += '\nCurrent suggestions on this card: ' + json.dumps(
+            {key: hint.get('value') for key, hint in hints.items()}, ensure_ascii=False)
+        system += ('\nOnly discuss the open diary. Supply suggestions for owner review. Acknowledge what the owner supplied and let the card ask for the next missing detail. Never add a diary here. '
                    'For a booking requirement, suggest short names for the details the business needs from its customer. '
                    'Reuse the work described in the context and avoid facts already on file.')
         if stop['kind'] == 'diary_requirements':
