@@ -688,7 +688,7 @@
     actions.appendChild(button('Add a diary',function(){diaryAction('add_more');}));
     secondary.appendChild(button('Decide later',function(){diaryAction('later');}));
   }
-  function diaries(actions,placeNext){
+  function diaries(placeNext){
     var form=window.Blam8DiaryForm;
     if(!form){note('Reload the Diary page to choose your diaries.');return;}
     var offers=form.offers();
@@ -699,11 +699,6 @@
     next.dataset.diaryNext='';
     placeNext(next,true);
     form.onSelection=syncNextAvailability;
-    actions.appendChild(button('Help me choose',function(){
-      form.cancelNaming();
-      note('What is something you put on your calendar in a normal week?');
-      document.getElementById('bc-input').focus();
-    }));
     if(offers.length===1){
       var ask=host.querySelector('.guided-ask');
       if(ask)ask.textContent='Would you use a '+offers[0].label+' diary?';
@@ -718,7 +713,7 @@
   }
   function discovery(stop,actions,secondary,placeNext){
     if(!state.discovery)return;
-    if(stop.kind==='diaries')return diaries(actions,placeNext);
+    if(stop.kind==='diaries')return diaries(placeNext);
     if(stop.kind==='profile')return profile(actions,secondary);
     prefillBox(stop);currentAnswer(stop);
     if(state.discovery.prefill && state.discovery.prefill.value!=null)return;

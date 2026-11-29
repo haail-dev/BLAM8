@@ -50,6 +50,7 @@ try{
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
  if(area==='two_diaries'){
    await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-diary-offer]")');
+   assert(await evaluate('!document.querySelector(".guided-navigation").checkVisibility()'));
    await type('#bc-input','I have two diaries and get lost sometimes.');
    await key('Enter','Enter',13);
    await until('document.querySelector("#bc-messages").textContent.includes("What goes in the first diary?")');
