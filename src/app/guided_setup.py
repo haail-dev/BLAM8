@@ -706,12 +706,19 @@ def discovery_view(context, guide, stop):
             source = (hints.get(key) or {}).get('source')
             if not source and hint is not None:
                 source = 'conversation' if key == 'diary.example' and diary.get('example') else 'suggestion'
-            fields.append(dict(key=key, suggestion_source=source, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
+            earlier = None
+            if source == 'suggestion':
+                if key == 'diary.example' and hint == diary['seed'].get('service'):
+                    earlier = 'Saved services'
+                elif key in ('diary.starter', 'diary.date_source') and diary['seed'].get('date_source'):
+                    earlier = 'Records and workflows'
+            fields.append(dict(key=key, suggestion_source=source, earlier_source=earlier, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
                                value=stored[key], suggestion=hint if not diary_profile.answer(state, diary['id'], key) else None))
         card = dict(fields=fields, takes_bookings=diary.get('takes_bookings'),
                     services=services.names(context['cfg'].get('service_types')),
-                    selected_services=diary.get('services', [diary['seed'].get('service')]),
+                    selected_services=diary.get('services', []), suggested_service=diary['seed'].get('service') if 'services' not in diary else None,
                     requirements=diary.get('requirements', []),
+                    recalled_requirements=saved.get('requirement_recalls', {}).get(diary['id'], []),
                     requirement_suggestions=(saved.get('requirement_suggestions') or {}).get(diary['id'],
                         ['Customer name', 'Preferred date / time']))
     return dict(card=card,

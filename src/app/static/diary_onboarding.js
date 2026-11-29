@@ -13,6 +13,10 @@
   let suggested = [];
   const settings = new Map();
   const edits = new Map();
+  const proposals = new Map();
+  const recalls = new Map();
+  const reviewDrafts = new Map();
+  const resolved = new Set();
   let words = {};
   const timePanel = guide.querySelector('[data-diary-time]');
   const requirements = guide.querySelector('[data-diary-requirements]');
@@ -119,7 +123,9 @@
     }
   }
   function fieldValue(field) {
-    return edits.has(field.key) ? edits.get(field.key) : field.value ?? field.suggestion;
+    if(edits.has(field.key))return edits.get(field.key);
+    if(field.value!=null)return field.value;
+    return field.suggestion_source==='conversation' ? field.suggestion : recalls.get(field.key) ?? null;
   }
   function visible(key, values) {
     const starter=values['diary.starter'], shape=values['diary.time_shape'];
@@ -166,35 +172,95 @@
     const label=v=>words[field.key]?.[v] || String(v);
     return Array.isArray(value) ? value.map(label).join(', ') : label(value);
   }
-  function showSuggestions(box) {
-    box.replaceChildren();
-    const card=state.discovery.card, requirements=state.stop.kind==='diary_requirements';
-    const entries=element('dl');
-    const add=(label,value,source)=>{
-      entries.append(element('dt',label));
-      const detail=element('dd',value);
-      if(source)detail.append(element('small',source));
-      entries.append(detail);
-    };
-    if(requirements){
-      const chosen=(edits.get('requirements') ?? card.requirements.join('\n')).split('\n').map(s=>s.trim().toLowerCase());
-      const available=card.requirement_suggestions.filter(s=>!chosen.includes(s.toLowerCase()));
-      if(available.length)add('Details you could ask for',available.join(', '));
-    }else{
-      const current=values();
-      for(const field of card.fields){
-        if(field.value!=null || field.suggestion==null || edits.has(field.key) || !visible(field.key,current))continue;
-        add(field.label,suggestedValue(field),field.suggestion_source==='conversation' ? 'From your Diary answers' : 'From your setup');
-      }
-      if(!edits.has('services') && card.takes_bookings==null && bookingValue(current)===true){
-        const selected=card.services.filter(name=>card.selected_services.includes(name));
-        if(selected.length)add('Services booked here',selected.join(', '),'From your setup');
+  function collectProposals(card) {
+    for(const field of card.fields){
+      if(field.suggestion_source==='recall')recalls.set(field.key,field.suggestion);
+      if(field.value!=null || field.suggestion_source==='conversation')recalls.delete(field.key);
+      if(field.value!=null || field.suggestion_source==='conversation' || recalls.has(field.key)){
+        proposals.delete(field.key);
+        reviewDrafts.delete(field.key);
+      }else if(field.earlier_source && field.suggestion!=null){
+        proposals.set(field.key,{...field,source:field.earlier_source});
       }
     }
-    box.hidden=!entries.childElementCount;
+    if(card.services.includes(card.suggested_service)){
+      proposals.set('services',{key:'services',label:'Services booked here',kind:'multi',choices:card.services,
+        suggestion:[card.suggested_service],source:'Saved services'});
+    }
+    if(card.recalled_requirements?.length)recalls.set('requirements',card.recalled_requirements);
+    for(const [label,source] of Object.entries(card.requirement_sources || {})){
+      if(card.requirement_suggestions.includes(label)){
+        const key='requirement:'+label;
+        proposals.set(key,{key,label:'Booking requirement',kind:'short_text',suggestion:label,source});
+      }
+    }
+  }
+  function requirementLines(){
+    const labels=[...new Set([...state.discovery.card.requirements,...(recalls.get('requirements') || [])])];
+    const text=edits.get('requirements') ?? labels.join('\n');
+    return text.split('\n').map(s=>s.trim()).filter(Boolean);
+  }
+  function pendingSuggestions(){
+    const requirements=state.stop.kind==='diary_requirements';
+    const current=values(), lines=requirements ? requirementLines() : [];
+    return [...proposals.values()].filter(f=>{
+      if(resolved.has(f.key) || edits.has(f.key))return false;
+      if(f.key.startsWith('requirement:'))return requirements && !lines.some(s=>s.toLowerCase()===f.suggestion.toLowerCase());
+      if(requirements)return false;
+      return f.key==='services' ? bookingValue(current)!==false : visible(f.key,current);
+    });
+  }
+  function showSuggestions(box) {
+    const pending=pendingSuggestions();
+    box.replaceChildren();
+    box.hidden=!pending.length;
     if(box.hidden)return;
-    box.append(element('strong','Suggestions for '+state.stop.title),entries,
-      element('p',requirements ? 'Add the ones you need in the open diary.' : 'These are filled in on the form. Edit them there or choose Next to save.'));
+    box.append(element('strong','Suggestions for '+state.stop.title));
+    for(const field of pending){
+      const row=element('section','','diary-suggestion-row');
+      row.dataset.diaryProposal=field.key;
+      const name=element('strong',field.label,'block text-sm text-navy');
+      const value=element('p',suggestedValue(field),'whitespace-pre-wrap break-words text-slate-700');
+      const source=element('small','From '+field.source);
+      const actions=element('div','','flex items-center gap-3');
+      row.append(name,value,source,actions);
+      const edit=(focus)=>{
+        if(!reviewDrafts.has(field.key))reviewDrafts.set(field.key,field.suggestion);
+        const editor=fieldRow(field,reviewDrafts);
+        name.hidden=true;value.hidden=true;
+        row.insertBefore(editor,source);
+        if(focus)editor.querySelector('input,select,textarea')?.focus();
+      };
+      const finish=accept=>{
+        let answer=reviewDrafts.has(field.key)?reviewDrafts.get(field.key):field.suggestion;
+        if(accept){
+          const editor=row.querySelector('.diary-card-field');
+          for(const input of editor?.querySelectorAll('input,select') || [])if(!input.reportValidity())return;
+          if(answer==null || typeof answer==='string' && !answer.trim()){
+            if(editor){const input=editor.querySelector('input:not([hidden]),select');input.setCustomValidity('Enter a value before accepting.');input.reportValidity();input.setCustomValidity('');}
+            return;
+          }
+          if(field.key.startsWith('requirement:')){
+            const lines=requirementLines();
+            if(!lines.some(s=>s.toLowerCase()===answer.trim().toLowerCase()))lines.push(answer.trim());
+            if(lines.length>8){source.textContent='Choose up to eight requirements.';return;}
+            edits.set('requirements',lines.join('\n'));
+          }else edits.set(field.key,answer);
+        }
+        resolved.add(field.key);reviewDrafts.delete(field.key);
+        renderList();refreshSuggestions();
+        const status=document.querySelector('.guided-status');
+        if(status)status.textContent=accept?'Added to '+state.stop.title+'.':'Suggestion left out.';
+        const ask=document.querySelector('.guided-question .guided-ask');
+        if(ask && state.stop.kind==='diary_card')ask.textContent=cardQuestion();
+      };
+      const editButton=control('Edit',()=>{if(!row.querySelector('.diary-card-field'))edit(true);});
+      const leave=control('Leave',()=>finish(false)), accept=control('Accept',()=>finish(true));
+      editButton.className='py-1 text-brand';leave.className='py-1 text-slate-600';accept.className='ml-auto py-1 text-brand';
+      actions.append(editButton,leave,accept);
+      box.append(row);
+      if(reviewDrafts.has(field.key))edit();
+    }
   }
   function refreshSuggestions() {
     const box=document.querySelector('[data-diary-suggestions]');
@@ -209,20 +275,19 @@
     if(services)services.hidden=booking!==true;
     refreshSuggestions();
   }
-  function fieldRow(field) {
+  function fieldRow(field,draft) {
     const row=element('div','', 'diary-card-field'), label=element('label',field.label);
     row.dataset.cardKey=field.key;
     row.append(label);
-    const val=fieldValue(field), id='card-'+field.key;
+    const val=draft ? draft.get(field.key) : fieldValue(field), id=(draft?'chat-':'card-')+field.key;
     label.htmlFor=id;
-    if(field.suggestion!=null && field.value==null)label.append(element('small','Suggested from your setup'));
-    const changed=value=>{edits.set(field.key,value);rowsChanged();};
+    const changed=value=>{(draft || edits).set(field.key,value);if(!draft)rowsChanged();};
     if (field.kind==='multi') {
       for(const key of field.choices){
         const l=element('label'), box=element('input');box.type='checkbox';box.value=key;
         box.checked=(val || []).includes(key);
         box.addEventListener('change',()=>{
-          if(box.checked)row.querySelectorAll('input').forEach(b=>{if(b!==box && (key==='nothing'||b.value==='nothing'))b.checked=false;});
+          if(box.checked)row.querySelectorAll('input').forEach(b=>{if(field.key==='diary.occupies' && b!==box && (key==='nothing'||b.value==='nothing'))b.checked=false;});
           const picked=[...row.querySelectorAll('input:checked')].map(b=>b.value);
           changed(picked.length?picked:null);
         });
@@ -246,7 +311,7 @@
       number.oninput=detail.oninput=unit.onchange=change;sync();row.append(number,unit,detail);
     } else {
       const input=element('input');input.id=id;input.value=val ?? '';
-      if(field.kind==='count'){input.type='number';input.min=1;input.max=999;}else input.maxLength=200;
+      if(field.kind==='count'){input.type='number';input.min=1;input.max=999;}else input.maxLength=field.key.startsWith('requirement:')?60:200;
       input.oninput=()=>changed(input.value?(field.kind==='count'?Number(input.value):input.value):null);row.append(input);
     }
     return row;
@@ -256,10 +321,10 @@
     if(state.stop.kind==='diary_requirements'){
       const label=element('label','Details required before confirming');
       const area=element('textarea');area.rows=4;area.placeholder='One requirement per line';
-      area.value=edits.get('requirements') ?? data.requirements.join('\n');
+      area.value=requirementLines().join('\n');
       area.oninput=()=>{edits.set('requirements',area.value);refreshSuggestions();};
       label.append(area);card.append(label);
-      for(const hint of data.requirement_suggestions)card.append(control('+ '+hint,()=>{
+      for(const hint of data.requirement_suggestions.filter(s=>!requirementLines().some(r=>r.toLowerCase()===s.toLowerCase())))card.append(control('+ '+hint,()=>{
         const lines=area.value.split(/\n/).map(s=>s.trim()).filter(Boolean);
         if(!lines.includes(hint))lines.push(hint);
         area.value=lines.join('\n');area.oninput();
@@ -285,9 +350,9 @@
     }
   }
   function submitCard(act, note) {
+    if(pendingSuggestions().length){note('Accept, edit or leave the suggestions before continuing.');return;}
     if(state.stop.kind==='diary_requirements'){
-      const raw=edits.get('requirements') ?? state.discovery.card.requirements.join('\n');
-      return act('save_requirements',{labels:raw.split(/\n/).map(s=>s.trim()).filter(Boolean)});
+      return act('save_requirements',{labels:requirementLines()});
     }
     const fields=values(), booking=bookingValue(fields);
     if(booking==null){note('Choose whether this diary takes customer bookings.');list.querySelector('[data-card-booking]').focus();return;}
@@ -365,9 +430,11 @@
     const arriving = !stopId;
     const changed = id !== stopId;
     if (changed) {
+      proposals.clear();recalls.clear();reviewDrafts.clear();resolved.clear();
       edits.clear();picked.clear(); addingName=false; manualRow=null; expanded=false; stopId=id;
       suggested=[];
     }
+    if(state?.discovery?.card)collectProposals(state.discovery.card);
     guide.hidden = !state;
     const compact=!!state && (state.stop.kind==='diaries' || !!state.discovery?.card);
     timePanel.hidden=requirements.hidden=compact;

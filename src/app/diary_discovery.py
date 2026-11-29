@@ -168,9 +168,23 @@ def _catalogue():
                  choices=contract.QUESTIONS[q]['choices']) for q in ANSWERABLE]
 
 
-async def interpret(tenant_id, stop, text, history, pack, state, *, sections=()):
+def earlier_source(signal):
+    kind = signal['kind']
+    if kind == 'answer':
+        question = signal['value'].get('question') or ''
+        if signal['value'].get('scope_type') == 'diary' or question.startswith('diary.'):
+            return None
+        return 'Earlier onboarding'
+    return {'business': 'About you', 'record': 'Records and workflows', 'knowledge_answer': 'Knowledge',
+            'source_text': 'Knowledge', 'service': 'Saved services'}.get(kind)
+
+
+async def interpret(tenant_id, stop, text, history, pack, state, *, sections=(), preview=False):
     diaries = [dict(id=d['id'], label=d['label'], answers={q: v for q, v in diary_profile.values(state, d['id']).items() if v is not None})
                for d in contract.active_diaries(state)]
+    if preview:
+        pack = {**pack, 'signals': [s for s in pack['signals'] if earlier_source(s)]}
+        diaries = [dict(id=stop['diary'], label=stop['title'])]
     system = (RULES + '\nCurrent question: ' + json.dumps(dict(id=stop['question_id'], text=stop['question'],
               diary=stop.get('diary')), ensure_ascii=False)
               + '\nDiaries: ' + json.dumps(diaries, ensure_ascii=False)
@@ -180,13 +194,14 @@ async def interpret(tenant_id, stop, text, history, pack, state, *, sections=())
               + '\nDIARY CONTEXT: ' + json.dumps(setup_context.model_view(pack, 'diary'), ensure_ascii=False))
     schema = INTERPRET_SCHEMA
     if stop['kind'] == 'diaries':
-        system += ('\nHelp the owner identify the diaries to include. Extract volunteered details as suggestions for review. '
+        system += ('\nHelp the owner identify the diaries to include. Extract only settings explicitly stated by the owner, including ordinary unit conversions. '
                    'Ask only about the list. Individual settings questions belong on the open diary card.')
     elif stop['kind'] in ('diary_card', 'diary_requirements'):
         hints = (state['guide'].get('diary', {}).get('prefills') or {}).get(stop.get('diary'), {})
-        system += '\nCurrent suggestions on this card: ' + json.dumps(
-            {key: hint.get('value') for key, hint in hints.items()}, ensure_ascii=False)
-        system += ('\nOnly discuss the open diary. Supply suggestions for owner review. Acknowledge what the owner supplied and let the card ask for the next missing detail. Never add a diary here. '
+        if not preview:
+            system += '\nCurrent suggestions on this card: ' + json.dumps(
+                {key: hint.get('value') for key, hint in hints.items()}, ensure_ascii=False)
+        system += ('\nOnly discuss the open diary. On a chat turn, extract only the settings or required details the owner actually states. Never fill in a guess as their answer. Acknowledge what the owner supplied and let the card ask for the next missing detail. Never add a diary here. '
                    'For a booking requirement, suggest short names for the details the business needs from its customer. '
                    'Use earlier onboarding answers, saved Knowledge, service durations and record fields when they apply to this diary. '
                    'A recorded detail is only a candidate booking requirement unless the owner says it is required. '
@@ -196,6 +211,24 @@ async def interpret(tenant_id, stop, text, history, pack, state, *, sections=())
                 **schema['properties'], 'requirements': {'type': 'array', 'items': {'type': 'string'}}})
     else:
         system += '\nDo not propose settings during diary discovery.'
+    if preview:
+        system += ('\nUse only earlier setup signals that support the specific value for this diary. Its name '
+                   'and the industry alone are insufficient. For each proposed field or requirement, cite the '
+                   'signal id and a supporting excerpt from that signal. Use its question id or exact requirement '
+                   'label as the key. Classify its relation to the target setting: recall when the source explicitly '
+                   'answers that same setting for this diary (including paraphrases, one-word answers, numeric '
+                   'or unit normalization); inference when applying the source requires a new decision. A saved '
+                   'record field does not itself mean the field is required for a booking. Never invent a fact '
+                   'or transfer an answer between diaries. Leave ambiguous values out.')
+        evidence = dict(type='object', additionalProperties=False, required=['key', 'signal_id', 'excerpt', 'relation'],
+                        properties={**{key: dict(type='string') for key in ('key', 'signal_id', 'excerpt')},
+                                    'relation': dict(type='string', enum=['recall', 'inference'])})
+        schema = dict(schema, required=[*schema['required'], 'evidence'], properties={
+            **schema['properties'], 'evidence': dict(type='array', items=evidence)})
+    elif stop['kind'] in ('diaries', 'diary_card', 'diary_requirements'):
+        system += ('\nOn this owner turn, answers and requirements must be explicitly supplied by the owner '
+                   'for the target diary. Normalize their words to the form value. Never include inferred '
+                   'defaults or candidate requirements in those arrays.')
     if sections:
         schema = dict(schema, required=[*schema['required'], 'diary_sections'], properties={
             **schema['properties'], 'diary_sections': {'type': 'array', 'items': {'type': 'string', 'enum': list(sections)}}})

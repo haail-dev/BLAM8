@@ -443,14 +443,21 @@ def test_legacy_answers_and_suggested_card_values_survive_review(at_discovery, m
     ident = view['stop']['diary']
     known = {f['key']: f for f in view['discovery']['card']['fields']}
     assert known['diary.example']['value'] == 'An appointment'
+    j.execute('alter table tenant_config add column if not exists business_brief text')
+    j.execute('update tenant_config set business_brief=%s where tenant_id=%s','We hold two sessions at a time.',j.tenant)
     scripted(monkeypatch, dict(reply='', new_diaries=[], answers=[
-        dict(question='diary.capacity', diary=ident, state='answered', value_json='2')]))
+        answer('diary.capacity',ident,2),answer('diary.time_shape',ident,'days'),answer('diary.repeats',ident,'monthly')],
+        evidence=[dict(key='diary.capacity',signal_id='business:business_brief',excerpt='two sessions at a time',relation='recall'),
+                  dict(key='diary.time_shape',signal_id='business:business_brief',excerpt='all day',relation='inference')]))
     response = j.http.post('/app/setup/guide/diary/suggest', json=dict(revision=view['revision'],
         stop=view['stop']['id'], operation='suggest'))
     assert response.status_code == 200
     preview = response.json()
     assert preview['revision'] == view['revision']
-    assert next(f for f in preview['discovery']['card']['fields'] if f['key']=='diary.capacity')['suggestion'] == 2
+    fields={f['key']:f for f in preview['discovery']['card']['fields']}
+    assert fields['diary.capacity']['suggestion'] == 2 and fields['diary.capacity']['earlier_source'] == 'About you'
+    assert fields['diary.capacity']['suggestion_source'] == 'recall'
+    assert fields['diary.time_shape']['suggestion'] is None and fields['diary.repeats']['suggestion'] is None
     assert 'diary.capacity' not in {a['question'] for a in j.state()['answers'].values()}
     j.diary('save_card', value=dict(fields={'diary.example':'An appointment','diary.capacity':3},
                                     takes_bookings=False))

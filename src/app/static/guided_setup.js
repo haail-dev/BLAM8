@@ -747,7 +747,7 @@
           })
           .catch(()=>{});
       }
-      const summary=el('section',null,'diary-chat-suggestions');
+      const summary=el('section',null,'guided-prefill diary-chat-suggestions');
       summary.dataset.diarySuggestions='';
       host.appendChild(summary);
       window.Blam8DiaryForm.showSuggestions(summary);

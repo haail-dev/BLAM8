@@ -768,6 +768,7 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                     services.names(context['cfg'].get('service_types')), saved.get('date_sources', []))
             elif op == 'save_requirements' and stop['kind'] == 'diary_requirements' and diary.get('takes_bookings'):
                 diary_profile.save_requirements(diary, body.labels, ctx.user_id)
+                saved.get('requirement_recalls', {}).pop(diary['id'], None)
             else:
                 raise ValueError('Open the current diary first.')
         elif op == 'add_names':
@@ -878,19 +879,53 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
         try:
             data, msg = await diary_discovery.interpret(ctx.tenant_id, stop,
                 'Suggest settings for the open card from the saved context. Leave unsupported answers empty.',
-                [], pack, context['state'])
+                [], pack, context['state'], preview=True)
             usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
         except Exception:
             return guide.describe(context)
         latest = context_for(ctx, body.revision)
         state = deepcopy(latest['state'])
+        sources = {}
+        for citation in data.get('evidence') or []:
+            if not isinstance(citation, dict) or not citation.get('key') or citation.get('relation') not in ('recall', 'inference'):
+                continue
+            signal = setup_context.signal(pack, citation.get('signal_id'))
+            source = diary_discovery.earlier_source(signal) if signal else None
+            excerpt = ' '.join(str(citation.get('excerpt') or '').split())
+            evidence_text = (signal['text'] + ' ' + json.dumps(signal['value'], ensure_ascii=False)) if source else ''
+            if source and excerpt and excerpt.casefold() in ' '.join(evidence_text.split()).casefold():
+                sources[citation['key']] = (source, citation['relation'])
+        data['answers'] = [a for a in data.get('answers', []) if a.get('question') in sources]
+        prior_requirements = saved.get('requirement_suggestions', {}).get(stop['diary'], [])
+        recalled = saved.get('requirement_recalls', {}).get(stop['diary'], [])
+        known_labels = {label.casefold() for label in prior_requirements + recalled + state['diaries'][stop['diary']].get('requirements', [])}
+        data['requirements'] = [label for label in data.get('requirements', [])
+                                if label in sources and label.casefold() not in known_labels]
         diary_card_suggestions(state, stop, data)
         if stop['kind'] == 'diary_card':
-            prior = saved.get('prefills', {}).get(stop['diary'], {})
+            prior = set(saved.get('prefills', {}).get(stop['diary'], {}))
+            if state['diaries'][stop['diary']].get('example'):
+                prior.add('diary.example')
             data['answers'] = [a for a in data.get('answers', []) if a.get('question') not in prior]
             diary_discovery.apply(state, stop, data, '', ctx.user_id, saved.get('date_sources', []))
         # A suggestion is a read-only preview. An owner can choose Next while it is being generated.
-        return guide.describe({**latest, 'state': state})
+        result = guide.describe({**latest, 'state': state})
+        card = result['discovery']['card']
+        preview_keys = {a['question'] for a in data['answers']}
+        for field in card['fields']:
+            if field['suggestion_source'] == 'setup' and field['key'] in preview_keys:
+                source, relation = sources[field['key']]
+                field['earlier_source'] = source
+                if relation == 'recall':
+                    field['suggestion_source'] = 'recall'
+        if stop['kind'] == 'diary_requirements':
+            eligible = [label for label in card['requirement_suggestions'] if label in data['requirements'] and label in sources]
+            card['requirement_sources'] = {label: sources[label][0] for label in eligible
+                                           if sources[label][1] == 'inference'}
+            remaining = max(0, 8 - len(set(recalled + card['requirements'])))
+            card['recalled_requirements'] = recalled + [label for label in eligible if sources[label][1] == 'recall'][:remaining]
+            card['requirement_suggestions'] = list(dict.fromkeys(prior_requirements + card['requirement_suggestions']))
+        return result
     if saved.get('suggestions_source') == 'model' and saved.get('suggestions_revision') == pack['evidence_revision']:
         return guide.describe(context)
     try:
@@ -986,6 +1021,7 @@ def diary_card_suggestions(state, stop, data):
             data['answers'] = []
             labels = [f['label'] for f in intake.clean_fields([dict(label=s) for s in (data.get('requirements') or [])
                                                                if isinstance(s, str)])][:8]
+            data['requirements'] = labels
             if labels:
                 state['guide']['diary'].setdefault('requirement_suggestions', {})[diary['id']] = labels
 
@@ -1020,6 +1056,11 @@ async def discovery_turn(ctx, context, body, stop):
         return dict(**guide.describe(latest), diary_sections=requested, fallback=False,
                     reply=str(data.get('reply') or 'Choose a setting to review it.')[:600])
     diary_card_suggestions(state, stop, data)
+    if stop['kind'] == 'diary_requirements' and data.get('requirements'):
+        saved = state['guide']['diary']
+        labels = saved.get('requirement_suggestions', {}).get(stop['diary'], [])
+        recalls = saved.setdefault('requirement_recalls', {})
+        recalls[stop['diary']] = list(dict.fromkeys(recalls.get(stop['diary'], []) + labels))[:8]
     text, _ = diary_discovery.apply(state, stop, data, body.question, ctx.user_id,
                                     (state['guide'].get('diary') or {}).get('date_sources', []))
     if stop['kind'] not in ('diaries', 'diary_card', 'diary_requirements'):
