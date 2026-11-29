@@ -3,31 +3,40 @@
   <section class="setup-story" aria-label="Business setup">
     <div class="story-toolbar">
       <div><h2 class="text-xl font-bold text-navy">Business setup</h2><p data-story-position class="text-sm text-slate-500"></p></div>
-      <div class="story-paging">
-        <button type="button" data-story-back aria-label="Show earlier steps" aria-controls="story-track">&#8592;</button>
-        <button type="button" data-story-forward aria-label="Show more steps" aria-controls="story-track">&#8594;</button>
-      </div>
     </div>
-    <div id="story-track" tabindex="0" role="region" aria-label="Onboarding steps">
+    <div id="story-track" role="region" aria-label="Onboarding steps">
       <div class="story-path">
       <svg class="story-links" aria-hidden="true"><defs><marker id="story-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1 L7 4 L1 7" fill="none" stroke="currentColor"/></marker></defs></svg>
       {% set previews = [
-        [('interview', ['Business type', 'Business name', 'What your business does', "What you’d like BLAM8 to handle", 'Your website (optional)'])],
-        [('mailbox', ['Who hosts your customer inbox?', 'Google', 'Microsoft']), ('voice', ['Assistant name', 'Tone of voice', 'Sign-off', 'Writing notes (optional)'])],
+        [('interview', ['Business type', 'Business name', 'What your business does', "What you’d like BLAM8 to handle", 'Your website (optional)']),
+         ('mailbox', ['Who hosts your customer inbox?', 'Google', 'Microsoft']), ('voice', ['Assistant name', 'Tone of voice', 'Sign-off', 'Writing notes (optional)'])],
         [('records', ['Would you like to keep customer records in BLAM8?']), ('diary', ['Would you like to use a diary in BLAM8?'])],
-        [('charges', ['How would you like to handle quotes, invoices and payments?'])],
-        [('knowledge', ['Customer enquiry', 'Your website', 'Add knowledge manually'])]
+        [('charges', ['How would you like to handle quotes, invoices and payments?']),
+         ('knowledge', ['Customer enquiry', 'Your website', 'Add knowledge manually'])]
       ] %}
-      {% set guide = guided_setup_meta or (cfg.onboarding_state.guide if cfg and cfg.onboarding_state else {}) or {} %}
+      {% set saved = story_cfg or cfg or {} %}
+      {% set guide = guided_setup_meta or (saved.onboarding_state.guide if saved.onboarding_state else {}) or {} %}
+      {% set summaries = {
+        'interview': [business_name, saved.business_brief, saved.goals, saved.website],
+        'mailbox': [identity.mailbox if identity else mailbox],
+        'voice': [saved.agent_name, saved.tone, saved.sign_off, saved.voice_notes]
+      } %}
       {% set decisions = guide.decisions or {} %}
       {% set gates = {'records':'choice.records','diary':'choice.diary','charges':'orientation.money'} %}
       {% for column in previews %}<div class="story-lane">
         {% for key, lines in column %}<section class="story-slot" data-story-slot="{{ key }}">
-          <div class="story-preview rounded-2xl border border-slate-200 bg-white">
-            <h3 class="text-navy font-semibold"><span class="story-number"></span><span data-story-label></span></h3>
-            <div class="story-excerpt">{% for line in lines %}<p>{{ line }}</p>{% endfor %}</div>
-            {% set decision = decisions.get(gates.get(key)) %}
-            <p class="story-reviewed">{{ {'off':('Handled outside BLAM8' if key == 'charges' else 'Not needed'), 'deferred':'Decide later'}.get(decision, 'Reviewed') if decision is string else 'Reviewed' }}</p>
+          <h3><button type="button" class="story-toggle" id="story-toggle-{{ key }}" aria-controls="story-detail-{{ key }}" aria-expanded="false">
+            <span class="story-number"></span><span data-story-label></span><span class="story-chevron" aria-hidden="true"></span>
+          </button></h3>
+          <div class="story-detail" id="story-detail-{{ key }}" aria-labelledby="story-toggle-{{ key }}" role="region" hidden>
+            <div class="story-excerpt">
+              {% set decision = decisions.get(gates.get(key)) %}
+              {% if decision in ('off','deferred') %}<p>{{ 'Decide later' if decision == 'deferred' else ('Handled outside BLAM8' if key == 'charges' else 'Not needed') }}</p>
+              {% else %}
+              {% for value in summaries.get(key, []) if value %}<p>{{ value }}</p>
+              {% else %}{% for line in lines %}<p>{{ line }}</p>{% endfor %}{% endfor %}
+              {% endif %}
+            </div>
           </div>
         </section>{% endfor %}
       </div>{% endfor %}

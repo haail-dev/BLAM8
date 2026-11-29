@@ -356,11 +356,12 @@ and can try another enquiry.
 ## Wide onboarding layout
 
 The desktop story opens when the viewport is at least 1,152 CSS pixels wide and
-occupies at least three quarters of the screen's available width. The current
-step contains its normal form. The other steps show read-only previews or a
-reviewed status, with decision gates taking one card each. Scrolling the story
-or using its arrows only changes the view. The existing Next and decision
-actions advance setup and bring the active card into view.
+occupies at least three quarters of the screen's available width. All seven step headers fit beside the assistant. The path runs down through
+About you, Customer inbox and Voice, across to Records and workflows, up to
+Diary and across to Charges and payments, with Knowledge below it.
+Selecting a header expands that step and collapses the other cards. The live
+step keeps its normal form and any unsaved edits. Other steps show their available
+details. Next and the guided setup actions open the new current step.
 
 The assistant opens in its right-hand panel by default. Closing it leaves the
 current step in place. The B launcher reopens it, and the wide layout remembers

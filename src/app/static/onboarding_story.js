@@ -10,12 +10,9 @@
   const track = story.querySelector('#story-track');
   const slots = Array.from(track.querySelectorAll('[data-story-slot]'));
   if (steps.length !== slots.length) return;
-  const back = story.querySelector('[data-story-back]');
-  const forward = story.querySelector('[data-story-forward]');
+  let expanded = null;
   let current = null;
   let wide = false;
-  let frame = 0;
-  const lanes = Array.from(track.querySelectorAll('.story-lane'));
   const links = track.querySelector('.story-links');
   const edges = slots.slice(1).map(() => {
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -32,20 +29,28 @@
     edges.forEach((edge, i) => {
       const from = boxes[i], to = boxes[i+1];
       if (slots[i].parentElement === slots[i+1].parentElement) {
+        const down = from.top < to.top;
+        const startY = down ? from.bottom + 2 : from.top - 2;
+        const endY = down ? to.top - 3 : to.bottom + 3;
         edge.setAttribute('d', 'M ' + (from.left-origin.left+from.width/2) + ' ' +
-          (from.bottom-origin.top+2) + ' V ' + (to.top-origin.top-3));
+          (startY-origin.top) + ' V ' + (endY-origin.top));
       } else {
         const start = from.right-origin.left+2, end = to.left-origin.left-3;
         edge.setAttribute('d', 'M ' + start + ' ' + (from.top-origin.top+28) + ' H ' +
           (start+end)/2 + ' V ' + (to.top-origin.top+28) + ' H ' + end);
       }
     });
-    updatePaging();
   }
 
-  function updatePaging() {
-    back.disabled = track.scrollLeft < 2;
-    forward.disabled = track.scrollLeft + track.clientWidth >= track.scrollWidth - 2;
+  function expand(slot) {
+    if (expanded === slot) return;
+    expanded = slot;
+    for (const item of slots) {
+      const open = item === slot;
+      item.querySelector('.story-toggle').setAttribute('aria-expanded', String(open));
+      item.querySelector('.story-detail').hidden = !open;
+    }
+    drawLinks();
   }
 
   function syncStep() {
@@ -60,25 +65,12 @@
     });
     const next = slots[index];
     if (current === next) return;
-    if (current) {
-      current.removeAttribute('aria-current');
-      current.parentElement.classList.remove('story-live-lane');
-    }
+    if (current) current.removeAttribute('aria-current');
     current = next;
     current.setAttribute('aria-current', 'step');
-    current.parentElement.classList.add('story-live-lane');
-    current.appendChild(card);
-    card.dataset.storyNumber = String(index + 1).padStart(2, '0');
+    current.querySelector('.story-detail').appendChild(card);
     story.querySelector('[data-story-position]').textContent = 'Step ' + (index + 1) + ' of ' + slots.length;
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => {
-      const bounds = track.getBoundingClientRect();
-      const active = current.getBoundingClientRect();
-      if (active.left < bounds.left || active.right > bounds.right)
-        track.scrollLeft += active.left - bounds.left - 8;
-      track.scrollTop = Math.max(0, track.scrollTop + active.top - bounds.top - 8);
-      updatePaging();
-    });
+    expand(current);
   }
 
   function layout() {
@@ -90,29 +82,27 @@
       column.insertBefore(story, card);
       syncStep();
     } else {
-      cancelAnimationFrame(frame);
       column.insertBefore(card, story);
       story.remove();
       if (current) {
         current.removeAttribute('aria-current');
-        current.parentElement.classList.remove('story-live-lane');
+        expanded = null;
         current = null;
       }
-      delete card.dataset.storyNumber;
     }
     document.dispatchEvent(new CustomEvent('onboarding:wide-layout', {detail:{wide}}));
   }
 
-  function pan(direction) {
-    const left = track.getBoundingClientRect().left;
-    const offsets = lanes.map(lane => lane.getBoundingClientRect().left - left - 8);
-    const delta = direction > 0 ? offsets.find(x => x > 3) : offsets.reverse().find(x => x < -3);
-    track.scrollBy({left:delta ?? direction * track.clientWidth,
-      behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  story.addEventListener('click', event => {
+    const toggle = event.target.closest('.story-toggle');
+    if (toggle) expand(toggle.closest('.story-slot'));
+  });
+  // The assistant still owns the live step while the owner inspects another pill.
+  function returnToForm(event) {
+    if (wide && current && event.target.closest('#bc-messages button, #bc-cta button, #bc-form, .guided-question button')) expand(current);
   }
-  back.addEventListener('click', () => pan(-1));
-  forward.addEventListener('click', () => pan(1));
-  track.addEventListener('scroll', updatePaging, {passive:true});
+  document.addEventListener('click', returnToForm, true);
+  document.addEventListener('submit', returnToForm, true);
   if (window.ResizeObserver) {
     const observer = new ResizeObserver(drawLinks);
     [track, ...slots].forEach(node => observer.observe(node));
