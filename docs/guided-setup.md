@@ -216,8 +216,8 @@ explain each suggestion. Four kinds of stop precede the settings:
    Diary question. Replies scroll inside the conversation so the assistant header
    and composer stay in place. The form and assistant share the selection. Add my own uses the
    existing composer and saves a name on the picker. Next beside the composer
-   opens the first question once a diary is selected or named. Help me choose
-   invites an example. Owners can defer the whole area at the Diary choice. Each suggestion shows the
+   opens the first question once a diary is selected or named. Owners can ask for
+   help in the composer or defer the whole area at the Diary choice. Each suggestion shows the
    fact it rests on; suggestions that cite no trusted fact are dropped, and a
    fallback list uses saved services, record dates and an explicit booking goal
    when the model is unavailable. A selected service can supply an example entry;
