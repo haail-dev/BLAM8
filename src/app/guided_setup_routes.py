@@ -128,12 +128,49 @@ def start_guide(ctx, context, *, final_knowledge=False):
     return save(ctx, context, state, prepare_known_choice(ctx, context, state))
 
 
+@router.post('/finish-review', dependencies=[Depends(require_csrf)])
+def finish_review(request: Request, revision: int = Form(...), ctx: TenantCtx = Depends(require_onboarded)):
+    result = action(Action(revision=revision, stop='finished', operation='finish'), request, ctx)
+    return RedirectResponse(result['stop']['href'], status_code=303)
+
+
+@router.post('/money-preferences', dependencies=[Depends(require_csrf)])
+def money_preferences(revision: int = Form(...), authority: Literal['track', 'review'] = Form(...),
+                      documents: list[Literal['quotes', 'invoices', 'payments']] = Form(...),
+                      ctx: TenantCtx = Depends(require_onboarded)):
+    context = context_for(ctx, revision)
+    state = deepcopy(context['state'])
+    try:
+        _, stop = guide.current(context, guide.MONEY_PREFERENCES)
+        if not documents or state['guide']['status'] != 'active':
+            raise ValueError('Choose what to include on the current setup step.')
+        state['money_assistance'] = dict(mode=authority, documents=sorted(set(documents)))
+        state['guide']['decisions'][stop['id']] = 'answered'
+        capabilities = {'charging': bool({'quotes','invoices'} & set(documents)), 'payments': 'payments' in documents}
+        for capability, enabled in capabilities.items():
+            state['capabilities'][capability] = 'needed' if enabled else 'off'
+            for sid, spec in contract.SUBSTEPS.items():
+                if spec[3] != capability:
+                    continue
+                if not enabled:
+                    state['reviews'][sid] = dict(state='off', origin=stop['id'], at=state_store.stamp(), by=ctx.user_id)
+                elif state['reviews'].get(sid, {}).get('state') in ('off','deferred'):
+                    state['reviews'].pop(sid)
+        _move(context, state, stop, 1, ctx.user_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    result = save(ctx, context, state)
+    return RedirectResponse(result['stop']['href'], status_code=303)
+
+
+@router.post('/charges-choice', dependencies=[Depends(require_csrf)], name='charges-choice')
 @router.post('/diary-choice', dependencies=[Depends(require_csrf)], name='diary-choice')
 @router.post('/crm-choice', dependencies=[Depends(require_csrf)], name='crm-choice')
 def submit_group_choice(request: Request, revision: int = Form(...),
                       choice: Literal['needed', 'off', 'deferred'] = Form(...),
                       ctx: TenantCtx = Depends(require_onboarded)):
-    stop_id = guide.DIARY_CHOICE if request.scope['route'].name == 'diary-choice' else guide.CRM_CHOICE
+    stop_id = {'charges-choice': guide.MONEY_CHOICE, 'diary-choice': guide.DIARY_CHOICE,
+               'crm-choice': guide.CRM_CHOICE}[request.scope['route'].name]
     result = action(Action(revision=revision, stop=stop_id, operation='relevance', choice=choice), request, ctx)
     return RedirectResponse(result['stop']['href'], status_code=303)
 
@@ -527,6 +564,8 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
         else:
             current, stop = guide.current(context, body.stop)
             current = state['guide']
+            if stop['id'] == guide.MONEY_PREFERENCES and body.operation not in ('back', 'pause', 'resume'):
+                raise ValueError('Choose your documents and level of assistance first.')
             if stop['id'] in guide.GROUP_CHOICES.values() and body.operation in ('next', 'later', 'not_needed', 'review'):
                 raise ValueError('Choose whether to set up this area.')
             if body.operation == 'retry_knowledge':
@@ -1251,6 +1290,8 @@ def apply_group_choice(context, state, stop, choice, user_id):
                 state['capabilities'].setdefault(capability, choice)
                 state['reviews'][sid] = dict(state=choice, origin=stop['id'], set_capability=missing,
                                              at=state_store.stamp(), by=user_id)
+    if stop['id'] == guide.MONEY_CHOICE and choice == 'off':
+        state.setdefault('money_assistance', {})['mode'] = 'off'
     progress['decisions'][stop['id']] = choice
     _move(context, state, stop, 1, user_id)
 
@@ -1350,6 +1391,19 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
         raise HTTPException(400, str(exc)) from None
     if stop['kind'] in guide.DISCOVERY:
         return await discovery_turn(ctx, context, body, stop)
+    if stop['id'] == guide.MONEY_PREFERENCES:
+        return dict(**guide.describe(context), guide_advanced=False, fallback=False,
+                    reply='Select the documents you use. Track only keeps financial conversations with you. '
+                          'Draft for my approval prepares messages for you to check before sending. Choose Next to save.')
+    if stop['id'] == guide.MONEY_CHOICE:
+        words = body.question.strip().rstrip('.!').strip().casefold()
+        choice = {'set up':'needed', 'yes':'needed', 'leave money out':'off', 'no':'off', 'decide later':'deferred'}.get(words)
+        if choice:
+            output = action(Action(revision=body.revision, stop=stop['id'], operation='relevance', choice=choice), request, ctx)
+            return dict(**output, reply='Choice saved.', guide_advanced=True, fallback=False)
+        return dict(**guide.describe(context), guide_advanced=False, fallback=False,
+                    reply='Set up lets you choose what BLAM8 tracks and drafts. Leave money out pauses financial '
+                          'messages and follow-ups. Decide later keeps your current settings.')
     if stop['kind'] in ('relevance', 'need'):
         choice = {'yes': 'needed', 'needed': 'needed', 'no': 'off', 'not needed': 'off',
                   'decide later': 'deferred'}.get(body.question.strip().rstrip('.!').strip().casefold())

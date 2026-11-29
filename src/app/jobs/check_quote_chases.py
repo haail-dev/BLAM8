@@ -179,19 +179,24 @@ async def run() -> dict:
     for quote in rows:
         try:
             tenant_id = quote["tenant_id"]
+            if tenant_id not in cfg_cache:
+                cfg_cache[tenant_id] = db.effective_config(tenant_id, None)
+            cfg = cfg_cache[tenant_id]
+            from app import money_policy
+            if not money_policy.allows_tracking(cfg, "quotes"):
+                continue
             valid = str(quote.get("valid_until") or "")[:10]
             if valid and valid < today.isoformat():
                 expired += _expire(quote)
+                continue
+            if not money_policy.allows_draft(cfg, "quotes"):
                 continue
             escalated += _escalate_keeps_looking(quote, today)
             already = int(quote.get("reminders_sent") or 0)
             if already >= MAX_CHASES or _touches_due(quote, today) <= already:
                 continue
-            if tenant_id not in cfg_cache:
-                cfg_cache[tenant_id] = db.effective_config(tenant_id, None)
-            cfg = cfg_cache[tenant_id]
             outcome = await _chase_one(tenant_id, cfg,
-                                       bool(cfg.get("auto_send")), quote, today)
+                                       bool(cfg.get("auto_send")) and money_policy.mode(cfg) != "review", quote, today)
             sent += outcome == "sent"
             drafted += outcome == "drafted"
         except Exception:

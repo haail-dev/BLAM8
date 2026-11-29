@@ -28,6 +28,18 @@
   </nav>
   <p class="text-sm text-slate-500">Choose what you need. Each section saves as you go.</p>
   {% if review_saved %}<p role="status" class="text-sm text-emerald-700">Saved.</p>{% endif %}
+  {% if review_group.key == 'charges' %}
+  <details class="review-row"><summary>Money assistance</summary>
+    <form class="review-body space-y-3" action="/app/setup/charges/assistance" method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <input type="hidden" name="revision" value="{{ review_state.revision }}">
+      {% with preferences=review_state.get('money_assistance', {}), edit_money_permissions=true %}
+        {% include 'app/money_preference_fields.html' %}
+      {% endwith %}
+      <button type="submit">Save money assistance</button>
+    </form>
+  </details>
+  {% endif %}
   {% if earlier_description %}<details class="review-row"><summary>What you told us earlier</summary><div class="review-body"><p>{{ earlier_description }}</p></div></details>{% endif %}
   {% if saved_services or review_scopes or record_scopes or scope_type != 'organisation' %}
   <details class="review-row">

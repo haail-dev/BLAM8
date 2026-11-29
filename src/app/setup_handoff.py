@@ -198,7 +198,9 @@ def onboarding_progress(path: str, raw: dict | None = None, guide: dict | None =
     review_page = path in ('/app/setup', '/app/setup/guide',
                           *('/app/setup/' + key for key in contract.GROUPS))
     native_group = contract.ROUTES.get(path, (None,))[0]
-    native_group = native_group or {'/app/diary': 'diary', '/app/money': 'charges'}.get(path)
+    native_group = native_group or {'/app/diary': 'diary', '/app/money': 'charges',
+                                    '/app/setup/charges/preferences': 'charges',
+                                    '/app/setup/charges/complete': 'charges'}.get(path)
     walking = (not raw.get('dismissed_at') and first_open(groups)) or guide.get('status') in ('active', 'paused')
     if not review_page and not (native_group and walking):
         return None

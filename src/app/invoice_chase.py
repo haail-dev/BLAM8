@@ -141,7 +141,11 @@ async def stage_chase(tenant_id: str, cfg: dict, inv: dict, days_overdue: int,
     disagree: no customer email, or an inbound from them since the last touch
     (a robot nudge on top of a live conversation reads as not listening).
     """
-    from app import invoice_send, payments
+    from app import invoice_send, money_policy, payments
+    if not money_policy.allows_draft(cfg, 'invoices'):
+        return 'stood_down', None
+    if money_policy.mode(cfg) == 'review':
+        auto = False
     to = (inv.get("customer_email") or "").strip()
     if not to:
         return "no_email", None

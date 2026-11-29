@@ -249,7 +249,7 @@ def reply_subject(subject: str | None) -> str:
 async def send_reply(
     tenant_id: str, to: str, subject: str | None, body: str,
     source_message_id: str | None = None, mailbox_id: str | None = None,
-    attachments: list | None = None,
+    attachments: list | None = None, *, money_approved: bool = False,
 ) -> None:
     """Send a reply. Shared by the human-approve path (dashboard) and the
     full-auto-send path (pipeline) so both behave identically.
@@ -265,6 +265,8 @@ async def send_reply(
     the SAME provider thread id and the agent's thread-scoped memory (Phase 5)
     still finds the history. Without it — or if the original message has since
     been deleted (404) — fall back to a fresh send under a 'Re:' subject."""
+    from app import money_policy
+    money_policy.check_message(tenant_id, subject, body, attachments, approved=money_approved)
     if source_message_id:
         access, provider, conn = await _access(tenant_id, mailbox_id)
         if not access:
@@ -294,6 +296,7 @@ async def send_reply(
                 raise
             # original message gone (deleted / moved) — plain send below
     await send_mail(tenant_id, to, reply_subject(subject), body, mailbox_id=mailbox_id,
+                    **({"money_approved": True} if money_approved else {}),
                     **({"attachments": attachments} if attachments else {}))
 
 
@@ -308,7 +311,7 @@ def _graph_files(attachments: list) -> list[dict]:
 async def send_mail(
     tenant_id: str, to: str, subject: str, body: str, mailbox_id: str | None = None,
     attachments: list | None = None, cc: list[str] | None = None,
-    outreach_headers: dict | None = None, expected_sender: str | None = None,
+    outreach_headers: dict | None = None, expected_sender: str | None = None, money_approved: bool = False,
 ) -> None:
     """Send a plain-text email from the connected mailbox. The From address is
     the mailbox itself unless its send_as_address is set (see _send_as).
@@ -316,7 +319,9 @@ async def send_mail(
     (docs/modules/module-invoicing.md). `cc` = 'kept informed' job parties
     (docs/modules/module-job-parties.md) — one send, one thread, everyone reading the
     same document."""
+    from app import money_policy
     try:
+        money_policy.check_message(tenant_id, subject, body, attachments, approved=money_approved)
         access, provider, conn = await _access(tenant_id, mailbox_id)
     except Exception as exc:
         raise MailNotSentBeforeRequest(str(exc)) from exc

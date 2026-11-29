@@ -1631,7 +1631,7 @@ async def send_approved(ctx: TenantCtx, log_id: str, draft_reply: str, *,
             # visible skip (never a silent drop, and never a compliance breach).
             try:
                 await sms.send_sms(ctx.tenant_id, entry["from_address"],
-                                   _outbound(draft_reply, "sms"), email_log_id=log_id)
+                                   _outbound(draft_reply, "sms"), email_log_id=log_id, money_approved=not auto)
             except sms.SmsOptedOut:
                 db.set_email_log_status(log_id, "skipped", ctx.tenant_id, client=ctx.client)
                 events.publish(ctx.tenant_id, {"type": "status_changed", "log_id": log_id,
@@ -1674,7 +1674,7 @@ async def send_approved(ctx: TenantCtx, log_id: str, draft_reply: str, *,
                 try:
                     await mailbox.send_reply(ctx.tenant_id, entry["from_address"], entry.get("subject"), body_out,
                                              source_message_id=entry.get("source_message_id"), mailbox_id=box,
-                                             **({"attachments": files} if files else {}))
+                                             money_approved=not auto, **({"attachments": files} if files else {}))
                 except Exception:
                     deposits.discard(ctx.tenant_id, dep_inv, client=ctx.client)
                     raise

@@ -142,7 +142,7 @@ async def send_invoice_email(tenant_id: str, inv: dict, *, client=None,
     footer = "" if cc else _portal_footer(tenant_id, to, client=client)
     await mailbox.send_mail(tenant_id, to, f"Invoice {ref}", body + footer,
                             attachments=[(f"{ref}.pdf", pdf, "application/pdf")],
-                            cc=cc or None)
+                            cc=cc or None, money_approved=via in ("human", "concierge"))
     if pay_link:
         db.set_invoice_payment_link(invoice_id, tenant_id, pay_link, client=client)
     db.set_invoice_status(invoice_id, tenant_id, "sent", client=client)
@@ -190,7 +190,7 @@ async def send_reminder_email(tenant_id: str, inv: dict, text: str, *,
                                      client=client, redirect_guard=True)
     footer = "" if cc else _portal_footer(tenant_id, to, client=client)
     await mailbox.send_mail(tenant_id, to, subject, text + footer,
-                            cc=cc or None)
+                            cc=cc or None, money_approved=via in ("human", "concierge"))
     db.record_invoice_reminder(invoice_id, tenant_id, client=client)
     _log_sent_email(tenant_id, to, subject, text, kind="invoice_reminder", via=via)
     db.log_agent_event(tenant_id, "invoice_reminder",

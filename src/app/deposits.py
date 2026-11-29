@@ -125,7 +125,8 @@ def _deposit_lines(tenant_id: str, log_id: str, customer_email: str | None, *, c
     if not customer_email:
         return None
     inv_settings = invoice_config.settings_for(db.get_invoice_settings(tenant_id, client=client))
-    if not is_on(inv_settings):
+    from app import money_policy
+    if not is_on(inv_settings) or money_policy.mode(db.get_tenant_config(tenant_id, client=client)) in ("off", "track", "review"):
         return None
     held = [b for b in db.bookings_for_log(log_id, tenant_id, client=client)
             if b.get("status") == PROPOSED]

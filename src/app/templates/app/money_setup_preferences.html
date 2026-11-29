@@ -1,0 +1,21 @@
+{% extends "app/base.html" %}
+{% block title %}Charges and payments · BLAM8{% endblock %}
+{% block heading %}Charges and payments{% endblock %}
+{% block content %}
+<section data-money-preferences class="space-y-3">
+  <p class="text-sm text-slate-500">Section 1 of 3</p>
+  <div class="rounded-xl border border-slate-200 p-4">
+    <h2 class="font-semibold text-navy">Documents and responsibilities</h2>
+    <form method="post" action="/app/setup/guide/money-preferences" class="space-y-3 mt-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <input type="hidden" name="revision" value="{{ revision }}">
+      <div data-money-fields class="space-y-3">
+        {% include 'app/money_preference_fields.html' %}
+      </div>
+      <button class="rounded-lg bg-brand px-3 py-2 text-white" type="submit">Next</button>
+    </form>
+  </div>
+  <details class="rounded-xl border border-slate-200 p-3"><summary>Prices and terms</summary><p class="mt-2 text-sm">Review prices, deposits and due dates in the next section.</p></details>
+  <details class="rounded-xl border border-slate-200 p-3"><summary>Payment methods</summary><p class="mt-2 text-sm">Choose payment details if you include payment tracking.</p></details>
+</section>
+{% endblock %}

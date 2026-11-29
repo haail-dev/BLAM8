@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import crm, db, diary_booking, llm, portal_chat, portal_data, storage, trace, usage
+from app import crm, db, diary_booking, llm, money_policy, portal_chat, portal_data, storage, trace, usage
 from app.config import settings
 from app import security as _security
 from app.security import _client_ip, rate_limit
@@ -996,6 +996,14 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
         # coming; OFF keeps the never-promise rule.
         booking_confirmation=(scheduling_on and session.confirmation_on))
 
+    owner_handles_money = bool(money_policy.mode(cfg))
+    financial_tools = {"list_my_quotes", "list_my_invoices"} if owner_handles_money else set()
+    chat_tools = [tool for tool in portal_data.tools_for(scheduling_on, session)
+                  if tool["name"] not in financial_tools]
+    if owner_handles_money:
+        system += "\nCustomer-facing money matters go directly to the owner. Do not discuss prices, quotes, invoices or payments here, including figures from tools or earlier turns."
+    handoff = "Please contact the business directly about that."
+
     queue: asyncio.Queue = asyncio.Queue()
     tools_called: list[str] = []
     trail: list[dict] = []   # ghost trail: [{name, label, detail}] per lookup
@@ -1007,6 +1015,8 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
         queue.put_nowait({"type": "tool", "hint": "One moment…", **item})
 
     async def _on_tool(name: str, args: dict) -> None:
+        if name in financial_tools:
+            return
         tools_called.append(name)
         detail = _portal_tool_detail(name, args)
         # Approve-first reschedules: the pill must not claim a move happened —
@@ -1037,6 +1047,8 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
         await queue.put({"type": "tool_done", "name": name, "label": label})
 
     async def _executor(name: str, args: dict) -> dict:
+        if name in financial_tools:
+            return {"error": "handled_by_business"}
         return await portal_data.execute(session, name, args)
 
     async def _run() -> None:
@@ -1048,26 +1060,31 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
 
     async def _run_scoped(t0: float) -> None:
         try:
-            reply, totals, model = await portal_chat.answer_portal(
-                question, history, system=system,
-                tools=portal_data.tools_for(scheduling_on, session),
-                tool_executor=_executor, on_tool=_on_tool,
-                on_result=_on_result,
-                # Re-resolved before every call in the loop: unverified calls'
-                # transcripts land on the platform tenant, and flip to the
-                # business the moment a tool verifies the visitor mid-turn.
-                tenant_id=lambda: (tenant_id if session.contact
-                                   else db.PLATFORM_TENANT_ID))
-            # Who pays for THIS turn (2026-07-26 directive): the business only
-            # when a verified customer actually touched business data; anything
-            # anonymous, and a verified customer's platform/general questions,
-            # is BLAM8's cost — recorded against the platform sentinel tenant
-            # so "what does the portal cost us?" is one query, not a null hunt.
-            bill_op = portal_chat.billing_operation(bool(session.contact),
-                                                    tools_called)
-            bill_to = tenant_id if bill_op == "portal_chat" else db.PLATFORM_TENANT_ID
-            usage.record_anthropic(bill_to, model, totals,
-                                   operation=bill_op, module="portal")
+            if owner_handles_money and money_policy.mentions_money(question):
+                reply = handoff
+            else:
+                reply, totals, model = await portal_chat.answer_portal(
+                    question, history, system=system,
+                    tools=chat_tools,
+                    tool_executor=_executor, on_tool=_on_tool,
+                    on_result=_on_result,
+                    # Re-resolved before every call in the loop: unverified calls'
+                    # transcripts land on the platform tenant, and flip to the
+                    # business the moment a tool verifies the visitor mid-turn.
+                    tenant_id=lambda: (tenant_id if session.contact
+                                       else db.PLATFORM_TENANT_ID))
+                # Who pays for THIS turn (2026-07-26 directive): the business only
+                # when a verified customer actually touched business data; anything
+                # anonymous, and a verified customer's platform/general questions,
+                # is BLAM8's cost — recorded against the platform sentinel tenant
+                # so "what does the portal cost us?" is one query, not a null hunt.
+                bill_op = portal_chat.billing_operation(bool(session.contact),
+                                                        tools_called)
+                bill_to = tenant_id if bill_op == "portal_chat" else db.PLATFORM_TENANT_ID
+                usage.record_anthropic(bill_to, model, totals,
+                                       operation=bill_op, module="portal")
+                if owner_handles_money and money_policy.mentions_money(reply):
+                    reply = handoff
             customer = None
             if session.contact:
                 # Masked view only + an opaque session token — the full

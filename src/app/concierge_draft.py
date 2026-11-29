@@ -319,6 +319,9 @@ async def draft(ctx, args: dict, *, member: dict | None,
                  "nothing more.", facts, tenant_id=ctx.tenant_id,
             log_operation="concierge_email", log_module="concierge")
         text = (result.text or "").strip()
+        from app import money_policy
+        if not text and getattr(result, "category_reason", "") == money_policy.REASON:
+            return {"error": "money_permission", "message": money_policy.REASON}, None
         from app.concierge_booking_claims import check as _check, classify_hold, repair
         first = text
         pre, _ = _check(ctx.tenant_id, contact, text, ctx.client)

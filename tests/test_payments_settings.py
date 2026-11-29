@@ -32,6 +32,7 @@ def test_the_form_saves_all_three_behind_its_marker():
 
 # ── peak dates ───────────────────────────────────────────────────────────────
 def test_a_booking_touching_a_peak_asks_for_the_peak_deposit(monkeypatch):
+    monkeypatch.setattr(db, 'get_tenant_config', lambda *a, **kw: {})
     s = {"default_deposit_percent": 25, "extras": {"deposit_on_confirm": True,
          "peak_deposits": [{"from": "2026-12-18", "to": "2027-01-03", "percent": 100}]}}
     monkeypatch.setattr(db, "get_invoice_settings", lambda tid, client=None: s)
@@ -67,6 +68,7 @@ def rig(monkeypatch):
     day_visit = {"id": "b2", "booking_ref": "BK-2", "summary": "Daycare", "status": "confirmed",
                  "booking_date": "2026-11-12", "quoted_amount": 28.0, "contact": "x@example.com"}
     mode = {"m": "draft"}
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     monkeypatch.setattr(db, "get_invoice_settings", lambda tid, client=None: {"extras": {"balance_mode": mode["m"]}})
     monkeypatch.setattr(db, "bookings_awaiting_balance", lambda tid, d, **k: [stay, day_visit])
     monkeypatch.setattr(db, "crm_contact_by_email", lambda tid, e, client=None: {"id": "c1", "name": "Jess"})

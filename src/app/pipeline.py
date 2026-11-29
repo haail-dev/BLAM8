@@ -1167,6 +1167,13 @@ async def draft_for_email(
         # invoice it names, surface unconfirmed manual payments — never draft,
         # never spend tokens. Ahead of the ignore/suppression gates on purpose:
         # a payment landing is state the owner wants recorded regardless.
+        from app import money_policy
+        if not money_policy.allows_tracking(db.get_tenant_config(tenant_id), 'payments'):
+            db.insert_email_log(tenant_id, from_address, email.get("subject"), email.get("body"), "",
+                                status="skipped", source_message_id=source_message_id, thread_id=email.get("thread_id"),
+                                mailbox_id=mailbox_id, channel=channel, category="fyi",
+                                category_reason="Payment tracking is handled outside BLAM8.")
+            return None
         _handle_payment_confirmation(tenant_id, email,
                                      source_message_id=source_message_id,
                                      mailbox_id=mailbox_id, channel=channel)
@@ -1966,6 +1973,9 @@ async def draft_for_email(
                                                          and getattr(result, "missing", "")) else
                "needs your attention" if getattr(result, "thread_state", "") == "needs_attention"
                else "")
+        from app import money_policy
+        if money_policy.mode(cfg) == 'review' and money_policy.mentions_money(email.get('subject'), draft):
+            why = 'requires your approval for a financial message'
         if why:
             log.info("auto-send held for email_log %s: %s", log_id, why)
             _push_draft_ready(why)

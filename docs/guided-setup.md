@@ -352,3 +352,21 @@ border around the card and spacing between its sections.
 
 New items open for entry. The removal action names its item and offers Undo
 until the owner saves. Accepting a proposal shows the saved items collapsed.
+
+
+### Charges and payments permissions
+
+The Diary handoff opens a choice in the assistant. On mobile the page stays
+visible above the conversation. Closing the assistant reveals the form controls.
+Set up opens Documents and responsibilities. Choose quotes, invoices or payment
+tracking, then choose Track only or Draft for my approval. The page and chat
+share the selections and Next saves the business's live permission.
+
+Leave money out skips the three money sections and pauses customer-facing
+financial drafting, automatic quotes, deposit and balance requests, and
+financial reminders. Decide later skips onboarding while preserving the current
+live choice. Existing financial records, issued documents and payment links
+are retained. Track only permits internal tracking for the selected items.
+Draft for my approval allows drafts within that scope and requires a person
+to approve financial messages before dispatch.
+Owners can change the live permission under Money assistance in Charges setup.

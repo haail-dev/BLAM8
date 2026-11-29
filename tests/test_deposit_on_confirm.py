@@ -31,6 +31,7 @@ def _bookings():
 
 
 def _wire(monkeypatch, *, percent=25, bank=True, stripe=False, on=True, already=(), bookings=None):
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     calls = {"created": [], "events": [], "status": [], "links": [], "deposits": [], "crm": []}
     row = {"default_deposit_percent": percent, "extras": {} if on else {"deposit_on_confirm": False}}
     if bank:

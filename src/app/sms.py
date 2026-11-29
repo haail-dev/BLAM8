@@ -122,10 +122,12 @@ class SmsOptedOut(RuntimeError):
 
 
 async def send_sms(tenant_id: str, to: str, body: str, *,
-                   email_log_id: str | None = None, client=None) -> str:
+                   email_log_id: str | None = None, client=None, money_approved: bool = False) -> str:
     """Send one SMS from the tenant's provisioned number. Returns the provider
     message sid. Raises SmsOptedOut / SmsNotConfigured — callers decide how loud
     to be (the dashboard shows the error; jobs log and move on)."""
+    from app import money_policy
+    money_policy.check_message(tenant_id, '', body, client=client, approved=money_approved)
     to_e164 = normalize_e164(to)
     if not to_e164:
         raise ValueError(f"not a sendable phone number: {to!r}")

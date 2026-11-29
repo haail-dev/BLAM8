@@ -716,6 +716,51 @@ def test_whole_crm_choice_skips_once_and_settings_can_be_revisited(guide_journey
     assert reopened['guide']['current'] == saved['guide']['current']
 
 
+@pytest.mark.parametrize('choice', ['needed', 'off', 'deferred'])
+def test_money_choice_precedes_configuration_and_can_skip_it(guide_journey, choice):
+    j = guide_journey
+    j.move(guided_setup.MONEY_CHOICE)
+    first = j.http.get('/app/setup/guide/state').json()
+    assert first['stop']['href'] == '/app/setup/charges'
+    assert first['stop']['kind'] == 'relevance'
+    j.guide_action('next', expected=400)
+    form = dict(revision=first['revision'], choice=choice)
+    response = j.http.post('/app/setup/guide/charges-choice', data=form, follow_redirects=False)
+    assert response.status_code == 303, response.text
+    saved = j.state()
+    assert saved['guide']['decisions'][guided_setup.MONEY_CHOICE] == choice
+    if choice == 'needed':
+        assert saved['guide']['current'] == guided_setup.MONEY_PREFERENCES
+        response = j.http.post('/app/setup/guide/money-preferences', data=dict(revision=saved['revision'],
+            authority='review', documents=['quotes','payments']), follow_redirects=False)
+        assert response.status_code == 303
+        assert j.state()['money_assistance']['mode'] == 'review'
+        assert j.state()['money_assistance']['documents'] == ['payments','quotes']
+    else:
+        if choice == 'off':
+            assert saved['money_assistance']['mode'] == 'off'
+        else:
+            assert 'money_assistance' not in saved
+        assert all(saved['reviews'][sid]['state'] == choice for sid in
+                   ('charges.responsibility', 'charges.terms', 'charges.methods'))
+        assert j.http.get('/app/setup/guide/state').json()['stop']['kind'] == 'finished'
+    assert j.http.post('/app/setup/guide/charges-choice', data=form, follow_redirects=False).status_code == 409
+
+
+def test_charge_permission_can_be_changed_after_skipping(guide_journey):
+    j = guide_journey
+    j.move(guided_setup.MONEY_CHOICE)
+    url = '/app/setup/charges/assistance'
+    j.http.post('/app/setup/guide/charges-choice', data=dict(revision=j.state()['revision'], choice='off'))
+    state = j.state()
+    assert url in j.http.get('/app/setup/charges').text
+    data = dict(revision=state['revision'], authority='track', documents=['invoices'])
+    assert j.http.post(url, data=data, follow_redirects=False).status_code == 303
+    assert j.state()['guide'] == state['guide']
+    assert j.state()['money_assistance'] == dict(mode='track', documents=['invoices'])
+    assert j.http.post(url, data=data, follow_redirects=False).status_code == 409
+
+
 def test_typed_crm_choice_preserves_an_earlier_individual_decision(guide_journey):
     j = guide_journey
     j.action('capability', dict(capability='related_records', decision='off'))

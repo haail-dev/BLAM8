@@ -1,6 +1,9 @@
 """Grouped review over independent settings domains; no live engine activation."""
 import json
-from fastapi import APIRouter, Depends, HTTPException, Request
+from copy import deepcopy
+from typing import Literal
+from uuid import uuid4
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -148,6 +151,50 @@ def index(ctx: TenantCtx = Depends(require_onboarded)):
     return RedirectResponse(target['href'] + query + ('#' + position if position else ''), status_code=303)
 
 
+@router.get('/charges/complete')
+def money_complete_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import guided_setup
+    from app.dashboard import _ctx
+    require_manager(ctx)
+    view = guided_setup.describe(state_store.load(ctx))
+    if view.get('stop', {}).get('href') != '/app/setup/charges/complete':
+        return RedirectResponse(view.get('stop', {}).get('href', '/app/setup/guide'), status_code=303)
+    return templates.TemplateResponse(request, 'app/money_setup_complete.html', _ctx('settings', ctx,
+        progress=view['guide'], revision=view['revision']), headers={'Cache-Control':'no-store'})
+
+
+@router.get('/charges/preferences')
+def money_preferences_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
+    from app import guided_setup
+    from app.dashboard import _ctx
+    require_manager(ctx)
+    context = state_store.load(ctx)
+    view = guided_setup.describe(context)
+    if not view.get('stop') or view['stop']['id'] != guided_setup.MONEY_PREFERENCES:
+        return RedirectResponse(view.get('stop', {}).get('href', '/app/setup/guide'), status_code=303)
+    return templates.TemplateResponse(request, 'app/money_setup_preferences.html', _ctx('settings', ctx,
+        preferences=context['state'].get('money_assistance', {}), revision=view['revision']), headers={'Cache-Control': 'no-store'})
+
+
+@router.post('/charges/assistance', dependencies=[Depends(require_csrf)])
+def save_money_assistance(revision: int = Form(...), authority: Literal['off','track','review'] = Form(...),
+                          documents: list[Literal['quotes','invoices','payments']] = Form(default=[]),
+                          ctx: TenantCtx = Depends(require_onboarded)):
+    require_manager(ctx)
+    context = state_store.load(ctx)
+    before = context['state']
+    _group(context, 'charges')
+    if revision != before['revision']:
+        raise HTTPException(409, 'Setup changed. Reload before saving.')
+    if authority != 'off' and not documents:
+        raise HTTPException(400, 'Choose at least one item to track or draft.')
+    after = deepcopy(before)
+    after['money_assistance'] = dict(mode=authority, documents=[] if authority == 'off' else sorted(set(documents)))
+    after['last_action'] = dict(id=str(uuid4()), operation='money_assistance', at=state_store.stamp(), by=ctx.user_id)
+    state_store.save(ctx, before, after)
+    return RedirectResponse('/app/setup/charges?saved=1', status_code=303)
+
+
 @router.get('/{group}')
 def group_page(request: Request, group: str, scope_type: str = 'organisation', scope_id: str = 'organisation',
                ctx: TenantCtx = Depends(require_onboarded)):
@@ -157,9 +204,9 @@ def group_page(request: Request, group: str, scope_type: str = 'organisation', s
     from app.dashboard import _ctx
     from app import guided_setup
     if group in guided_setup.GROUP_CHOICES and (context['state'].get('guide') or {}).get('current') == guided_setup.GROUP_CHOICES[group]:
-        choice = guided_setup.diary_choice_stop() if group == 'diary' else guided_setup.crm_choice_stop(context['modules'])
+        choice = next(s for s in guided_setup.steps(context) if s['id'] == guided_setup.GROUP_CHOICES[group])
         return templates.TemplateResponse(request, 'app/crm_setup_choice.html', _ctx('settings', ctx,
-            group_choice=choice, choice_area='diary' if group == 'diary' else 'crm', revision=context['state']['revision']),
+            group_choice=choice, choice_area='crm' if group == 'records' else group, revision=context['state']['revision']),
             headers={'Cache-Control': 'no-store'})
     return templates.TemplateResponse(request, 'app/onboarding_group.html', _ctx('settings', ctx,
         review_groups=groups, review_error=None, review_saved=request.query_params.get('saved') == '1',

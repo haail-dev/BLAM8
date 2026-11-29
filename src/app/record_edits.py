@@ -414,6 +414,10 @@ async def apply_stay_change(tenant_id: str, booking: dict, plan: dict, *, via: s
     blocked = readiness("booking_readiness", {})
     if blocked.get("error"):
         raise EditError(blocked["message"])
+    if plan.get("price_new") is not None or plan.get("invoiced"):
+        from app import money_policy
+        if not money_policy.allows_draft(db.get_tenant_config(tenant_id, client=client), 'invoices'):
+            plan = {**plan, 'price_new': None, 'invoiced': False, 'extra_amount': None}
     bid = booking["id"]
     with translate_capacity(EditError):
         row = db.move_booking_in_place(bid, tenant_id, plan["new_date"], int(plan["new_start_block"]),

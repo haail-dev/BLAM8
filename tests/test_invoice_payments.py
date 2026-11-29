@@ -280,6 +280,7 @@ def test_payment_confirmation_detection():
 
 
 def _run_pipeline(email, monkeypatch, logged, events, pushes):
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {})
     monkeypatch.setattr(db, "insert_email_log",
                         lambda *a, **k: logged.append((a, k)) or ("log1", True))
     monkeypatch.setattr(db, "log_agent_event",
