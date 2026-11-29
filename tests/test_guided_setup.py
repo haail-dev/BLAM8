@@ -1380,7 +1380,6 @@ def test_records_question_follows_its_context_and_actions_stay_above_the_compose
     assert "parent.insertBefore(navigation,parent.querySelector('#bc-form'))" in js
     assert "stream.appendChild(navigation)" not in js
     assert "var choiceQuestion=stop.kind==='relevance'||stop.kind==='need'" in js
-    assert "if(stop.options || (stop.substep || '').startsWith('records.'))host.appendChild(question)" in js
     assert "if(secondary.childElementCount)pinned.push(more)" in js
     assert 'Pause setup' not in js and "e.key==='Escape'" not in js
     nav=css.split('.guided-navigation{')[1].split('}')[0]

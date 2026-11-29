@@ -9,7 +9,7 @@ from app import onboarding_contract as contract, setup_catalogue, settings_recom
 
 VERSION = 1
 ROUTES = {
-    'diary_settings': '/app/diary/settings', 'booking_details': '/app/diary/intake',
+    'diary_settings': '/app/diary/settings', 'booking_details': '/app/diary/settings#booking-requirements',
     'dependants': '/app/diary/dependants', 'crm_fields': '/app/crm/fields',
     'crm_settings': '/app/crm/settings', 'invoice_settings': '/app/invoices/settings',
     'packages': '/app/invoices/settings',
@@ -514,6 +514,9 @@ def steps(context):
             capability=sub['capability']))
         if sid == last_diary:
             result.append(orientation(context, sid))
+    for stop in result:
+        if stop['href'].split('#')[0] == '/app/diary/intake':
+            stop['href'] = ROUTES['booking_details']
     if last_diary and not any(s['id'] == 'orientation.diary' for s in result):
         # The last Diary section was skipped (its capability is off or deferred).
         index = max(i for i, s in enumerate(result) if str(s.get('substep') or '').startswith('diary.')) + 1

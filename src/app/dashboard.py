@@ -9,6 +9,7 @@ import uuid
 import asyncio
 import contextvars
 import csv
+import hashlib
 import io
 import json
 import logging
@@ -4308,7 +4309,7 @@ def diary_settings(request: Request, ctx: TenantCtx = Depends(require_onboarded)
     mode_snapshot = setup_forms.load(ctx, "booking_details") if not fleet_mode else None
     row = mode_snapshot["config"] if mode_snapshot else (db.get_scheduling_config(ctx.tenant_id, client=ctx.client) or {})
     cfg = scheduling._merged(row)
-    return templates.TemplateResponse(request, "app/diary_settings.html", _ctx(
+    page = _ctx(
         "inbox" if mode_only else ("diary" if not fleet_mode else "board"), ctx,
         scheduling_cfg=cfg, fleet_mode=fleet_mode, mode_only=mode_only,
         calendar_connected=db.calendar_connected(ctx.tenant_id, client=ctx.client) if not mode_only else False,
@@ -4317,7 +4318,12 @@ def diary_settings(request: Request, ctx: TenantCtx = Depends(require_onboarded)
         sched_saved=request.query_params.get("sched") == "saved", **_depth_ctx(cfg),
         crm_stages=_crm_stage_names(ctx),
         setup_prefill=_setup_prefill(ctx, "diary_settings", fresh=not row),
-    ))
+    )
+    if _in_setup_walk(page):
+        snapshot = mode_snapshot or setup_forms.load(ctx, "booking_details")
+        editor = _intake_editor(request, ctx, snapshot, inline=True)
+        page.update(editor, inline_checklist=True)
+    return templates.TemplateResponse(request, "app/diary_settings.html", page)
 
 
 @router.post("/diary/settings/booking-mode", dependencies=[Depends(require_csrf)])
@@ -4704,10 +4710,28 @@ def scheduling_intake(request: Request, ctx: TenantCtx = Depends(require_onboard
     email-only it lets the agent GATHER every booking detail (but never place the booking)
     so the human confirms from a complete inbox request."""
     snapshot = setup_forms.load(ctx, "booking_details")
+    sched_on = "scheduling" in _diary_modules(ctx)
+    page = _ctx("diary" if sched_on else "inbox", ctx)
+    if (page.get("guided_setup_meta") or {}).get("status") in ("active", "paused"):
+        return RedirectResponse("/app/diary/settings#booking-requirements", status_code=303)
+    page["checklist_only"] = _in_setup_walk(page)
+    page.update(_intake_editor(request, ctx, snapshot))
+    page["setup_prefill"] = _setup_prefill(ctx, "booking_details", fresh=not page["configured"])
+    return templates.TemplateResponse(request, "app/diary_intake.html", page)
+
+
+def _in_setup_walk(page):
+    guide = page.get("guided_setup_meta") or {}
+    if guide.get("status"):
+        return guide["status"] in ("active", "paused")
+    return bool(page.get("setup_walk_active"))
+
+
+def _intake_editor(request, ctx, snapshot, *, inline=False):
     cfg = snapshot["config"]
     configured = bool(cfg.get("intake_configured_at"))
     fields = intake.clean_fields(cfg.get("intake_fields") or [])
-    if not fields and not configured:
+    if not fields and not configured and not inline:
         fields = intake.suggest_for()
     # Diary settings owns booking mode and its reserved departure field.
     # Keep that field outside the customer checklist editor.
@@ -4736,8 +4760,7 @@ def scheduling_intake(request: Request, ctx: TenantCtx = Depends(require_onboard
             dep_kind = first.split("|")[0].strip().lower()
     except Exception:
         dep_kind = ""
-    return templates.TemplateResponse(request, "app/diary_intake.html", _ctx(
-        "diary" if sched_on else "inbox", ctx, fields=intake.editable_fields(fields), settings_snapshot=snapshot,
+    return dict(fields=intake.editable_fields(fields), settings_snapshot=snapshot,
         stay=intake.stay_mode(cfg), configured=configured, sched_on=sched_on,
         booking_ready=__import__("app.booking_policy", fromlist=["compile_policy"]).compile_policy(cfg)["ready"],
         service_names=service_names, dep_kind=dep_kind,
@@ -4746,7 +4769,7 @@ def scheduling_intake(request: Request, ctx: TenantCtx = Depends(require_onboard
         # (app/intake_memory.sync_definitions): the reason, or nothing.
         memerr=(request.query_params.get("memerr") or "")[:400],
         remember_face=intake.REMEMBER_FACE,
-        setup_prefill=_setup_prefill(ctx, "booking_details", fresh=not configured)))
+        checklist_version=hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest())
 
 
 @router.post("/diary/intake", dependencies=[Depends(require_csrf)])
@@ -4754,6 +4777,7 @@ def save_scheduling_intake(label: list[str] = Form([]), required: list[str] = Fo
                            hint: list[str] = Form([]), doc: list[str] = Form([]),
                            services: list[str] = Form([]),
                            remember: list[str] = Form([]), crm_key: list[str] = Form([]),
+                           editor: str = Form(""),
                            settings_snapshot: str = Form(""),
                            ctx: TenantCtx = Depends(require_onboarded)):
     """Persist the intake schema and stamp it configured — which unblocks the office
@@ -4773,10 +4797,27 @@ def save_scheduling_intake(label: list[str] = Form([]), required: list[str] = Fo
     fields = intake.apply_stay(fields, stay)
     operations, config, problems = setup_forms.intake_plan(expected, fields, stay)
     config.pop("booking_mode", None)
+    inline = editor == "diary"
+    setup_only = inline
+    if not inline:
+        tenant = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
+        onboarding = (_fill_tcfg_strip(ctx)().get("onboarding_state") or {})
+        inline = (onboarding.get("guide") or {}).get("status") in ("active", "paused")
+        setup_only = _in_setup_walk({"guided_setup_meta": onboarding.get("guide"),
+                                    "setup_walk_active": _setup_walk_active(ctx, tenant)})
+    if setup_only:
+        config.pop("intake_configured_at", None)
     operations.append(setup_forms.operation("scheduling_config", config, ctx.tenant_id))
     setup_forms.save(ctx, "booking_details", expected, operations)
     dest = "/app/diary" if "scheduling" in _diary_modules(ctx) else "/app/diary/intake"
     _held_used(ctx, "booking_details")
+    if setup_only:
+        query = {"intake": "saved"}
+        if problems:
+            query["memerr"] = " · ".join(problems)
+        if inline:
+            return RedirectResponse("/app/diary/settings?" + urlencode(query) + "#booking-requirements", status_code=303)
+        return RedirectResponse("/app/diary/intake?" + urlencode(query), status_code=303)
     if problems:
         return RedirectResponse(f"/app/diary/intake?intake=saved&memerr={quote(' · '.join(problems))}",
                                 status_code=303)

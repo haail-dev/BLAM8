@@ -14,8 +14,20 @@
   <section data-diary-guide hidden aria-label="Your diaries">
     <p data-diary-section class="text-xs text-slate-500"></p>
     <div data-diary-list></div>
-    <details data-diary-time><summary>Time and availability</summary><p data-diary-hours>Review working days, hours and what each booking reserves.</p><div data-time-links></div></details>
-    <details data-diary-requirements><summary>Booking requirements</summary><p>Choose which answers and documents customers need to provide.</p><button type="button" data-open-requirements>Open booking requirements</button></details>
+    <details data-diary-time id="time-availability">
+      <summary>Time and availability</summary>
+      <p data-diary-hours></p>
+      <button type="button" class="diary-guide-action" data-diary-discuss="time and availability">Talk through time and availability</button>
+      <div data-time-editor></div>
+    </details>
+    <details data-diary-requirements id="booking-requirements">
+      <summary>Booking requirements</summary>
+      <button type="button" class="diary-guide-action" data-diary-discuss="booking requirements">Talk through booking requirements</button>
+      {% if inline_checklist %}
+        {% from "app/diary_intake.html" import checklist_form with context %}
+        {{ checklist_form(inline=true) }}
+      {% endif %}
+    </details>
     <div data-diary-links></div>
     <button type="button" data-diary-toggle aria-expanded="false" aria-controls="diary-native-settings">All Diary settings</button>
   </section>
@@ -71,6 +83,7 @@
     </details>
   </section>
 
+  {% if not inline_checklist %}
   {# Clear the whole diary in one go — every offered / proposed / confirmed
      row, past dates too, each calendar event removed first. A real control
      (Kris 2026-09-05): a reset, a closed-down season, a re-plan. It sat on
@@ -86,6 +99,7 @@
       <button class="flex-none rounded-lg border border-rose-200 px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 transition">Cancel every live booking</button>
     </form>
   </details>
+  {% endif %}
   {% endif %}
   </div>
 </div>

@@ -953,6 +953,7 @@
     if (!open) finishSheetDrag();
     panel.classList.toggle("hidden", !open);
     panel.classList.toggle("flex", open);
+    if (window.Blam8DiaryForm?.active()) window.Blam8GuidedSetup.diaryPanel(open);
     document.body.removeAttribute("data-initial-chat-dock");
     bubble.classList.toggle("hidden", open);   // panel replaces the bubble while open
     bubble.setAttribute("aria-expanded", open ? "true" : "false");
@@ -2118,7 +2119,7 @@
     if (setupCards) {
       var cardLoad=setupCards.load();
       if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active())Promise.resolve(cardLoad).then(function(){
-        replyEl.scrollIntoView({block:'start',behavior:'instant'});
+        window.Blam8GuidedSetup.scrollToReply(replyEl);
       });
     }
     // Never a nav chip to the page we're standing on (Julius, 2026-08-02) —
@@ -2432,7 +2433,7 @@
   // The bottom-right logo is a normal tap/click launcher.
   bubble.addEventListener("click", function () { setOpen(panel.classList.contains("hidden")); });
   closeBtn.addEventListener("click", function () {
-    if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active())window.Blam8GuidedSetup.pause();
+    if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active()&&!window.Blam8DiaryForm?.active())window.Blam8GuidedSetup.pause();
     else setOpen(false);
   });
   var clearBtn = document.getElementById("bc-clear");
