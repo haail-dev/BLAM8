@@ -71,6 +71,17 @@ def test_the_same_data_gives_the_same_pack_and_revision():
                                                         key=setup_context.TRUST.index)
 
 
+def test_diary_model_can_read_saved_duration_and_individual_record_fields():
+    ctx = context(service_types=[dict(name='Site inspection', minutes=120)])
+    pack = setup_context.build(ctx, read=FakeRead())
+    view = setup_context.model_view(pack, 'diary')
+    service = next(s for s in view['signals'] if s['kind'] == 'service')
+    assert service['value']['minutes'] == 120
+    group = next(s for s in view['signals'] if s['id'] == 'record:group:g1')
+    assert 'Gas safety expiry' in [f['label'] for f in group['value']['fields']]
+    assert all('value' not in s for s in setup_context.model_view(pack, 'records')['signals'])
+
+
 def test_the_industry_label_is_never_evidence():
     plain = context()
     labelled = context()

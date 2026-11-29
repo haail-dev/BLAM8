@@ -47,6 +47,7 @@ class Turn(BaseModel):
     stop: str = Field(max_length=120)
     question: str = Field(min_length=1, max_length=4000)
     diary_sections: list[str] = Field(default_factory=list, max_length=64)
+    diary_suggestions: list[str] = Field(default_factory=list, max_length=5)
     path: str = Field(max_length=200)
     history: list[HistoryTurn] = Field(default_factory=list, max_length=12)
 
@@ -704,6 +705,28 @@ def _confirm_profile(ctx, context, state, status):
                 state['reviews'][sid] = dict(state=capability, at=state_store.stamp(), by=ctx.user_id)
 
 
+def _select_diary_offers(state, identities, actor):
+    from app import diary_profile
+    saved = state['guide'].setdefault('diary', {})
+    offered = {s['id']: s for s in saved.get('suggestions', [])}
+    if any(i not in offered for i in identities):
+        raise ValueError('Those suggestions changed. Reload and choose again.')
+    for identity in identities:
+        item = offered[identity]
+        seed = item.get('seed') or {}
+        diary_id = diary_profile.create(state, item['label'], actor, provenance='owner_selected_suggestion',
+            suggestion=dict(reason=item['reason'], signal_ids=item['signal_ids']), seed=seed)
+        suggested_answers = {}
+        if seed.get('service'):
+            suggested_answers['diary.example'] = seed['service']
+        if seed.get('date_source'):
+            suggested_answers['diary.starter'] = 'from_records'
+        if suggested_answers:
+            saved.setdefault('prefills', {})[diary_id] = {
+                key: dict(value=value, source='suggestion', signal_ids=item['signal_ids'])
+                for key, value in suggested_answers.items()}
+
+
 @router.post('/diary', dependencies=[Depends(require_csrf_header)])
 def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded)):
     from app import diary_discovery, diary_profile
@@ -723,23 +746,7 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                     raise ValueError('Remove your diaries first, or keep them and continue.')
                 _list_answer(state, ctx.user_id, body.state)
             else:
-                offered = {s['id']: s for s in saved.get('suggestions', [])}
-                if any(i not in offered for i in body.suggestions):
-                    raise ValueError('Those suggestions changed. Reload and choose again.')
-                for identity in body.suggestions:
-                    item = offered[identity]
-                    seed = item.get('seed') or {}
-                    diary_id = diary_profile.create(state, item['label'], ctx.user_id, provenance='owner_selected_suggestion',
-                        suggestion=dict(reason=item['reason'], signal_ids=item['signal_ids']), seed=seed)
-                    suggested_answers = {}
-                    if seed.get('service'):
-                        suggested_answers['diary.example'] = seed['service']
-                    if seed.get('date_source'):
-                        suggested_answers['diary.starter'] = 'from_records'
-                    if suggested_answers:
-                        saved.setdefault('prefills', {})[diary_id] = {
-                            key: dict(value=value, source='suggestion', signal_ids=item['signal_ids'])
-                            for key, value in suggested_answers.items()}
+                _select_diary_offers(state, body.suggestions, ctx.user_id)
                 for label in body.labels:
                     diary_profile.create(state, label, ctx.user_id, provenance='owner_typed')
                 if not contract.active_diaries(state):
@@ -836,6 +843,11 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
             state['guide']['question_revision'] += 1
         if op not in ('confirm', 'later', 'edit', 'add_more', 'add_names', 'review_cards') and not (op in ('remove', 'accept_label') and stop['kind'] == 'diaries'):
             diary_discovery.move_on(state)
+            if op == 'choose' and body.cards and body.label:
+                target = next((d for d in contract.active_diaries(state) if d['label'] == body.label), None)
+                if not target:
+                    raise ValueError('Choose a diary from your list.')
+                state['guide']['current'] = 'diary.settings.' + target['id']
             if saved.get('cards') and state['guide']['current'] == 'orientation.money':
                 _confirm_profile(ctx, context, state, 'answered')
                 # Only the diary cards were reviewed. Shared operating settings retain
@@ -874,6 +886,8 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
         state = deepcopy(latest['state'])
         diary_card_suggestions(state, stop, data)
         if stop['kind'] == 'diary_card':
+            prior = saved.get('prefills', {}).get(stop['diary'], {})
+            data['answers'] = [a for a in data.get('answers', []) if a.get('question') not in prior]
             diary_discovery.apply(state, stop, data, '', ctx.user_id, saved.get('date_sources', []))
         # A suggestion is a read-only preview. An owner can choose Next while it is being generated.
         return guide.describe({**latest, 'state': state})
@@ -980,11 +994,18 @@ async def discovery_turn(ctx, context, body, stop):
     """Owner words on a discovery stop become validated answers, never settings."""
     from app import concierge, diary_discovery, setup_context, usage
     context = _with_knowledge(ctx, context)
-    pack = setup_context.build(context)
+    state = deepcopy(context['state'])
+    capture = stop['kind'] == 'diaries' and body.diary_suggestions
+    if capture:
+        try:
+            _select_diary_offers(state, body.diary_suggestions, ctx.user_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
+    pack = setup_context.build({**context, 'state': state})
     history = concierge.sanitize_history([t.model_dump() for t in body.history], 12, 4000)
     try:
         sections = [name for name in body.diary_sections if 0 < len(name) <= 80]
-        data, msg = await diary_discovery.interpret(ctx.tenant_id, stop, body.question, history, pack, context['state'],
+        data, msg = await diary_discovery.interpret(ctx.tenant_id, stop, body.question, history, pack, state,
                                                    sections=sections)
         usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
     except Exception:
@@ -993,10 +1014,11 @@ async def discovery_turn(ctx, context, body, stop):
     latest = context_for(ctx, body.revision)
     returned = data.get('diary_sections')
     requested = [name for name in sections if isinstance(returned, list) and name in returned]
-    if requested and not (data.get('answers') or data.get('new_diaries') or data.get('requirements')):
+    if requested and not capture and not (data.get('answers') or data.get('new_diaries') or data.get('requirements')) and (
+            stop['kind'] != 'diaries' or not contract.active_diaries(state) or body.question.rstrip().endswith('?')
+            or body.question.startswith('Talk me through ')):
         return dict(**guide.describe(latest), diary_sections=requested, fallback=False,
                     reply=str(data.get('reply') or 'Choose a setting to review it.')[:600])
-    state = deepcopy(latest['state'])
     diary_card_suggestions(state, stop, data)
     text, _ = diary_discovery.apply(state, stop, data, body.question, ctx.user_id,
                                     (state['guide'].get('diary') or {}).get('date_sources', []))
@@ -1005,6 +1027,13 @@ async def discovery_turn(ctx, context, body, stop):
     diary_discovery.refresh({**context, 'state': state}, state)
     output = save(ctx, latest, state)
     model_reply = ' '.join(str(data.get('reply') or '').split())[:600]
+    if stop['kind'] == 'diaries':
+        # The picker supplies the next action. A generated settings question here
+        # would start a second interview before the corresponding card opens.
+        prompt = ('You can review those details when you open the diary.' if contract.active_diaries(state)
+                  else 'What would you like to keep a diary for?')
+        return dict(**output, reply=text or prompt,
+                    diary_sections=requested, fallback=False)
     reply = (text + (' ' + model_reply if model_reply else '')).strip() if text else (
         model_reply or 'I didn’t find an answer in that. You can answer with the options shown.')
     return dict(**output, reply=reply, diary_sections=requested, fallback=False)

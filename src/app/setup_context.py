@@ -262,6 +262,12 @@ def model_view(pack, step):
     if step not in STEPS:
         raise ValueError('Unknown setup step.')
     signals = [dict(id=s['id'], kind=s['kind'], trust=s['trust'], text=s['text']) for s in pack['signals']]
+    if step == 'diary':
+        # The display text of a service is just its name. Diary also needs the
+        # saved duration, and record groups can supply candidate booking fields.
+        for entry, signal in zip(signals, pack['signals']):
+            if signal['kind'] in ('service', 'record'):
+                entry['value'] = signal['value']
     view = dict(step=step, evidence_revision=pack['evidence_revision'], signals=signals,
                 date_sources=[dict(id=d['id'], label=d['label']) for d in pack['date_sources']],
                 gaps=pack['gaps'], truncated=False)

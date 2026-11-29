@@ -703,7 +703,10 @@ def discovery_view(context, guide, stop):
                 hint = diary.get('example') or diary['seed'].get('service')
             if key == 'diary.date_source' and not hint:
                 hint = diary['seed'].get('date_source')
-            fields.append(dict(key=key, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
+            source = (hints.get(key) or {}).get('source')
+            if not source and hint is not None:
+                source = 'conversation' if key == 'diary.example' and diary.get('example') else 'suggestion'
+            fields.append(dict(key=key, suggestion_source=source, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
                                value=stored[key], suggestion=hint if not diary_profile.answer(state, diary['id'], key) else None))
         card = dict(fields=fields, takes_bookings=diary.get('takes_bookings'),
                     services=services.names(context['cfg'].get('service_types')),

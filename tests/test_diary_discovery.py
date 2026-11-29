@@ -400,6 +400,41 @@ def test_three_diaries_review_settings_then_only_applicable_requirements(at_disc
         diary_booking.resolve(rules, {'booking_diary':'Client consultations'})
 
 
+@pytest.mark.parametrize('names,focus', [(['Visits'],'Visits'), (['Reminders','Visits'],'Visits')])
+def test_named_review_opens_selected_diary_with_volunteered_detail(at_discovery, monkeypatch, names, focus):
+    j = at_discovery
+    j.diary('add_names', labels=names)
+    scripted(monkeypatch, dict(reply='How long is a visit?', new_diaries=[], answers=[
+        dict(diary=focus, question='diary.capacity', state='answered', value_json='1')]))
+    result = say(j, 'I only take one visit at a time.')
+    assert result['stop']['kind'] == 'diaries' and 'How long' not in result['reply']
+    j.diary('choose', cards=True, label='Not selected', expected=400)
+    opened = j.diary('choose', cards=True, label=focus).json()
+    assert (opened['stop']['kind'], opened['stop']['title']) == ('diary_card',focus)
+    assert [d['label'] for d in opened['discovery']['diaries']] == names
+    capacity = next(f for f in opened['discovery']['card']['fields'] if f['key']=='diary.capacity')
+    assert capacity['suggestion'] == 1 and capacity['value'] is None
+
+
+def test_checked_offer_receives_details_before_next(at_discovery, monkeypatch):
+    j = at_discovery
+    offer = dict(id='s1', label='Visits', reason='A saved activity',
+                 signal_ids=['service:visits'], seed=dict(service='Site inspection'))
+    state = j.state()
+    state['guide']['diary']['suggestions'] = [offer]
+    onboarding_state.save(j.ctx,j.state(),state)
+    shown = stop(j)
+    scripted(monkeypatch, dict(reply='How long?',new_diaries=[],
+        answers=[answer('diary.capacity',offer['label'],2)]))
+    result = j.http.post('/app/setup/guide/turn',json=dict(revision=shown['revision'],stop=shown['stop']['id'],
+        path='/app/diary/settings',question='Two at once.',diary_suggestions=[offer['id']]))
+    assert result.status_code == 200
+    assert result.json()['stop']['kind'] == 'diaries' and 'How long?' not in result.json()['reply']
+    opened = j.diary('choose',cards=True).json()
+    assert opened['stop']['title'] == offer['label']
+    assert next(f for f in opened['discovery']['card']['fields'] if f['key']=='diary.capacity')['suggestion'] == 2
+
+
 def test_legacy_answers_and_suggested_card_values_survive_review(at_discovery, monkeypatch):
     j = at_discovery
     j.diary('choose', labels=['Sessions'])

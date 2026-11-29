@@ -219,6 +219,13 @@
 [data-time-editor] #scheduling details.group\/row:not([data-time-row]):not(.diary-focused):not(:has(.diary-focused)){display:none}
 
 [data-diary-guide] [hidden]{display:none}
+.diary-summary[aria-current="step"]{border-color:#436dd0;box-shadow:inset 3px 0 #436dd0}
+.diary-selection-hint{flex:none;margin:0;padding:.45rem .8rem;color:var(--guided-muted);font-size:.8rem;line-height:1.35;overflow-wrap:anywhere;max-height:20vh;overflow:auto}
+.diary-chat-suggestions{margin:.75rem 0;padding:.75rem;border:1px solid var(--guided-border);border-radius:.75rem}
+.diary-chat-suggestions dl{margin:.5rem 0}
+.diary-chat-suggestions dt,.diary-chat-suggestions small,.diary-chat-suggestions p{color:var(--guided-muted);font-size:.8rem}
+.diary-chat-suggestions dd{margin:0 0 .5rem}
+.diary-chat-suggestions small{display:block}
 .diary-summary.diary-muted{color:var(--guided-muted)}
 .diary-card-field,.diary-summary[open]>label,.diary-summary fieldset{display:grid;gap:.35rem;margin-block:.8rem}
 .diary-summary :is(select,textarea,input:not([type=checkbox])){max-width:100%;padding:.35rem .5rem;color:inherit;background:var(--guided-surface);border:1px solid var(--guided-border);border-radius:.4rem}
