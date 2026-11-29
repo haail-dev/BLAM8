@@ -11,6 +11,15 @@
 {% block menu_sections %}{% include "app/_diary_nav.html" %}{% endblock %}
 {% block content %}
 <div class="max-w-3xl mx-auto p-6 space-y-5" data-guided-editor="diary_settings">
+  <section data-diary-guide hidden aria-label="Your diaries">
+    <p data-diary-section class="text-xs text-slate-500"></p>
+    <div data-diary-list></div>
+    <details data-diary-time><summary>Time and availability</summary><p data-diary-hours>Review working days, hours and what each booking reserves.</p><div data-time-links></div></details>
+    <details data-diary-requirements><summary>Booking requirements</summary><p>Choose which answers and documents customers need to provide.</p><button type="button" data-open-requirements>Open booking requirements</button></details>
+    <div data-diary-links></div>
+    <button type="button" data-diary-toggle aria-expanded="false" aria-controls="diary-native-settings">All Diary settings</button>
+  </section>
+  <div id="diary-native-settings" class="space-y-5">
   {% if not fleet_mode %}
   <section class="bg-white rounded-xl border border-slate-200 overflow-hidden" id="booking-mode">
     <div class="px-5 py-4">
@@ -78,5 +87,7 @@
     </form>
   </details>
   {% endif %}
+  </div>
 </div>
+<script src="/static/diary_onboarding.js?v={{ asset_rev }}" defer></script>
 {% endblock %}

@@ -46,6 +46,7 @@ SOURCE_CAPABILITIES = {
     'src/app/setup_wording.py': 'product.help',
     'src/app/setup_draft.py': 'product.help',
     'src/app/guided_setup_routes.py': 'product.help',
+    'src/app/static/diary_onboarding.js': 'product.help',
     'src/app/static/guided_setup.js': 'product.help',
     'src/app/static/guided_record_picker.js': 'product.help',
     'src/app/static/guided_progress_picker.js': 'product.help',
