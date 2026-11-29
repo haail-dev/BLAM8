@@ -82,6 +82,7 @@ SOURCE_CAPABILITIES = {
     'src/app/voice_learning.py': 'email',
     'src/app/jobs/send_reminders.py': 'scheduling',
     'src/app/booking_policy.py': 'scheduling',
+    'src/app/diary_booking.py': 'scheduling',
     'src/app/setup_handoff.py': 'scheduling',
     'src/app/static/concierge_panel.js': 'owner.assistant',
     'src/app/static/concierge_sidebar.js': 'owner.assistant',

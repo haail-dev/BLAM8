@@ -251,7 +251,7 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
                       mailbox_id: str | None, client=None,
                       existing_bookings: list | None = None,
                       email: dict | None = None, history: list | None = None,
-                      owner_directed: bool = False, booking_cfg=_UNREAD_SETTINGS):
+                      owner_directed: bool = False, booking_cfg=_UNREAD_SETTINGS, diary_state=None):
     """Module-gated tooling for one draft call — the data gate (D3/D9) in one place for
     both the draft and redraft paths. Returns (tools, executor, state, diary_summary,
     flags) — all None/empty when no relevant module is active.
@@ -318,7 +318,9 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
     # no-capability punt ("a colleague will be in touch") — the agent at least gathers
     # the defined fields in draft-first replies; there are no tools — the intake rides
     # in flags. With no intake_fields either, the honest punt stands (nothing to gather).
-    gather_on = (not office_on and not tms_on and not fsm_on and bool(intake_fields))
+    from app import diary_booking
+    diary_rules = diary_booking.policies(diary_state)
+    gather_on = (not office_on and not tms_on and not fsm_on and bool(intake_fields or diary_rules))
     flags = {"scheduling": office_on, "transport": tms_on, "field_service": fsm_on,
              "storefront": storefront_on, "intake": "", "gather_intake": gather_on}
     if gather_on:
@@ -330,6 +332,9 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
             flags["booking_policy"] = policy
             flags["intake"] = ""
             flags["gather_intake"] = False
+    if diary_rules and not (office_on or tms_on or fsm_on):
+        flags["intake"] = (flags["intake"] + "\n" + diary_booking.guidance(diary_rules)).strip()
+        flags["gather_intake"] = True
     if not (tms_on or fsm_on or office_on or storefront_on):
         return None, None, None, None, flags
 
@@ -400,9 +405,10 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
                 body=(email or {}).get("body") or "",
                 history=history or [], existing_bookings=existing_bookings or [],
                 today=_dt.now(scheduling.DIARY_TZ).date())
+        tools = diary_booking.with_selector(tools, diary_rules)
         office_exec, office_state = scheduling.make_executor(
             tenant_id, contact=contact, thread_id=thread_id, mailbox_id=mailbox_id,
-            intake_fields=intake_fields, stay=stay,
+            intake_fields=intake_fields, stay=stay, diary_rules=diary_rules,
             service_types=(service_types if (svc or appts) else None),
             groups=dep_groups, existing_bookings=existing_bookings,
             grounding=_grounding, owner_directed=owner_directed, booking_profile=profile)
@@ -429,6 +435,8 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
         if depth:
             diary = f"{diary}\n{depth}"
         flags["intake"] = intake.render_for_prompt(intake_fields)
+        if diary_rules:
+            flags["intake"] = (flags["intake"] + "\n" + diary_booking.guidance(diary_rules)).strip()
         dep_block = rgroups.render_for_prompt(dep_groups)
         if dep_block:
             flags["intake"] = (flags["intake"] + "\n\n" + dep_block) if flags["intake"] else dep_block
@@ -1425,7 +1433,7 @@ async def draft_for_email(
         # any hold placed (office or via the TMS specialist) so it can be linked/resolved below.
         tools, executor, sched_state, diary, flags = _scheduling_setup(
             tenant_id, from_address, thread_id, mailbox_id,
-            existing_bookings=existing_bookings, email=email, history=history, booking_cfg=booking_cfg)
+            existing_bookings=existing_bookings, email=email, history=history, booking_cfg=booking_cfg, diary_state=cfg.get("onboarding_state"))
         if escalated:
             # The stub result carries everything downstream needs — needs_reply,
             # needs_attention, and the WHY the attention bubble reads. No tokens.
@@ -2176,7 +2184,7 @@ async def redraft_email_log(tenant_id: str, log_id: str, client=None,
             tenant_id, entry.get("from_address"), entry.get("thread_id"), mailbox_id,
             client=client, existing_bookings=existing_bookings, email=email, history=history,
             # The owner's own instruction authorises an out-of-hours offer.
-            owner_directed=bool((owner_instruction or "").strip()), booking_cfg=booking_cfg)
+            owner_directed=bool((owner_instruction or "").strip()), booking_cfg=booking_cfg, diary_state=cfg.get("onboarding_state"))
     party_context, crm_context, storefront_context, _ = _customer_draft_context(
         tenant_id, email, existing_bookings, channel=channel, client=client)
     events.drafting_step(tenant_id, email.get("from_address"), "Reading the email…")

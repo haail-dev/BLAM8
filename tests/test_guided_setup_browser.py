@@ -247,6 +247,13 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             return response
         return page
     views={path:view}
+    if area.startswith('handoff') or area=='two_diaries':
+        from app import wallet
+        for name in ('list_invoices', 'list_quotes', 'list_pending_invoice_chases'):
+            monkeypatch.setattr(db, name, lambda *a, **kw: [])
+        monkeypatch.setattr(wallet, 'summary', lambda *a, **kw: [])
+        monkeypatch.setattr(dashboard, '_require_invoicing', lambda *a, **kw: None)
+        views['/app/money']=dashboard.money_view
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/setup/records':lambda request,ctx:onboarding_routes.group_page(request,'records',ctx=ctx),
@@ -306,8 +313,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             from app import intake
             saved=j.row('scheduling_config',j.tenant)
             assert not intake.stay_mode(saved)
-            assert not saved.get('intake_configured_at')
-            assert 'Access document' in [field['label'] for field in saved['intake_fields']]
+            assert not (saved or {}).get('intake_configured_at')
+            assert next(d for d in j.state()['diaries'].values() if d['label']=='Inspections')['requirements']==['Access document']
             assert not any(r['operation']=='pause' for r in requests)
             assert j.state()['guide']['intro_ack'] is True
             assert {c:j.state()['capabilities'].get(c) for c in ('related_records','record_information','lifecycle')}=={
@@ -316,13 +323,12 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             if area=='handoff_assistant':
                 assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
-            assert j.state()['guide']['decisions']['diary_settings/stay_mode']=='applied'
-            answers={a['question']:a['value'] for a in j.state()['answers'].values()}
-            assert answers['activity.purpose']==('I inspect equipment on site.' if area=='handoff_assistant' else 'We inspect equipment.')
-            assert answers['activity.authority']=='owner_arranges'
+            assert j.state()['guide']['current']=='orientation.money'
         elif area=='two_diaries':
-            saved=[d['label'] for d in j.state()['diaries'].values()]
-            assert sorted(saved)==['Editing & delivery', 'Weddings']
+            saved={d['label']:d for d in j.state()['diaries'].values()}
+            assert sorted(saved)==['Client consultations','Editing & delivery','Weddings']
+            assert saved['Weddings']['requirements']==['Venue']
+            assert not saved['Client consultations']['takes_bookings'] and not saved['Editing & delivery']['takes_bookings']
         elif area=='hours':
             saved=j.row('scheduling_config',j.tenant)
             assert saved['working_days']=='mon,wed'

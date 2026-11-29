@@ -649,9 +649,10 @@ class DiaryAction(BaseModel):
     revision: int = Field(strict=True, ge=0)
     stop: str = Field(max_length=200)
     operation: Literal['choose', 'add_names', 'accept_label', 'rename', 'remove', 'order', 'answer', 'accept_prefill',
-                       'dismiss_prefill', 'confirm', 'later', 'edit', 'add_more']
+                       'dismiss_prefill', 'confirm', 'later', 'edit', 'add_more', 'save_card', 'save_requirements', 'review_cards']
     diary: str | None = Field(default=None, max_length=64)
     label: str | None = Field(default=None, max_length=120)
+    cards: bool = False
     suggestions: list[str] = Field(default_factory=list, max_length=5)
     labels: list[str] = Field(default_factory=list, max_length=8)
     ids: list[str] = Field(default_factory=list, max_length=8)
@@ -744,6 +745,24 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                 if not contract.active_diaries(state):
                     raise ValueError('Choose at least one diary, or say you’re not sure.')
                 _list_answer(state, ctx.user_id)
+                if body.cards:
+                    saved['cards'] = True
+        elif op == 'review_cards':
+            if stop['kind'] not in ('diary_fact', 'hours', 'profile') or not contract.active_diaries(state):
+                raise ValueError('Choose your diaries first.')
+            saved['cards'] = True
+            state['guide']['current'] = guide.discovery_cursor(state)
+            state['guide']['question_revision'] += 1
+        elif op in ('save_card', 'save_requirements'):
+            diary = diary_profile.get(state, stop.get('diary'))
+            if op == 'save_card' and stop['kind'] == 'diary_card':
+                from app import services
+                diary_profile.save_card(state, diary, body.value, ctx.user_id,
+                    services.names(context['cfg'].get('service_types')), saved.get('date_sources', []))
+            elif op == 'save_requirements' and stop['kind'] == 'diary_requirements' and diary.get('takes_bookings'):
+                diary_profile.save_requirements(diary, body.labels, ctx.user_id)
+            else:
+                raise ValueError('Open the current diary first.')
         elif op == 'add_names':
             if stop['kind'] != 'diaries' or not body.labels:
                 raise ValueError('Enter a diary name on the diaries question.')
@@ -815,8 +834,15 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
         elif op == 'add_more':
             state['guide']['current'] = guide.DIARIES_STOP
             state['guide']['question_revision'] += 1
-        if op not in ('confirm', 'later', 'edit', 'add_more', 'add_names') and not (op in ('remove', 'accept_label') and stop['kind'] == 'diaries'):
+        if op not in ('confirm', 'later', 'edit', 'add_more', 'add_names', 'review_cards') and not (op in ('remove', 'accept_label') and stop['kind'] == 'diaries'):
             diary_discovery.move_on(state)
+            if saved.get('cards') and state['guide']['current'] == 'orientation.money':
+                _confirm_profile(ctx, context, state, 'answered')
+                # Only the diary cards were reviewed. Shared operating settings retain
+                # their own readiness gates and can be configured in All Diary settings.
+                for sid in ('diary.activities', 'diary.time', 'diary.conditions'):
+                    status = 'deferred' if guide.review_blocker(state, sid) else 'reviewed'
+                    state['reviews'][sid] = dict(state=status, at=state_store.stamp(), by=ctx.user_id)
         diary_discovery.refresh(context, state)
     except (ValueError, KeyError) as exc:
         raise HTTPException(400, str(exc) if isinstance(exc, ValueError) else 'Invalid diary data.') from None
@@ -830,12 +856,27 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
     context = _with_knowledge(ctx, context_for(ctx, body.revision))
     try:
         _, stop = guide.current(context, body.stop)
-        if stop['kind'] != 'diaries' or body.operation != 'suggest':
+        if stop['kind'] not in ('diaries', 'diary_card', 'diary_requirements') or body.operation != 'suggest':
             raise ValueError('Suggestions belong to the diaries question.')
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     pack = setup_context.build(context)
     saved = (context['state']['guide'].get('diary') or {})
+    if stop['kind'] != 'diaries':
+        try:
+            data, msg = await diary_discovery.interpret(ctx.tenant_id, stop,
+                'Suggest settings for the open card from the saved context. Leave unsupported answers empty.',
+                [], pack, context['state'])
+            usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
+        except Exception:
+            return guide.describe(context)
+        latest = context_for(ctx, body.revision)
+        state = deepcopy(latest['state'])
+        diary_card_suggestions(state, stop, data)
+        if stop['kind'] == 'diary_card':
+            diary_discovery.apply(state, stop, data, '', ctx.user_id, saved.get('date_sources', []))
+        # A suggestion is a read-only preview. An owner can choose Next while it is being generated.
+        return guide.describe({**latest, 'state': state})
     if saved.get('suggestions_source') == 'model' and saved.get('suggestions_revision') == pack['evidence_revision']:
         return guide.describe(context)
     try:
@@ -921,6 +962,20 @@ def body_path(stop):
     return stop['href'].split('#')[0]
 
 
+def diary_card_suggestions(state, stop, data):
+    if stop['kind'] in ('diary_card', 'diary_requirements'):
+        diary = state['diaries'][stop['diary']]
+        data['new_diaries'] = []
+        data['answers'] = [a for a in (data.get('answers') or []) if a.get('diary') in (diary['id'], diary['label'])]
+        if stop['kind'] == 'diary_requirements':
+            from app import intake
+            data['answers'] = []
+            labels = [f['label'] for f in intake.clean_fields([dict(label=s) for s in (data.get('requirements') or [])
+                                                               if isinstance(s, str)])][:8]
+            if labels:
+                state['guide']['diary'].setdefault('requirement_suggestions', {})[diary['id']] = labels
+
+
 async def discovery_turn(ctx, context, body, stop):
     """Owner words on a discovery stop become validated answers, never settings."""
     from app import concierge, diary_discovery, setup_context, usage
@@ -938,13 +993,14 @@ async def discovery_turn(ctx, context, body, stop):
     latest = context_for(ctx, body.revision)
     returned = data.get('diary_sections')
     requested = [name for name in sections if isinstance(returned, list) and name in returned]
-    if requested and not (data.get('answers') or data.get('new_diaries')):
+    if requested and not (data.get('answers') or data.get('new_diaries') or data.get('requirements')):
         return dict(**guide.describe(latest), diary_sections=requested, fallback=False,
                     reply=str(data.get('reply') or 'Choose a setting to review it.')[:600])
     state = deepcopy(latest['state'])
+    diary_card_suggestions(state, stop, data)
     text, _ = diary_discovery.apply(state, stop, data, body.question, ctx.user_id,
                                     (state['guide'].get('diary') or {}).get('date_sources', []))
-    if stop['kind'] != 'diaries':
+    if stop['kind'] not in ('diaries', 'diary_card', 'diary_requirements'):
         diary_discovery.move_on(state)
     diary_discovery.refresh({**context, 'state': state}, state)
     output = save(ctx, latest, state)

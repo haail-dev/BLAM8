@@ -375,3 +375,63 @@ def test_unreadable_hours_keep_the_owners_words_as_a_proposal(at_discovery, monk
     prefill = j.state()['guide']['diary']['prefills']['organisation']['diary.hours']
     assert prefill['value'] is None and prefill['words'] == 'Usually evenings, Friday 10pm till 2am'
     assert 'check them with you on the hours question' in out['reply']
+
+
+def test_three_diaries_review_settings_then_only_applicable_requirements(at_discovery):
+    from app import diary_booking
+    j = at_discovery
+    labels = ['Client consultations', 'Weddings', 'Editing and delivery']
+    view = j.diary('choose', labels=labels, cards=True).json()
+    for name, starter, booking in zip(labels, ['internal', 'we_arrange', 'from_records'], [False, True, False]):
+        current = view['stop']
+        assert (current['kind'], current['title'], current['href']) == ('diary_card', name, '/app/diary/settings')
+        assert stop(j)['stop'] == current
+        view = j.diary('save_card', value=dict(takes_bookings=booking, services=[],
+            fields={'diary.starter': starter, 'diary.capacity': 1, 'diary.time_shape': 'days'})).json()
+    assert (view['stop']['kind'], view['stop']['title']) == ('diary_requirements', 'Weddings')
+    assert [d['takes_bookings'] for d in view['discovery']['diaries']] == [False, True, False]
+    j.diary('save_requirements', labels=['Venue', 'venue'], expected=400)
+    assert stop(j)['stop'] == view['stop']
+    assert j.diary('save_requirements', labels=['Venue']).json()['stop']['id'] == 'orientation.money'
+    rules = diary_booking.policies(j.state())
+    assert [(d['label'], d['requirements']) for d in rules if d['takes_bookings']] == [('Weddings', ['Venue'])]
+    assert 'Editing and delivery: tracking only' in diary_booking.guidance(rules)
+    with pytest.raises(ValueError, match='without customer bookings'):
+        diary_booking.resolve(rules, {'booking_diary':'Client consultations'})
+
+
+def test_legacy_answers_and_suggested_card_values_survive_review(at_discovery, monkeypatch):
+    j = at_discovery
+    j.diary('choose', labels=['Sessions'])
+    j.diary('answer', state='answered', value='An appointment')
+    view = j.diary('review_cards').json()
+    ident = view['stop']['diary']
+    known = {f['key']: f for f in view['discovery']['card']['fields']}
+    assert known['diary.example']['value'] == 'An appointment'
+    scripted(monkeypatch, dict(reply='', new_diaries=[], answers=[
+        dict(question='diary.capacity', diary=ident, state='answered', value_json='2')]))
+    response = j.http.post('/app/setup/guide/diary/suggest', json=dict(revision=view['revision'],
+        stop=view['stop']['id'], operation='suggest'))
+    assert response.status_code == 200
+    preview = response.json()
+    assert preview['revision'] == view['revision']
+    assert next(f for f in preview['discovery']['card']['fields'] if f['key']=='diary.capacity')['suggestion'] == 2
+    assert 'diary.capacity' not in {a['question'] for a in j.state()['answers'].values()}
+    j.diary('save_card', value=dict(fields={'diary.example':'An appointment','diary.capacity':3},
+                                    takes_bookings=False))
+    assert j.state()['guide']['current'] == 'orientation.money'
+    assert next(a['value'] for a in j.state()['answers'].values() if a['question']=='diary.capacity') == 3
+
+
+def test_enquiry_gathers_only_named_diary_details_without_live_scheduling(monkeypatch):
+    from app import db, pipeline
+    monkeypatch.setattr(db, 'active_modules', lambda tid: [])
+    state = {'diaries':{
+        'w':dict(id='w',order=1,status='confirmed',label='Weddings',takes_bookings=True,
+                 services=['Half day','Full day'],requirements=['Venue']),
+        'e':dict(id='e',order=2,status='confirmed',label='Editing',takes_bookings=False)}}
+    tools, executor, _, _, flags = pipeline._scheduling_setup(
+        't1', None, None, None, booking_cfg={}, diary_state=state)
+    assert tools is None and executor is None and flags['gather_intake']
+    assert 'Weddings (Half day, Full day): Venue' in flags['intake']
+    assert 'Editing: tracking only' in flags['intake']

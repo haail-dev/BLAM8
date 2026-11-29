@@ -1805,3 +1805,19 @@ def test_a_portal_move_reads_as_a_date_a_person_reads(monkeypatch):
     assert pushes[0]["body"] == "Now 9th Oct 26 in the morning"
     assert "9th Oct 26 in the morning" in logs[0] and "2026-10-09" not in logs[0]
     assert "→ 9th Oct 26 in the morning" in crm_rows[0]["summary"]
+
+
+def test_portal_checks_named_diary_before_confirming_window_booking(monkeypatch):
+    session = _session(contact={'id':'c1', 'email':'customer@example.test'},
+        diary=('windows', [], [], []),
+        diary_rules=[dict(id='w', label='Weddings', takes_bookings=True, services=[], requirements=['Venue'])])
+    for name in ('list_requirement_groups', 'bookings_for_contact', 'list_active_bookings'):
+        monkeypatch.setattr(portal_data.db, name, lambda *a, **k: [])
+    from tests.booking_fixtures import carried_config
+    monkeypatch.setattr(portal_data.db, 'get_scheduling_config', lambda *a, **k: carried_config())
+    schemas = {t['name']: t for t in portal_data.tools_for(True, session)}
+    props = schemas['create_booking']['input_schema']['properties']
+    assert props['booking_diary']['enum'] == ['Weddings'] and 'details' in props
+    out = _run(portal_data.execute(session, 'create_booking', dict(
+        booking_date='2030-01-15', window='day', summary='Wedding', booking_diary='Weddings')))
+    assert out.get('missing') == ['Venue'] and not session.bookings_made

@@ -3253,7 +3253,7 @@ def gate_until(args: dict | None):
 def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | None = None,
                   source: str = "email", now: datetime | None = None,
                   fleet: bool = False, mailbox_id: str | None = None,
-                  routing: bool = False, intake_fields: list | None = None,
+                  routing: bool = False, intake_fields: list | None = None, diary_rules=None,
                   stay: bool = False, service_types: list | None = None,
                   groups: list | None = None, existing_bookings: list | None = None,
                   grounding=None, owner_directed: bool = False, expected_offer_id: str | None = None,
@@ -3886,6 +3886,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         """This email's reservation-while-gathering for the SAME slot, or None:
         a stay by its date span, anything else by its date and start/window."""
         rows = [b for b in state["bookings"] if b.get("_gathering") and b.get("status") == "offered"]
+        if diary_rules:
+            diary_id = (args.get("details") or {}).get("_diary_id")
+            rows = [b for b in rows if (b.get("details") or {}).get("_diary_id") == diary_id]
         if not rows:
             return None
         if stay_kind:
@@ -3932,6 +3935,13 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         reply asking for the email anyway, same day)."""
         filled: list[str] = []
         resolved_subjects: list[dict] = []
+        if diary_rules:
+            from app import diary_booking, intake
+            try:
+                selected_diary = diary_booking.resolve(diary_rules, {**args, 'service': booked_service(args)})
+            except ValueError as exc:
+                return dict(error="booking_diary", held=False, message=str(exc))
+            args["details"] = {**(args.get("details") or {}), "_diary_id": selected_diary["id"]}
         if groups:
             resolved_subjects, refusal = _subject_gate(args)
             if refusal:
@@ -3998,6 +4008,12 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         ref = _ladders.contact_prerequisite_refusal(tenant_id, contact, booked_service(args))
         if ref:
             return ref
+        if diary_rules:
+            extra = [dict(label=label, required=True) for label in selected_diary.get("requirements", [])]
+            args["details"] = intake.satisfy_from_sender(extra, args.get("details"), contact)
+            missing = intake.missing_required(extra, args["details"])
+            if missing:
+                return _missing_info(missing)
         # A stay's drop-off / collection TIME must be one the customer gave
         # (K11, Kris 2026-09-23: "drop-off 8am, collection 5pm" was written to a
         # customer who had named no time). Last of the checks, so every RULE
@@ -4071,6 +4087,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             return None
         live = db.offered_bookings_for_contact(tenant_id, contact)
         for o in live:
+            original_diary = (o.get("details") or {}).get("_diary_id")
+            if original_diary and original_diary != (details or {}).get("_diary_id"):
+                continue
             if expected_offer_id and str(o["id"]) != expected_offer_id:
                 continue
             if str(o.get("booking_date")) == want and str(o.get("window")) == window:
@@ -4572,6 +4591,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                 raise
             return None
         for o in live:
+            original_diary = (o.get("details") or {}).get("_diary_id")
+            if original_diary and original_diary != (details or {}).get("_diary_id"):
+                continue
             if expected_offer_id and str(o["id"]) != expected_offer_id:
                 continue
             if _row_span_dates(o) != want:

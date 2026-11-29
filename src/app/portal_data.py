@@ -313,13 +313,14 @@ def tools_for(scheduling_on: bool, session: "PortalSession | None" = None) -> li
         from app import makeups as _mk
         base = _mk.with_makeups(base)
     flavour = _flavour(session)[0]
+    from app import diary_booking
     if flavour == "windows":
-        return base + extra
+        return diary_booking.with_selector(base + extra, session.diary_rules)
     defs = _flavoured_diary_defs(session)
     if _makeups_on(session):
         from app import makeups as _mk
         defs = _mk.with_makeups(defs)
-    return ([t for t in base if t["name"] not in _DIARY_TOOLS] + defs + extra)
+    return diary_booking.with_selector([t for t in base if t["name"] not in _DIARY_TOOLS] + defs + extra, session.diary_rules)
 
 
 def _makeups_on(session: "PortalSession") -> bool:
@@ -397,7 +398,7 @@ def _diary_executor(session: "PortalSession", *, expected_offer_id: str | None =
     return scheduling.make_executor(
         session.tenant_id,
         contact=(session.contact or {}).get("email"),
-        source="portal", intake_fields=gate_fields,
+        source="portal", intake_fields=gate_fields, diary_rules=session.diary_rules,
         **({"expected_offer_id": expected_offer_id} if expected_offer_id else {}),
         stay=(flavour == "stay"),
         # A stays diary's appointment services ride too (Kris 2026-09-13): the
@@ -581,6 +582,7 @@ class PortalSession:
     # (src/app/record_versions.py) or after PROFILE_TTL_S. Keyed by
     # email so an identity switch mid-chat never shows the old person's data.
     profile: tuple | None = None
+    diary_rules: list = field(default_factory=list)
 
 
 def _trace(session: "PortalSession", trace_type: str, *, outcome: str = "ok",
@@ -1187,11 +1189,13 @@ async def _create_booking(session: PortalSession, args: dict, tool: str = "hold_
                detail={"summary": summary,
                        "existing_ref": blocked.get("booking_ref")})
         return blocked
-    if flavour != "windows":
+    if flavour != "windows" or session.diary_rules:
         # Stay / service diaries: place the hold through the email agent's own
         # flavour-matched executor (same capacity math, same intake gate minus
         # document fields), then confirm it — the customer IS the approver.
         call = dict(args or {})
+        if flavour == "windows":
+            call["date"] = call.get("booking_date")
         details = dict(call.get("details") or {})
         details.setdefault("portal", True)
         details.setdefault("customer_name", name)
@@ -1269,6 +1273,8 @@ async def _choose_held_time(session: PortalSession, booking_id: str) -> dict:
     args = {"date": str(row["booking_date"]), "window": row.get("window"),
             "summary": row.get("summary") or "Booking", "details": details,
             "service": details.get("Service")}
+    if details.get("_diary_id"):
+        args["booking_diary"] = next((d["label"] for d in session.diary_rules if d["id"] == details["_diary_id"]), None)
     flavour = _flavour(session)[0]
     tool = "hold_booking"
     if flavour == "stay":

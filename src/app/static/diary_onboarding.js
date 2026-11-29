@@ -12,6 +12,8 @@
   let state, stopId, addingName = false, expanded = false, manualRow = null;
   let suggested = [];
   const settings = new Map();
+  const edits = new Map();
+  let words = {};
   const timePanel = guide.querySelector('[data-diary-time]');
   const requirements = guide.querySelector('[data-diary-requirements]');
   const timeEditor = guide.querySelector('[data-time-editor]');
@@ -101,6 +103,127 @@
       label.append(box, copy); container.append(label);
     }
   }
+  function fieldValue(field) {
+    return edits.has(field.key) ? edits.get(field.key) : field.value ?? field.suggestion;
+  }
+  function visible(key, values) {
+    const starter=values['diary.starter'], shape=values['diary.time_shape'];
+    const nothing=(values['diary.occupies'] || []).includes('nothing');
+    if (key==='diary.example' || key==='diary.starter') return true;
+    if (starter==='from_records' || key==='diary.date_source') return starter==='from_records' && key==='diary.date_source';
+    if (key==='diary.capacity') return !nothing;
+    if (key==='diary.length') return shape!=='due_by';
+    if (key==='diary.repeats_detail') return values['diary.repeats']==='depends';
+    if (key.startsWith('diary.agreement')) return starter!=='internal' && !nothing &&
+      (key==='diary.agreement' || values['diary.agreement']==='someone_else');
+    return true;
+  }
+  function option(select,value,label) {
+    const opt=element('option',label);opt.value=value;select.append(opt);
+  }
+  function values() {
+    return Object.fromEntries(state.discovery.card.fields.map(f=>[f.key,fieldValue(f)]));
+  }
+  function bookingValue(v) {
+    const explicit=edits.get('booking') ?? state.discovery.card.takes_bookings;
+    if (explicit!=null) return explicit;
+    if (['internal','from_records'].includes(v['diary.starter']) || v['diary.time_shape']==='due_by' ||
+        v['diary.occupies']?.includes('nothing')) return false;
+    return ['customers','we_arrange','both'].includes(v['diary.starter']) ? true : null;
+  }
+  function rowsChanged() {
+    const v=values(), booking=bookingValue(v);
+    list.querySelectorAll('[data-card-key]').forEach(n=>{n.hidden=!visible(n.dataset.cardKey,v);});
+    const select=list.querySelector('[data-card-booking]');
+    if(select)select.value=booking==null?'':String(booking);
+    const services=list.querySelector('[data-card-services]');
+    if(services)services.hidden=booking!==true;
+  }
+  function fieldRow(field) {
+    const row=element('div','', 'diary-card-field'), label=element('label',field.label);
+    row.dataset.cardKey=field.key;
+    row.append(label);
+    const val=fieldValue(field), id='card-'+field.key;
+    label.htmlFor=id;
+    if(field.suggestion!=null && field.value==null)label.append(element('small','Suggested from your setup'));
+    const changed=value=>{edits.set(field.key,value);rowsChanged();};
+    if (field.kind==='multi') {
+      for(const key of field.choices){
+        const l=element('label'), box=element('input');box.type='checkbox';box.value=key;
+        box.checked=(val || []).includes(key);
+        box.addEventListener('change',()=>{
+          if(box.checked)row.querySelectorAll('input').forEach(b=>{if(b!==box && (key==='nothing'||b.value==='nothing'))b.checked=false;});
+          const picked=[...row.querySelectorAll('input:checked')].map(b=>b.value);
+          changed(picked.length?picked:null);
+        });
+        l.append(box,document.createTextNode(' '+(words[field.key]?.[key] || key)));row.append(l);
+      }
+    } else if(field.kind==='choice' || field.kind==='reference') {
+      const select=element('select');select.id=id;option(select,'','Decide later');
+      const options=field.kind==='reference'?state.discovery.date_sources:
+        field.choices.map(k=>({id:k,label:words[field.key]?.[k] || k}));
+      options.forEach(o=>option(select,o.id,o.label));
+      select.value=val ?? '';select.addEventListener('change',()=>changed(select.value || null));row.append(select);
+    } else if(field.kind==='length') {
+      const number=element('input'), unit=element('select'), detail=element('input');
+      number.type='number';number.min=1;number.max=999;number.id=id;number.value=val?.amount ?? '';
+      unit.setAttribute('aria-label','Duration unit');['minutes','hours','days','depends'].forEach(k=>option(unit,k,k));
+      unit.value=val?.unit || 'minutes';detail.setAttribute('aria-label','What the duration depends on');
+      detail.value=val?.detail || '';
+      const sync=()=>{detail.hidden=unit.value!=='depends';number.hidden=!detail.hidden;};
+      const change=()=>{sync();changed(detail.hidden?(number.value?{amount:Number(number.value),unit:unit.value}:null):
+        (detail.value.trim()?{unit:'depends',detail:detail.value.trim()}:null));};
+      number.oninput=detail.oninput=unit.onchange=change;sync();row.append(number,unit,detail);
+    } else {
+      const input=element('input');input.id=id;input.value=val ?? '';
+      if(field.kind==='count'){input.type='number';input.min=1;input.max=999;}else input.maxLength=200;
+      input.oninput=()=>changed(input.value?(field.kind==='count'?Number(input.value):input.value):null);row.append(input);
+    }
+    return row;
+  }
+  function cardEditor(card) {
+    const data=state.discovery.card;
+    if(state.stop.kind==='diary_requirements'){
+      const label=element('label','Details required before confirming');
+      const area=element('textarea');area.rows=4;area.placeholder='One requirement per line';
+      area.value=edits.get('requirements') ?? data.requirements.join('\n');
+      area.oninput=()=>edits.set('requirements',area.value);
+      label.append(area);card.append(label);
+      for(const hint of data.requirement_suggestions)card.append(control('+ '+hint,()=>{
+        const lines=area.value.split(/\n/).map(s=>s.trim()).filter(Boolean);
+        if(!lines.includes(hint))lines.push(hint);
+        area.value=lines.join('\n');area.oninput();
+      }));
+      card.append(element('small','Add up to eight details. Leave empty if this diary needs none.'));
+      return;
+    }
+    data.fields.forEach(f=>card.append(fieldRow(f)));
+    const label=element('label','Does this diary take customer bookings?'), booking=element('select');
+    booking.dataset.cardBooking='';option(booking,'','Choose');option(booking,'true','Yes');option(booking,'false','No');
+    booking.onchange=()=>{edits.set('booking',booking.value===''?null:booking.value==='true');rowsChanged();};
+    label.append(booking);card.append(label);
+    if(data.services.length){
+      const links=element('fieldset');links.dataset.cardServices='';
+      links.append(element('legend','Services booked in this diary'));
+      for(const name of data.services){
+        const label=element('label'), box=element('input');box.type='checkbox';box.value=name;
+        box.checked=(edits.get('services') || data.selected_services).includes(name);
+        box.onchange=()=>edits.set('services',[...links.querySelectorAll('input:checked')].map(b=>b.value));
+        label.append(box,document.createTextNode(' '+name));links.append(label);
+      }
+      card.append(links);
+    }
+  }
+  function submitCard(act, note) {
+    if(state.stop.kind==='diary_requirements'){
+      const raw=edits.get('requirements') ?? state.discovery.card.requirements.join('\n');
+      return act('save_requirements',{labels:raw.split(/\n/).map(s=>s.trim()).filter(Boolean)});
+    }
+    const fields=values(), booking=bookingValue(fields);
+    if(booking==null){note('Choose whether this diary takes customer bookings.');list.querySelector('[data-card-booking]').focus();return;}
+    return act('save_card',{value:{fields,takes_bookings:booking,services:booking?
+      (edits.get('services') || state.discovery.card.selected_services).filter(n=>state.discovery.card.services.includes(n)):[]}});
+  }
   function renderList() {
     list.replaceChildren();
     if (!state) return;
@@ -114,10 +237,20 @@
     for (const diary of (profile && profile.diaries) || []) {
       const card = element('details','','diary-summary');
       card.open = diary.id === stop.diary;
-      card.append(element('summary',diary.label),element('p',diary.line));
-      for (const reason of diary.reasons) card.append(element('small',reason));
+      const entry=d?.diaries.find(row=>row.id===diary.id);
+      if(stop.kind==='diary_requirements' && entry?.takes_bookings===false){
+        const muted=element('div',diary.label,'diary-summary diary-muted');
+        muted.append(element('small','No customer bookings'));list.append(muted);continue;
+      }
+      card.append(element('summary',diary.label));
+      if(card.open && d?.card)cardEditor(card);
+      else if(stop.kind!=='diaries'){
+        card.append(element('p',diary.line));
+        for(const reason of diary.reasons)card.append(element('small',reason));
+      }
       list.append(card);
     }
+    if(d?.card && stop.kind==='diary_card')rowsChanged();
     if (stop.kind === 'diaries') {
       const add = nameControl(); add.dataset.nameDiary = ''; list.append(add);
     }
@@ -125,12 +258,13 @@
   function present(target) {
     const row = target && target.closest('details');
     const focus = manualRow || row;
-    const inlineTime = state && !expanded && ((!manualRow && timePanel.open) || !focus || focus.hasAttribute('data-time-row'));
+    const inlineTime = state && !timePanel.hidden && !expanded && ((!manualRow && timePanel.open) || !focus || focus.hasAttribute('data-time-row'));
     if (schedule) {
       if (inlineTime && schedule.parentNode !== timeEditor) timeEditor.append(schedule);
       if (!inlineTime && schedule.previousSibling !== scheduleHome) scheduleHome.after(schedule);
     }
     guide.parentElement.querySelectorAll('.diary-focused').forEach(n => n.classList.remove('diary-focused'));
+    if (focus?.hasAttribute('data-time-row') && !expanded)timePanel.hidden=false;
     native.hidden = !!state && !expanded && (!focus || timeEditor.contains(focus));
     native.toggleAttribute('data-focused', !!state && !expanded && !!focus);
     if (focus && state) {
@@ -151,16 +285,19 @@
     const names={stay_mode:'booking_mode', resource:'resource_name', service:'service_name'};
     return root.querySelector('[name="'+CSS.escape(names[key] || key)+'"]');
   }
-  function render(next, target) {
+  function render(next, target, labels) {
+    words=labels || {};
     state = next && (next.stop.substep || '').startsWith('diary.') ? next : null;
     const id=state && state.stop.id;
     const arriving = !stopId;
     const changed = id !== stopId;
     if (changed) {
-      picked.clear(); addingName=false; manualRow=null; expanded=false; stopId=id;
+      edits.clear();picked.clear(); addingName=false; manualRow=null; expanded=false; stopId=id;
       suggested=[];
     }
     guide.hidden = !state;
+    const compact=!!state && (state.stop.kind==='diaries' || !!state.discovery?.card);
+    timePanel.hidden=requirements.hidden=compact;
     if (heading) heading.textContent=state && state.discovery ? 'Your diaries' : originalHeading;
     if (state && changed) {
       timePanel.open = state.stop.substep === 'diary.time' || (arriving &&
@@ -184,6 +321,7 @@
   });
   toggle.addEventListener('click', () => {
     expanded=!expanded; manualRow=null;
+    if(state && (state.stop.kind==='diaries' || state.discovery?.card))timePanel.hidden=requirements.hidden=!expanded;
     if (expanded) timePanel.open=false;
     present(expanded ? null : currentTarget(state.stop));
     renderLinks(guide.querySelector('[data-diary-links]'),true);
@@ -199,7 +337,7 @@
   function openRow(name) {
     if (name==='Booking requirements' || name==='Time and availability') {
       const section = name==='Booking requirements' ? requirements : timePanel;
-      expanded=false;manualRow=null;present(null);section.open=true;
+      expanded=false;manualRow=null;section.hidden=false;present(null);section.open=true;
       section.querySelector('summary').focus();return;
     }
     const row=settings.get(name);
@@ -233,7 +371,7 @@
     container.append(links);
   }
   const api = window.Blam8DiaryForm = {
-    active:()=>!!state, render, ready, offers, selected, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
+    active:()=>!!state, render, ready, submitCard, offers, selected, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
     suggestSections(names){suggested=[...new Set([...suggested,...names.filter(n=>sectionNames().includes(n))])];},
     naming:()=>addingName, cancelNaming(){setNaming(false);},
     renderChoices(host, act){

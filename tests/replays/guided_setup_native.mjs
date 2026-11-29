@@ -44,6 +44,18 @@ async function shot(name){
  const expectedStep=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?4:['charges','knowledge_conflict'].includes(area)?6:5;
  assert((await evaluate('document.querySelector("[data-current-step]").getAttribute("aria-label")')).startsWith('Step '+expectedStep+':'));
  }
+async function reviewBookingDiary(label, bookable){
+ const root='[data-diary-list] details[open]';
+ await until('document.querySelector("'+root+' summary")?.textContent==='+JSON.stringify(label));
+ assert.equal(await evaluate('location.pathname'),'/app/diary/settings');
+ await click(root+' [data-card-booking]');
+ await key('Home','Home',36);
+ await key('ArrowDown','ArrowDown',40);
+ if(!bookable)await key('ArrowDown','ArrowDown',40);
+ await key('Enter','Enter',13);
+ await until('document.querySelector("[data-card-booking]").value==='+JSON.stringify(String(bookable)));
+ await button('Next');
+}
 async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
@@ -74,6 +86,19 @@ try{
    await button('Add “Editing & delivery”');
    await until('document.querySelector("[data-diary-list]").innerText.includes("Editing & delivery")');
    await shot('two-diaries');
+   await click('[data-diary-list] [data-name-diary]');
+   await type('#bc-input','Client consultations');await key('Enter','Enter',13);
+   await until('document.querySelector("[data-diary-list]").innerText.includes("Client consultations")');
+   await button('Next');
+   await reviewBookingDiary('Weddings', true);
+   await reviewBookingDiary('Editing & delivery', false);
+   await reviewBookingDiary('Client consultations', false);
+   await until('document.querySelector("[data-diary-list] textarea")');
+   assert.equal(await evaluate('document.querySelectorAll(".diary-muted").length'),2);
+   assert.equal(await evaluate('document.querySelector("[data-diary-list] details[open] summary").textContent'),'Weddings');
+   await type('[data-diary-list] textarea','Venue');
+   await button('Next');
+   await until('location.pathname==="/app/money"');
    return;
  }
  if(area==='picker'){
@@ -268,24 +293,7 @@ try{
    })()`);
    assert(Object.values(replyLayout).every(Boolean),JSON.stringify(replyLayout));
    await shot('00-diary-chat-reply');
-   const diaryStop = await evaluate('Blam8GuidedSetup.currentStop()');
-   await click('[data-diary-requirements] > summary',true);
-   await until('document.querySelector("[data-diary-requirements] #add-row")?.checkVisibility()');
-   assert(!await evaluate('document.querySelector("#cancel-all-form")'));
-   await click('[data-diary-requirements] #add-row');
-   await type('[data-diary-requirements] #rows .intake-row:last-child [name=label]', 'Access document');
-   await click('[data-diary-requirements] [data-save-row] button');
-   await until('location.hash==="#booking-requirements" && document.querySelector("[data-diary-requirements] [name=label]")?.value==="Access document" && window.Blam8GuidedSetup?.active()');
-   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
-   await click('[data-diary-discuss="booking requirements"]');
-   await until('document.querySelector("#bc-messages").textContent.includes("Which details do you need before a booking?")');
-   assert.equal(await evaluate('location.pathname'),'/app/diary/settings');
-   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
-   await click('[data-diary-time] > summary',true);
-   await until('document.querySelector("[data-diary-time] #scheduling [data-time-row] summary")?.checkVisibility()');
-   await click('[data-diary-discuss="time and availability"]');
-   await until('document.querySelector("#bc-messages").textContent.includes("Which days can customers book?")');
-   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
+   assert(await evaluate('document.querySelector("[data-diary-time]").hidden && document.querySelector("[data-diary-requirements]").hidden'));
    await button('Party size');
    assert(await evaluate('document.querySelector("[name=party_enabled]").checkVisibility() && document.querySelector("[data-diary-next]").disabled'));
    await button('All Diary settings');
@@ -297,66 +305,12 @@ try{
    await click('#bc-form [data-diary-next]');
    await until('document.querySelector(".guided-title")?.textContent==="Inspections"');
    await checkDiaryQuestionOrder();
-   const answerText=async(text)=>{await type('#bc-input',text);await button('Use answer');};
-   const stopNow=()=>evaluate('Blam8GuidedSetup.currentStop()');
-   const after=async(work)=>{const before=await stopNow();await work();await until('Blam8GuidedSetup.currentStop()!=='+JSON.stringify(before));};
-   await after(()=>answerText('Boiler check at 4 Elm Road'));
-   await shot('01-diary-question');
-   await after(()=>button('Customers ask for it'));
-   await after(async()=>{await click('.guided-choices input[value=people]');await button('Use answer');});
-   await after(()=>answerText('2'));
-   await after(()=>button('A set time'));
-   await after(()=>answerText('60'));
-   await after(()=>button('One-off'));
-   await after(()=>button('The customer confirms'));
-   await until('document.querySelector(".guided-title")?.textContent==="Your hours"');
-   await click('.guided-question details:has(.guided-hours) > summary');
-   const contactMonday='input[aria-label="Contact Monday opening"]';
-   const contactVisible=()=>evaluate('document.querySelector('+JSON.stringify(contactMonday)+').getClientRects().length>0');
-   const sameHours='.guided-question label:has(+ .guided-hours) input[type=checkbox]';
-   assert.equal(await contactVisible(),false);
-   await click(sameHours);assert.equal(await contactVisible(),true);
-   await evaluate('document.querySelector('+JSON.stringify(contactMonday)+').value="10:30"');
-   await click(sameHours);assert.equal(await contactVisible(),false);
-   await click(sameHours);assert.equal(await evaluate('document.querySelector('+JSON.stringify(contactMonday)+').value'),'10:30');
-   await click(sameHours);
-   for(const day of [0,1,2,3,4])await click(`.guided-hours-row:nth-child(${day+1}) input[type=checkbox]`);
-   await after(()=>button('Use these hours'));
-   await until('document.querySelector(".guided-diary-list")?.innerText.includes("Ready to set up")');
-   assert(await evaluate('document.querySelector(".guided-question").innerText.includes("Hours: Monday to Friday, 09:00 to 17:00.")'));
-   await shot('01-diary-profile');
-   await button('That’s right');
-   await until('document.querySelector(".guided-question")?.textContent.includes("Already covered — We inspect equipment.")');
-   await shot('01-reused-answer');
-   assert(!await evaluate('document.querySelector(".guided-question textarea")'));
-   if(area==='handoff_assistant'){
-     await type('#bc-input','I inspect equipment on site.');
-     await button('Save and continue');
-   }else{
-     await button('Next');
-   }
-   await until('Blam8GuidedSetup.currentStop()==="question.activity.authority" && document.querySelector(".guided-choices button")');
-   assert(!await evaluate('document.querySelector(".guided-answer-field")'));
-   await button('I arrange and confirm times myself');
-   await until('Blam8GuidedSetup.currentStop()!=="question.activity.authority"');
-   for(let n=0;n<12&&await evaluate('Blam8GuidedSetup.currentStop()!=="diary_settings/stay_mode"');n++){
-     const before=await evaluate('Blam8GuidedSetup.currentStop()');await button('Next');
-     await until('Blam8GuidedSetup.currentStop()!=='+JSON.stringify(before));
-   }
-   await until('Blam8GuidedSetup.currentStop()==="diary_settings/stay_mode"');
-   await until(`(() => {
-     const mode=document.querySelector('#booking-mode select');
-     const saved=mode.querySelector('option[selected]').textContent.split(' (')[0];
-     const bounds=mode.getBoundingClientRect(), main=document.querySelector('main').getBoundingClientRect();
-     const bar=document.querySelector('.guided-navigation'), toggle=bar.querySelector('.guided-more > summary').getBoundingClientRect();
-     return mode.closest('details').open && bounds.top>=main.top && bounds.bottom<=Math.min(main.bottom,innerHeight) &&
-       mode.closest('.guided-target') && bar.scrollTop===0 && toggle.top>=bar.getBoundingClientRect().top && toggle.bottom<=bar.getBoundingClientRect().bottom+1 &&
-       document.querySelector('.guided-question').innerText.includes('Current booking mode: '+saved) &&
-       bar.innerText.includes('Keep “'+saved+'”');
-   })()`);
-   await click('.guided-more > summary',true);
-   assert(await evaluate('document.querySelector(".guided-more[open]").innerText.includes("Decide later") && document.querySelector(".guided-more[open]").innerText.includes("Not needed")'));
-   await click('.guided-more > summary',true);
+   await reviewBookingDiary('Inspections', true);
+   await until('document.querySelector("[data-diary-list] textarea")');
+   await type('[data-diary-list] textarea','Access document');
+   await button('Next');
+   await until('location.pathname==="/app/money"');
+   return;
  }
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title")');
  // Restore the real cross-page transcript, including settled and unsettled
@@ -395,28 +349,7 @@ try{
  await evaluate(`localStorage.setItem('blam8-theme',${JSON.stringify(theme)});document.documentElement.dataset.theme=${JSON.stringify(theme)};true`);
  await evaluate("window.trustedEvents=[];document.addEventListener('click',e=>trustedEvents.push(e.isTrusted));true");
  await shot('01-question');
- if(area.startsWith('handoff')){
-   await type('#bc-input','Use appointment times, not arrival-to-departure bookings.');await key('Enter','Enter',13);
-   await until('document.querySelector("[name=booking_mode][data-proposed]")?.value==="appointment" && document.querySelector(".bc-setup-tray")?.textContent.includes("Accept changes")');
-   await until('document.querySelector(".guided-conversation")?.tagName==="SECTION" && [...document.querySelectorAll("[data-bc-role=assistant]")].some(e=>e.getClientRects().length&&e.textContent.includes("suggestion"))');
-   await shot('02-mode-proposed');
-   await until('document.querySelector(".guided-composer-next")?.getAttribute("aria-disabled")==="true"');
-   assert(!await evaluate('document.querySelector(".guided-next-notice")?.checkVisibility()'));
-   await button('Next');
-   await until('document.querySelector("#bc-form .guided-next-notice")?.innerText.includes("choose Leave")');
-   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),'diary_settings/stay_mode');
-   await shot('03-mode-awaiting-review');
-   await evaluate("window.nativeBeforeAccept='old-document'");await button('Accept changes');
-   await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && document.querySelector("[name=booking_mode]")?.value==="appointment" && !document.querySelector("[data-proposed]") && document.querySelector(".guided-question")?.innerText.includes("were saved")');
-   await shot('04-mode-saved');
-   await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});
-   await until('location.pathname==="/app/diary/settings" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop()==="diary_settings/stay_mode"');
-   assert(await evaluate('!document.querySelector(".guided-question").textContent.includes("Your answer — false")'));
-   await shot('05-exact-resume');
-   await until('document.querySelector(".guided-composer-next")?.getAttribute("aria-disabled")==="false" && !document.querySelector(".guided-next-notice")');
-   await button('Next');await until('document.querySelector(".guided-progress")?.textContent.includes("Section 2 of 3")');
-   console.log('Knowledge handover, diary profile, booking mode, visible options and pending review passed');
- }else if(area==='pipeline'||area==='held_pipeline'){
+ if(area==='pipeline'||area==='held_pipeline'){
    if(area==='pipeline'){
      await type('#bc-input',"Yes. I'd like to track each enquiry as New enquiry, Quote sent, Booked or Declined.");
      await key('Enter','Enter',13);

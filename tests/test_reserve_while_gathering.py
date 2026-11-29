@@ -147,3 +147,19 @@ def test_a_stay_with_details_missing_is_reserved_as_an_offer(monkeypatch):
                                    "summary": "Trial night for Otis", "details": {}})
     assert out["error"] == "missing_info" and out["reserved"] is True
     assert [r.get("status") for r in inserted] == ["offered"] and inserted[0].get("expires_at")
+
+
+def test_named_diary_gate_applies_only_to_its_booking(diary, monkeypatch):
+    monkeypatch.setattr(scheduling.db, 'crm_list_field_definitions', lambda *a, **kw: [])
+    rules = [dict(id='w', label='Weddings', takes_bookings=True, services=['Full day', 'Half day'], requirements=['Venue']),
+             dict(id='c', label='Consultations', takes_bookings=True, services=[], requirements=[])]
+    args = dict(date=DAY, window='day', summary='Confirmed date')
+    def book(**kwargs):
+        execute, _ = make_executor('t1', now=NOW, contact='jane@x.co', diary_rules=rules)
+        return execute('hold_booking', {**args, **kwargs})
+    assert book()['error'] == 'booking_diary'
+    assert book(booking_diary='Consultations', service='half day')['error'] == 'booking_diary'
+    assert book(service='Full day')['missing'] == ['Venue']
+    assert not diary['accepted']
+    assert book(booking_diary='Weddings', details={'Venue': 'Cedar House'}).get('held')
+    assert book(booking_diary='Consultations', date='2026-06-25').get('held')
