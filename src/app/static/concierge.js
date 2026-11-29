@@ -197,7 +197,11 @@
   var mailboxNext = "Your inbox is connected. Review your import status or continue to Voice.";
   function knowledgeOpening() {
     if (document.querySelector('[data-knowledge-review]')) return "Your draft notes are ready. Which would you like to keep or change?";
-    if (document.querySelector('[data-review-setup]')) return "Which details from your setup should I use in customer replies? You can accept, edit or reject each suggested note.";
+    var scope = document.querySelector('[data-scope-question]');
+    if (scope) return scope.textContent;
+    var gap = document.querySelector('[data-knowledge-gap]');
+    if (gap) return gap.textContent + ' You can use a suggested note, your website or a note of your own.';
+    if (document.querySelector('[data-review-setup]')) return "Accept any suggestions you want me to use. You can edit the wording first.";
     if (document.querySelector('[data-knowledge-saved-status]')) return document.querySelector('[data-knowledge-sample][data-approved="yes"]')
       ? "Your notes are saved and you approved the sample reply. You can continue."
       : "Your notes are saved. Let's try a typical customer enquiry.";
@@ -606,19 +610,32 @@
       currentCard.setAttribute('data-knowledge-current-status', ''); msgs.appendChild(currentCard);
     }
     if (receiptText) {
-      lastAssistant = knowledgePrompt(receiptText);
+      lastAssistant = knowledgePrompt(document.querySelector('[data-scope-question],[data-knowledge-gap]') ? knowledgeOpening() : receiptText);
       lastAssistant.setAttribute('data-knowledge-current-status', '');
       msgs.appendChild(lastAssistant);
     }
     var sampleBox = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-sample]');
     if (ONB_STEP === 'knowledge' && !receiptText && lastAssistant.dataset.bcGreeting !== undefined) msgs.appendChild(lastAssistant);
+    var plan = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-plan]');
+    if (plan && !currentKnowledgeFormCard && !document.querySelector('[data-knowledge-review]')) {
+      var scope = plan.querySelector('[data-scope-question]');
+      var gap = plan.querySelector('[data-knowledge-gap]');
+      var controls = scope ? plan.querySelector('details form') : gap && gap.parentElement;
+      if (controls) {
+        var next = controls.cloneNode(true);
+        var repeated = next.querySelector('[data-knowledge-gap]');
+        if (repeated) repeated.remove();
+        msgs.appendChild(next);
+      }
+    }
     if (ONB_STEP === 'knowledge' && window.Blam8SetupNotes && !document.querySelector('[data-knowledge-review]')) {
       if (lastAssistant.dataset.bcGreeting === undefined) {
         lastAssistant = knowledgePrompt(knowledgeOpening());
         msgs.appendChild(lastAssistant);
       }
       window.Blam8SetupNotes.mount(msgs);
-    } else if (sampleBox && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
+    }
+    if (sampleBox && (!window.Blam8SetupNotes || document.querySelector('[data-plan-ready]') || sampleBox.querySelector('[data-sample-action]')) && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
       msgs.appendChild(sampleCard(sampleBox));
     }
     refreshTitle();
@@ -748,7 +765,7 @@
   if (ONB_STEP === 'knowledge') document.addEventListener('submit', function(event) {
     if (!event.target.closest('[data-knowledge-sample]')) return;
     var note = document.querySelector('#kb-note [name="content"]');
-    if (PENDING_KB_CARDS.length || document.querySelector('[data-setup-edits]') || (note && note.value.trim()) || window.blam8KnowledgeImportBusy) {
+    if (PENDING_KB_CARDS.length || (note && note.value.trim()) || window.blam8KnowledgeImportBusy) {
       event.preventDefault();
       var status = document.querySelector('[data-knowledge-navigation-status]');
       if (status) status.textContent = 'Finish reviewing your current notes before trying the enquiry.';

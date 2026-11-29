@@ -73,7 +73,7 @@ const entry=vm.createContext({document:{querySelector:s=>markers.has(s)},ONB_SIT
 vm.runInContext(opening+greeting,entry);
 assert.match(entry.greeting(),/what would you like customers to know/i);
 entry.ONB_SITE='example.test';assert.match(entry.greeting(),/website/i);
-markers.add('[data-review-setup]');assert.match(entry.greeting(),/accept, edit or reject/i);
+markers.add('[data-review-setup]');assert.match(entry.greeting(),/accept any suggestions/i);
 markers.delete('[data-review-setup]');
 markers.add('[data-knowledge-saved-status]');assert.match(entry.greeting(),/notes are saved/i);
 markers.add('[data-knowledge-review]');assert.match(entry.greeting(),/draft notes are ready/i);

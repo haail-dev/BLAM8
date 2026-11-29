@@ -8,6 +8,92 @@ from html.parser import HTMLParser
 from urllib.parse import unquote, urlparse
 
 
+def subject_plan(config, review):
+    """Bind each intended job to a current company note or an explicit owner answer."""
+    from app.knowledge_review import fingerprint
+
+    state = config.get('onboarding_state') or {}
+    decisions = (state.get('guide') or {}).get('decisions') or {}
+    scope = state.get('knowledge_scope') or {}
+    goal_text = str(config.get('goals') or '').strip()
+    goals = {g.strip().casefold() for g in goal_text.split(',') if g.strip()}
+    targets = {}
+
+    def add(question, search, labels=()):
+        targets[question] = (search, labels)
+
+    def selected(gate, goal):
+        return decisions.get(gate) == 'needed' if gate in decisions else goal in goals
+
+    diaries = [d for d in (state.get('diaries') or {}).values()
+               if d.get('status') == 'confirmed' and d.get('takes_bookings')]
+    if selected('choice.diary', 'manage bookings') or ('choice.diary' not in decisions and diaries):
+        for diary in diaries or [{}]:
+            label = diary.get('label') or 'a booking'
+            add(f'What details does a customer need to request {label}?',
+                'booking appointments reservations requirements how to book', (label + ' booking details',))
+        add('How is a booking time agreed and confirmed?', 'availability booking confirmation scheduling', ('Booking times',))
+    money = state.get('money_assistance') or {}
+    money_selected = selected('orientation.money', 'follow up quotes') or (
+        'orientation.money' not in decisions and money.get('mode') in ('track', 'review'))
+    if money_selected and money.get('mode') != 'off':
+        documents = set(money.get('documents') or ())
+        if money.get('mode') == 'track':
+            add('Which document details identify a financial record for tracking?', 'invoice reference tracking records')
+        else:
+            if 'quotes' in documents or (not documents and 'follow up quotes' in goals):
+                add('When and how should an outstanding quote be followed up?', 'quote estimate follow up expiry validity')
+            if documents.intersection({'invoices', 'payments'}) or not documents and 'follow up quotes' not in goals:
+                add('What payment terms should customers receive?', 'invoices payments deposits terms', ('Invoice payment terms',))
+    if decisions.get('choice.records') == 'needed':
+        add('What customer details are needed to start the workflow?', 'customer details registration intake getting started')
+    explicit_email = re.fullmatch(r'(?:answer|handle|automate) (?:customer )?(?:emails?|enquiries|inquiries|questions) (?:about|on) (.{2,200})',
+                                  goal_text, re.IGNORECASE)
+    if explicit_email and re.search(r"\b(?:except|exclude|excluding|not|never|without)\b", explicit_email[1], re.IGNORECASE):
+        explicit_email = None
+    inferred = [s.strip() for s in re.split(r',| and ', explicit_email[1], flags=re.IGNORECASE) if s.strip()] if explicit_email else []
+    subjects = scope.get('subjects', inferred)
+    for subject in subjects:
+        if subject.casefold() not in {q.casefold() for q in targets}:
+            add(subject, subject)
+    # An unspecified email remit can cover any business subject. Ask once,
+    # rather than requiring every catalogue topic or guessing from the industry.
+    named_goals = {'manage bookings', 'follow up quotes'}
+    needs_subjects = not targets or bool(goals - named_goals)
+    clarify = not subjects and needs_subjects and not (targets and scope.get('use_setup_subjects'))
+    notes = []
+    accepted = {n.get('admitted_source'): n for r in review.get('reviews', [])
+                if r['state'] == 'saved'
+                for n in r['payload']['entries'] if n.get('admitted_source') and n.get('mailbox_id') is None}
+    for source in review.get('sources', []):
+        body = source['content'].partition('\n\nSource evidence:')[0].strip()
+        if source.get('mailbox_id') is not None or not body:
+            continue
+        name = source['source']
+        note = accepted.get(name, {})
+        provenance = [p for p in note.get('provenance', []) if isinstance(p, dict)]
+        answered = {p['knowledge_subject'] for p in provenance if p.get('knowledge_subject')
+                    and p.get('answer_hash') == fingerprint(body)}
+        notes.append(dict(id=fingerprint(name, body), label=note.get('label', name), answered=answered,
+                          body=body, setup_facts=[p['setup_fact'] for p in provenance if p.get('setup_fact')]))
+    notes.sort(key=lambda note: (note['label'].casefold(), note['id']))
+    # Only recognise a prior setup answer automatically if its accepted wording
+    # and its original fact identity still match. Owners can link other wording.
+    bindings = scope.get('evidence', {})
+    items = []
+    for question, (search, labels) in targets.items():
+        key = fingerprint(question.casefold())
+        evidence = next((n for n in notes if n['id'] == bindings.get(key)), None)
+        if evidence is None:
+            evidence = next((n for n in notes if key in n['answered'] or
+                             any(fingerprint(label, n['body']) in n['setup_facts'] for label in labels)), None)
+        items.append(dict(key=key, question=question, search=search, evidence=evidence['label'] if evidence else ''))
+    return dict(items=items, clarify=clarify, subjects=subjects,
+                notes=[dict(id=n['id'], label=n['label']) for n in notes],
+                token=fingerprint(scope, items, clarify),
+                ready=bool(items) and not clarify and all(i['evidence'] for i in items))
+
+
 def context_for(config, review):
     facts = []
     for label, value in [('Business brief', review.get('brief') or config.get('business_brief')),
@@ -28,7 +114,11 @@ def context_for(config, review):
             if question['status'] == 'unknown' and question['question'] in explicit:
                 questions.append(question['question'][:300])
     # Explicit budgets; these hints never claim that omitted context was examined.
-    return {'saved_context': facts[:12], 'open_questions': list(dict.fromkeys(questions))[:20],
+    plan = subject_plan(config, review)
+    gaps = [i for i in plan['items'] if not i['evidence']]
+    return {'priority_subjects': [i['search'] for i in gaps],
+            'questions_to_answer': {i['key']: i['question'] for i in gaps},
+            'saved_context': facts[:12], 'open_questions': list(dict.fromkeys(questions))[:20],
             'omitted_notes': max(0, len(facts)-12), 'omitted_questions': max(0, len(set(questions))-20)}
 
 
@@ -62,4 +152,5 @@ def relevance(url, label, context):
     words = terms(unquote(urlparse(url).path) + ' ' + label)
     questions = terms(' '.join(context.get('open_questions', [])))
     known = terms(' '.join(n['label'] + ' ' + n['content'] for n in context.get('saved_context', [])))
-    return 3 * len(words & questions) + len(words & known)
+    focus = terms(' '.join(context.get('priority_subjects', [])))
+    return 10 * len(words & focus) + 3 * len(words & questions) + len(words & known)

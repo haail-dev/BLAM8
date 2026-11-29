@@ -6,7 +6,7 @@
     if (state.pendingCards) return {ready:false, reason:'Save or clear the pending notes card before continuing.'};
     if (state.step === 'knowledge') {
       if (state.unsavedNote) return {ready:false, reason:'Your pasted note is unsaved. Review it or clear it before continuing.'};
-      if (state.setupEdits) return {ready:false, reason:'Submit your setup note choices before continuing.'};
+      if (state.knowledgeGap) return {ready:false, reason:'Add knowledge for the subjects in your setup.'};
       if (state.pendingReviews) return {ready:false, blocker:'pending_reviews', reason:'Review and save every pending draft before continuing.'};
       if (state.savedKnowledge === false) return {ready:false, blocker:'knowledge_required', reason:'Add and save your first note to continue.'};
       if (!state.sampleApproved) return {ready:false, blocker:'sample_required', reason:'Review and approve the example reply to continue.'};
@@ -34,7 +34,7 @@
       pendingCards:pendingCards || 0, valid:valid, unsavedNote:!!(note && note.value.trim()),
       savedKnowledge:!!document.querySelector('[data-knowledge-saved-status]'),
       sampleApproved:!!document.querySelector('[data-knowledge-sample][data-approved="yes"]'),
-      setupEdits:!!document.querySelector('[data-setup-edits]'),
+      knowledgeGap:!!document.querySelector('[data-knowledge-gap],[data-scope-question]'),
       pendingReviews:document.querySelectorAll('[data-knowledge-review]').length});
     return {journey:journey, action:action, ready:state.ready, reason:state.reason, blocker:state.blocker};
   }

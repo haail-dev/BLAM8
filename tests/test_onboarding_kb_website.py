@@ -279,3 +279,33 @@ def test_cited_statement_retention_does_not_repeat_embedded_complete_clauses():
     entry['provenance'][0]['excerpt']=pages[0]['text']
     kb_website._retain_cited_statements(entry,pages,inventory(pages))
     assert 'The agreement excludes emergency work.' in entry['content']
+
+
+def test_only_accepted_cited_website_answer_fills_current_subject(monkeypatch):
+    import asyncio, json
+    from app import knowledge_collection, knowledge_review
+    cfg = {'goals':'Answer emails about delivery'}
+    review = {'sources':[], 'reviews':[]}
+    key = knowledge_collection.subject_plan(cfg, review)['items'][0]['key']
+    fact = 'We deliver within two working days.'
+    page = {'url':'https://example.test/delivery','text':fact}
+    async def model(**kwargs):
+        assert key in kwargs['messages'][0]['content']
+        return _Msg(json.dumps({'entries':[{'label':'Delivery','content':fact,'topics':[],
+            'sources':[dict(url=page['url'],excerpt=fact,claim=fact,subject='Delivery',answers_subject=key),
+                       dict(url=page['url'],excerpt='Unsupported claim',claim=fact,subject='Delivery',answers_subject=key)]}],
+            'questions':[]}))
+    monkeypatch.setattr(kb_website.llm,'create',model)
+    monkeypatch.setattr(kb_website.agent,'client',lambda:None)
+    monkeypatch.setattr(kb_website.usage,'record_anthropic',lambda *a,**kw:None)
+    notes=asyncio.run(kb_website.distill('tenant',page['url'],[page],context={'questions_to_answer':{key:'delivery'}}))
+    assert len(notes[0]['provenance']) == 1
+    assert notes[0]['provenance'][0]['answer_hash'] == knowledge_review.fingerprint(fact)
+    review['reviews'].append({'state':'pending','payload':{'entries':notes}})
+    assert not knowledge_collection.subject_plan(cfg,review)['ready']
+    review['reviews'][0]['state']='saved'
+    notes[0]['admitted_source']='Delivery note'
+    review['sources'].append(dict(source='Delivery note',content=fact))
+    assert knowledge_collection.subject_plan(cfg,review)['ready']
+    review['sources'][0]['content']='Delivery times are under review.'
+    assert not knowledge_collection.subject_plan(cfg,review)['ready']

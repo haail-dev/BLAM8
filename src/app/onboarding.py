@@ -314,6 +314,9 @@ def _finish(ctx: TenantCtx) -> RedirectResponse:
     if any(r['state'] == 'pending' for r in knowledge['reviews']) or not knowledge['sources']:
         return _kb_redirect(err='Review and save your Knowledge before continuing. Every pending note needs a decision.')
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    from app.knowledge_collection import subject_plan
+    if not subject_plan(cfg, knowledge)['ready']:
+        return _kb_redirect(err='Add or identify the knowledge for your selected work before finishing setup.')
     if not knowledge_sample.current(cfg, knowledge).get('approved'):
         return _kb_redirect(err='Review and approve the example reply before continuing.')
     preceding = _before_knowledge(ctx, cfg, finish_legacy=True)
@@ -742,6 +745,9 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     # Optional gaps stay grouped in the coverage view. Do not start a generic
     # closing policy interview after the owner has reviewed the actual facts.
     coverage_ask = ''
+    from app.knowledge_collection import subject_plan
+    plan = subject_plan(cfg, review_context)
+    auto_site = auto_site and not plan['clarify'] and not plan['ready']
     suggestions = _setup_suggestions(ctx, cfg, review_context)
     return templates.TemplateResponse(request, "onboarding/knowledge.html", _step_ctx(
         "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov,
@@ -749,6 +755,7 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
         review_coverage=knowledge_review.topic_view(review_context), pending_reviews=pending_reviews,
         sample=knowledge_sample.current(cfg, review_context),
         previous_sample=(cfg.get('onboarding_state') or {}).get('knowledge_sample') or {},
+        subject_plan=plan,
         setup_notes=suggestions, setup_version=knowledge_review.fingerprint(suggestions),
         reviewed_setup_notes=[n for r in review_context['reviews']
                               if r['state'] == 'saved' and r['payload'].get('origin') == 'Onboarding setup'
@@ -766,6 +773,75 @@ def _setup_suggestions(ctx, cfg, context):
     return knowledge_sample.setup_suggestions(
         cfg, db.get_scheduling_config(ctx.tenant_id, client=ctx.client),
         db.get_invoice_settings(ctx.tenant_id, client=ctx.client), context)
+
+
+@router.post("/knowledge/scope", dependencies=[Depends(require_csrf)])
+async def knowledge_scope(request: Request, token: str = Form(..., max_length=128), ctx: TenantCtx = Depends(require_tenant)):
+    from copy import deepcopy
+    from app import knowledge_collection, knowledge_review, onboarding_contract, onboarding_state
+    from app.onboarding_routes import require_manager
+    require_manager(ctx)
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    before = onboarding_contract.read_state(cfg.get('onboarding_state'))
+    plan = knowledge_collection.subject_plan(cfg, knowledge_review.load(ctx.tenant_id))
+    if token != plan['token']:
+        return _kb_redirect(err='Setup changed. Review the current subjects before applying your choice.')
+    after = deepcopy(before)
+    scope = after.setdefault('knowledge_scope', {})
+    form = await request.form()
+    if form.get('use_setup_subjects') == '1' and plan['items'] and plan['clarify']:
+        scope['use_setup_subjects'] = True
+    elif 'subjects' in form:
+        subjects = list(dict.fromkeys(s.strip() for s in str(form['subjects']).splitlines() if s.strip()))
+        if len(subjects) > 20 or any(len(s) > 200 for s in subjects):
+            return _kb_redirect(err='Use up to 20 subjects, each within 200 characters.')
+        scope['subjects'] = subjects
+        scope.pop('use_setup_subjects', None)
+    else:
+        key, source = form.get('subject'), form.get('source')
+        if key not in {i['key'] for i in plan['items']} or source not in {n['id'] for n in plan['notes']}:
+            return _kb_redirect(err='Choose a current subject and a saved business note.')
+        scope.setdefault('evidence', {})[key] = source
+    onboarding_state.save(ctx, before, after)
+    return _kb_redirect()
+
+
+@router.post("/knowledge/setup-note", dependencies=[Depends(require_csrf)])
+async def accept_setup_note(fact: str = Form(..., max_length=128), title: str = Form(..., max_length=160),
+                            content: str = Form(..., max_length=60000), ctx: TenantCtx = Depends(require_tenant)):
+    from uuid import NAMESPACE_URL, uuid5
+    from app import knowledge_review
+    from app.onboarding_routes import require_manager
+    require_manager(ctx)
+    if not title.strip() or not content.strip():
+        return _kb_redirect(err='Enter a heading and note before accepting.')
+    context = knowledge_review.load(ctx.tenant_id)
+    review_id = str(uuid5(NAMESPACE_URL, f'blam8:{ctx.tenant_id}:setup-fact:{fact}'))
+    if any(r['id'] == review_id for r in context['reviews']):
+        return _kb_redirect()
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    note = next((n for n in _setup_suggestions(ctx, cfg, context) if n['provenance'][0]['setup_fact'] == fact), None)
+    if not note:
+        return _kb_redirect(err='That suggestion changed. Review the current wording.')
+    from app.knowledge_collection import subject_plan
+    matching = next((item for item in subject_plan(cfg, context)['items']
+                     if item['question'].casefold() == title.strip().casefold()), None)
+    if matching:
+        note['provenance'][0].update(knowledge_subject=matching['key'],
+                                     answer_hash=knowledge_review.fingerprint(knowledge_review.normalise_text(content.strip())))
+    row = knowledge_review.stage(ctx.tenant_id, [note], origin='Onboarding setup', review_id=review_id)
+    context = knowledge_review.load(ctx.tenant_id)
+    stored = _knowledge_review_row(context, review_id)
+    if stored['state'] != 'pending' or stored['payload'].get('draft_review_choices'):
+        return _kb_redirect()
+    uid = row['payload']['entries'][0]['id']
+    form = {'version': context['version'], 'action_'+uid: 'keep', 'label_'+uid: title.strip(), 'content_'+uid: content.strip()}
+    try:
+        context, stored, form = knowledge_review.checkpoint(ctx.tenant_id, context, stored, form)
+        await knowledge_review.admit(ctx.tenant_id, stored, context, form, reviewer=getattr(ctx, 'user_id', None))
+    except HTTPException as exc:
+        return _kb_redirect(err=exc.detail)
+    return _kb_redirect()
 
 
 @router.post("/knowledge/setup-notes", dependencies=[Depends(require_csrf)])
@@ -857,7 +933,7 @@ async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
     if not arrival and sample_id != current.get('id', ''):
         return _kb_redirect(err='The sample changed. Review the current reply and try again.')
     if operation == 'approve':
-        if not knowledge_sample.can_test(knowledge) or not current.get('reply') or current.get('question'):
+        if not knowledge_sample.can_test(knowledge, cfg) or not current.get('reply') or current.get('question'):
             return _kb_redirect(err='Review a sample reply before approving it.')
         sample = dict(current, approved=True)
     elif arrival or operation == 'try' or (operation == 'another' and current.get('hold_reason')):
@@ -897,7 +973,7 @@ async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
 
 @router.post("/knowledge/text", dependencies=[Depends(require_csrf)])
 async def knowledge_text(request: Request, label: str = Form(""), content: str = Form(""),
-                         then: str = Form(""), answer_to: str = Form(""), ctx: TenantCtx = Depends(require_tenant)):
+                         then: str = Form(""), answer_to: str = Form(""), answer_subject: str = Form("", max_length=128), ctx: TenantCtx = Depends(require_tenant)):
     """Stage pasted text only through Review note. Continue preserves unsaved
     text and requires saved Knowledge with no pending review batches."""
     content = (content or "").strip()
@@ -940,7 +1016,16 @@ async def knowledge_text(request: Request, label: str = Form(""), content: str =
     source = label.strip() or f"Pasted note — {datetime.now(timezone.utc):%d %b %H:%M}"
     from app import knowledge_review
     try:
-        row = knowledge_review.stage(ctx.tenant_id, [{"label": source, "content": content}])
+        entry = {"label": source, "content": content}
+        if answer_subject:
+            from app.knowledge_collection import subject_plan
+            cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+            plan = subject_plan(cfg, knowledge_review.load(ctx.tenant_id))
+            if answer_subject not in {i['key'] for i in plan['items']}:
+                return stay('This subject changed. Review the current subjects before adding your answer.')
+            entry['provenance'] = [dict(source='Owner note', knowledge_subject=answer_subject,
+                                        answer_hash=knowledge_review.fingerprint(knowledge_review.normalise_text(content)))]
+        row = knowledge_review.stage(ctx.tenant_id, [entry])
     except HTTPException as exc:
         return stay(exc.detail)
     return RedirectResponse(f"/onboarding/knowledge/review/{row['id']}", status_code=303)

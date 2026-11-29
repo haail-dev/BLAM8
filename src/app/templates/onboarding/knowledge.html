@@ -3,7 +3,7 @@
 {% block title %}Knowledge · Set up BLAM8{% endblock %}
 {% block heading %}{{ "Review Knowledge" if pending_reviews else ("Explore what BLAM8 knows" if exploring else "Knowledge") }}{% endblock %}
 {% block subheading %}{% if not pending_reviews %}{% if sources %}Your agent can use these saved facts. You can read them below or add more any time.{% else %}Add the details BLAM8 should use when replying to your customers.{% endif %}{% endif %}{% endblock %}
-{% set exploring = sources and not pending_reviews and not setup_notes %}
+{% set exploring = sources and not pending_reviews and (not subject_plan or subject_plan.ready) %}
 {% block card_header %}
 <div data-knowledge-header>
   <h1 data-onboarding-heading class="text-xl font-bold text-navy">{{ self.heading() }}</h1>
@@ -33,7 +33,33 @@
 </template>
 {% endif %}
 {% if previous_sample is defined %}{% include "onboarding/_sample_enquiry.html" %}{% endif %}
-<p data-knowledge-navigation-status role="status" class="mb-4 text-sm">{% if pending_reviews %}Review your draft notes before continuing.{% elif not sources and not setup_notes %}Add and save your first note to continue.{% endif %}</p>
+{% if subject_plan %}
+<section class="mb-4" data-knowledge-plan{% if subject_plan.ready %} data-plan-ready{% endif %}>
+  <h2 class="font-semibold">Knowledge for your setup</h2>
+  {% if subject_plan.clarify %}<p data-scope-question class="my-2 text-sm">Which customer questions should BLAM8 handle?</p>{% endif %}
+  <details class="my-2 text-sm"{% if subject_plan.clarify %} open{% endif %}><summary class="cursor-pointer">Choose enquiry subjects</summary>
+    <form method="post" action="/onboarding/knowledge/scope" class="mt-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><input type="hidden" name="token" value="{{ subject_plan.token }}">
+      <label class="block">One subject per line<textarea{% if subject_plan.clarify %} required{% endif %} name="subjects" rows="2" class="block w-full rounded-lg border border-slate-300 p-2" placeholder="For example, delivery times">{{ subject_plan.subjects | join('\n') }}</textarea></label>
+      <button class="mt-2 rounded-lg border px-3 py-1">Use these subjects</button>
+      {% if subject_plan.clarify and subject_plan['items'] %}<button formnovalidate name="use_setup_subjects" value="1" class="mt-2 rounded-lg border px-3 py-1">Use just the setup subjects below</button>{% endif %}
+    </form>
+  </details>
+  {% for item in subject_plan['items'] %}<div class="border-t border-slate-200 py-2 text-sm">
+    <p{% if not item.evidence %} data-knowledge-gap{% endif %}>{{ item.question }}</p>
+    {% if item.evidence %}<small>Covered by {{ item.evidence }}</small>
+    {% elif subject_plan.notes %}<form method="post" action="/onboarding/knowledge/scope" class="mt-1 flex flex-wrap gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}"><input type="hidden" name="token" value="{{ subject_plan.token }}">
+      <input type="hidden" name="subject" value="{{ item.key }}">
+      <select required name="source" aria-label="Saved note answering {{ item.question }}" class="max-w-full rounded-lg border"><option value="">Choose a saved note</option>
+      {% for note in subject_plan.notes %}<option value="{{ note.id }}">{{ note.label }}</option>{% endfor %}</select>
+      <button class="rounded-lg border px-2 py-1">Use this note</button></form>
+    {% endif %}
+    {% if not item.evidence %}<a href="#kb-note" data-answer-subject="{{ item.question }}" data-subject-key="{{ item.key }}" class="text-sm underline">Write an answer</a>{% endif %}
+  </div>{% endfor %}
+</section>
+{% endif %}
+<p data-knowledge-navigation-status role="status" class="mb-4 text-sm">{% if pending_reviews %}Review your draft notes before continuing.{% elif not sources and not setup_notes %}Add knowledge for the work you want BLAM8 to handle.{% endif %}</p>
 {% if sources and not pending_reviews %}<div data-knowledge-saved-status role="status" class="mb-4 text-sm"><strong>Knowledge saved</strong> <p>{{ sources|length }} note{{ '' if sources|length == 1 else 's' }} saved. No drafts waiting for review.</p></div>{% endif %}
 <style>
   .setup-note { border:1px solid rgb(var(--c-bd-slate-200));border-radius:.75rem;padding:.85rem;margin:.5rem 0;font-size:.875rem; }
@@ -76,6 +102,7 @@
   <div class="mt-3 space-y-4">
     <form id="kb-note" data-scope="{{ request.state.tenant_id }}" method="post" action="/onboarding/knowledge/text" class="space-y-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <input type="hidden" name="answer_subject" value="">
       <label class="block text-sm font-medium">Note heading<input name="label" required class="{{ field }}" placeholder="e.g. Opening hours and pricing" value="{{ prefill_label or '' }}"></label>
       <label class="block text-sm font-medium">Knowledge<textarea name="content" rows="3" required class="{{ field }}" placeholder="e.g. We’re open Mon–Fri 8am–6pm. A standard visit is £45 and takes about an hour.">{{ prefill_content or '' }}</textarea></label>
       <div class="flex justify-end"><button class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition">Review note</button></div>
@@ -135,29 +162,25 @@
 
 {% if exploring %}</details>{% endif %}
 {% if setup_notes and not pending_reviews and configured %}
-<form method="post" action="/onboarding/knowledge/setup-notes" id="setup-note-review" data-setup-suggestions data-scope="{{ request.state.tenant_id }}" class="mb-4">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-  <input type="hidden" name="version" value="{{ setup_version }}">
+<section id="setup-note-review" data-review-setup data-setup-suggestions data-scope="{{ request.state.tenant_id }}" class="mb-4">
   <h2 class="font-semibold">Suggested notes from your setup</h2>
-  <p class="mb-3 text-sm text-slate-600">Choose which details BLAM8 can use in customer replies.</p>
+  <p class="mb-3 text-sm text-slate-600">Accept a note to save it to Knowledge. Leave any others here.</p>
   {% for note in setup_notes %}
-  <article class="setup-note" data-setup-note="{{ loop.index0 }}">
+  <form method="post" action="/onboarding/knowledge/setup-note" class="setup-note" data-setup-note="{{ note.provenance[0].setup_fact }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <input type="hidden" name="fact" value="{{ note.provenance[0].setup_fact }}">
     <p class="text-xs text-slate-500">Suggested note · From your setup</p>
     <h3 data-setup-title class="mt-1 font-semibold">{{ note.label }}</h3>
-    <input hidden aria-label="Suggested note heading" name="title_{{ loop.index0 }}" maxlength="160" value="{{ note.label }}" class="{{ field }}">
     <p data-note-text class="mt-1 whitespace-pre-line break-words">{{ note.content }}</p>
-    <textarea hidden aria-label="Edit {{ note.label }}" name="text_{{ loop.index0 }}" maxlength="60000" rows="3" class="{{ field }}">{{ note.content }}</textarea>
-    <input type="hidden" name="decision_{{ loop.index0 }}" value="">
-    <div data-note-choices hidden class="mt-2 flex flex-wrap gap-2">
-      {% for action, label in [('keep','Accept'), ('edit','Edit'), ('discard','Reject')] %}
-      <button type="button" data-note-choice="{{ action }}">{{ label }}</button>
-      {% endfor %}
-    </div>
-  </article>
+    <details><summary class="cursor-pointer text-sm">Edit</summary>
+      <label class="block text-sm">Heading<input name="title" maxlength="160" required value="{{ note.label }}" class="{{ field }}"></label>
+      <label class="block text-sm">Note<textarea name="content" maxlength="60000" required rows="3" class="{{ field }}">{{ note.content }}</textarea></label>
+    </details>
+    <button type="submit" class="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Accept</button>
+  </form>
   {% endfor %}
-  <p data-setup-progress role="status" class="my-2 text-xs text-slate-600"></p>
-  <button data-review-setup type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Review suggested notes</button>
-</form>
+  <p data-setup-progress role="status" class="my-2 text-sm"></p>
+</section>
 {% endif %}
 <div id="knowledge-pending-reviews">{% for review in pending_reviews or [] %}{% include "_knowledge_review.html" %}{% endfor %}</div>
 {% if review_coverage and sources and not pending_reviews %}<div id="knowledge-coverage-shell">{% include "_knowledge_coverage_review.html" %}</div>{% endif %}

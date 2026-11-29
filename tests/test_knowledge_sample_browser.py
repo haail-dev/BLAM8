@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1] / 'src/app'
 
 
-@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390), ('setup', 390), ('setup', 1280)])
+@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390), ('setup', 390), ('setup', 1280), ('scope', 390), ('scope', 1280)])
 def test_enquiry_on_arrival(tmp_path, mode, width):
     env = Environment(loader=FileSystemLoader(ROOT / 'templates'), autoescape=True)
     sample = dict(id='saved', subject='Half-day coverage', enquiry='Hello,\n\nDo you offer half days?',
@@ -26,12 +26,14 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
                    steps=['interview', 'mailbox', 'voice', 'knowledge'], csrf_token=lambda _: 'offline',
                    device_sync_enabled=lambda: False, configured=True, previous_sample={},
                    sample=sample if mode in ('return', 'answered') else {})
+    if mode == 'scope':
+        context.update(subject_plan=dict(clarify=True,token='scope-token',subjects=[],items=[],notes=[],ready=False))
     if mode == 'answered':
         context.update(sources=[dict(source='Consultations', chunks=1)],
                        reviewed_setup_notes=[dict(label='Consultation length', content='Four hours.', decision='keep'),
                                              dict(label='Previous offer', content='Two hours.', decision='discard')])
     if mode == 'setup':
-        context.update(setup_version='v1', setup_notes=[dict(label='Consultations', content='Consultations last one hour.')])
+        context.update(setup_version='v1', setup_notes=[dict(label='Consultations', content='Consultations last one hour.', provenance=[dict(setup_fact='fact1')])])
     html = env.get_template('onboarding/knowledge.html').render(**context)
     html = re.sub(r'<script\b[^>]*\bsrc=[^>]*>.*?</script>|<link\b[^>]*>', '', html, flags=re.S)
     css = '\n'.join((ROOT / 'static' / name).read_text(encoding='utf-8') for name in ('tw.css', 'guided_setup.css'))
@@ -59,34 +61,38 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
           const notes = document.querySelector('#kb-note textarea');
           notes.value = 'Unsubmitted note';
           await wait(170);
+          if (location.hash === '#scope') {
+            const chat = document.querySelector('#bc-messages');
+            const prompt = chat.querySelector('[data-bc-greeting]');
+            const scoped = chat.querySelector('form[action="/onboarding/knowledge/scope"]');
+            check(prompt.textContent.includes('Which customer questions') && scoped, 'Scope question in the assistant');
+            scoped.elements.subjects.value='Delivery times';
+            let posted;
+            scoped.addEventListener('submit', event => { event.preventDefault(); posted=new FormData(scoped); });
+            scoped.querySelector('button').click();
+            check(posted.get('token')==='scope-token' && posted.get('subjects')==='Delivery times','Submit confirmed scope');
+            result.textContent='PASS'; return;
+          }
           if (location.hash === '#setup') {
             const form = document.querySelector('[data-setup-suggestions]');
             const chat = document.querySelector('#bc-messages');
             const prompt = chat.querySelector('[data-bc-greeting]');
             check(prompt.matches('.guided-question') && !prompt.querySelector('.rounded-2xl'), 'Guided opening');
-            check(prompt.textContent.includes('accept, edit or reject') && !chat.querySelector('[data-bc-sample]'), 'One current question');
-            const sample = document.querySelector('[data-knowledge-sample]');
-            check(sample.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING, 'Enquiry first');
-            check(document.querySelector('#site-url').compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING, 'Source inputs before suggestions');
-            const button = (panel, choice) => panel.querySelector('[data-note-choice="'+choice+'"]');
-            button(chat,'keep').click();
-            check(button(form,'keep').getAttribute('aria-pressed') === 'true', 'Accepted from chat');
-            button(form,'edit').click();
-            const input = chat.querySelector('[data-setup-note] textarea');
+            check(prompt.textContent.includes('Accept any suggestions') && !chat.querySelector('[data-bc-sample]'), 'One current question');
+            const formCard = form.querySelector('form'), chatCard = chat.querySelector('[data-setup-note]');
+            check(chatCard && !chat.querySelector('[data-submit-setup]') && !form.textContent.includes('Reject'), 'No batch decisions');
+            chatCard.querySelector('summary').click();
+            const input=chatCard.elements.content;
             input.value='Consultations last 45 minutes.';
             input.dispatchEvent(new Event('input',{bubbles:true}));
-            check(form.elements.text_0.value === input.value && form.elements.decision_0.value === '' && chat.querySelector('[data-submit-setup]').disabled, 'Edits need acceptance');
-            button(chat,'discard').click();
-            check(button(form,'discard').getAttribute('aria-pressed') === 'true', 'Rejected shown in both views');
-            button(form,'keep').click();
-            let submitted;
-            form.addEventListener('submit', event => {
-              event.preventDefault();
-              submitted = new FormData(form,event.submitter);
+            check(formCard.elements.content.value===input.value, 'Exact edit shared across surfaces');
+            let accepted;
+            chatCard.addEventListener('submit',event=>{
+              event.preventDefault(); accepted=new FormData(chatCard);
             });
-            chat.querySelector('[data-submit-setup]').click();
-            check(submitted.get('decision_0') === 'keep' && submitted.get('text_0') === input.value &&
-                  submitted.get('operation') === 'submit_notes' && submitted.get('version') === 'v1','Single shared submission');
+            chatCard.querySelector('[type=submit]').click();
+            check(accepted.get('fact')==='fact1' && accepted.get('content')===input.value &&
+                  chatCard.action.endsWith('/onboarding/knowledge/setup-note'),'Accept submits only this fact');
             result.textContent = 'PASS';
             return;
           }
