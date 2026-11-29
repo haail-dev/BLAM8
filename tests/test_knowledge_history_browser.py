@@ -14,7 +14,7 @@ def test_knowledge_history_is_collapsed_and_current_message_visible(tmp_path,wid
     css=(ROOT/'src/app/static/tw.css').read_text(encoding='utf-8')
     script='''
     const msgs=document.getElementById('messages');
-    const ONB_STEP='knowledge', currentKnowledgeFormCard=null;
+    const ONB_STEP='knowledge', fieldGuide=null, currentKnowledgeFormCard=null;
     const oldCard={id:'old',batch_id:'batch',version:'v1',focus_hash:'old',
       actions:[{action:'keep',label:'Keep note'}],selected:'keep',state:'prepared'};
     const log=[{role:'user',content:'Keep our original request.'},

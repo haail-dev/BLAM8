@@ -48,6 +48,121 @@
     load();
   }
   prepareExample();
+
+  // Both surfaces edit the same form. Only its explicit submit admits decisions.
+  var setupForm=document.getElementById('setup-note-review');
+  var manualForm=document.getElementById('kb-note');
+  var manualKey=manualForm && 'blam8:setup-submit-manual:'+manualForm.dataset.scope;
+  if(manualForm){
+    try{
+      var draft=JSON.parse(sessionStorage.getItem(manualKey));
+      if(draft && !manualForm.elements.content.value && !manualForm.elements.label.value){
+        manualForm.elements.content.value=draft.content;
+        manualForm.elements.label.value=draft.label;
+        manualForm.closest('details').open=true;
+        var more=document.getElementById('knowledge-more');
+        if(more)more.open=true;
+      }
+      sessionStorage.removeItem(manualKey);
+    }catch(e){}
+  }
+  if(setupForm) window.Blam8SetupNotes=setupSuggestions(setupForm);
+  function setupSuggestions(form){
+    var cards=Array.from(form.querySelectorAll('[data-setup-note]'));
+    var submit=form.querySelector('[data-review-setup]');
+    var mirror=null;
+    var key='blam8:setup-notes:'+form.dataset.scope+':'+form.elements.version.value;
+    var restored=[];
+    try{restored=JSON.parse(sessionStorage.getItem(key)) || [];}catch(e){}
+    var notes=cards.map(function(card,i){
+      var saved=restored[i] || {};
+      return {title:typeof saved.title==='string'?saved.title:card.querySelector('[data-setup-title]').textContent,
+        text:typeof saved.text==='string'?saved.text:card.querySelector('textarea').value,
+        decision:['keep','discard'].includes(saved.decision)?saved.decision:'',editing:saved.editing===true};
+    });
+    submit.name='operation';submit.value='submit_notes';submit.textContent='Submit knowledge';
+    function refresh(){
+      var decided=notes.filter(function(note){return !!note.decision;}).length;
+      form.toggleAttribute('data-setup-edits',notes.some(function(note){return !!note.decision || note.editing;}));
+      [form,mirror].filter(Boolean).forEach(function(view){
+        view.querySelectorAll('[data-setup-note]').forEach(function(card,i){
+          var note=notes[i],editor=card.querySelector('textarea'),preview=card.querySelector('[data-note-text]');
+          var title=card.querySelector('[data-setup-title]'),heading=card.querySelector('input[maxlength]');
+          title.hidden=note.editing;heading.hidden=!note.editing;title.textContent=note.title;
+          if(heading.value!==note.title)heading.value=note.title;
+          if(editor.value!==note.text)editor.value=note.text;
+          editor.hidden=!note.editing;preview.hidden=note.editing;preview.textContent=note.text;
+          card.querySelector('[data-note-choices]').hidden=false;
+          card.querySelectorAll('[data-note-choice]').forEach(function(button){
+            var choice=button.dataset.noteChoice,selected=choice===note.decision;
+            button.setAttribute('aria-pressed',String(selected || (choice==='edit' && note.editing)));
+            button.classList.toggle('field-guide-selected',selected);
+            button.disabled=choice==='keep' && (!note.text.trim() || !note.title.trim());
+          });
+          if(view===form)form.elements['decision_'+i].value=note.decision;
+        });
+        view.querySelector('[data-setup-progress]').textContent=decided+' of '+notes.length+' reviewed';
+        view.querySelector('[data-review-setup],[data-submit-setup]').disabled=decided!==notes.length;
+      });
+    }
+    function changed(){
+      refresh();ready();
+      try{sessionStorage.setItem(key,JSON.stringify(notes));}catch(e){}
+    }
+    function bind(view){
+      view.addEventListener('input',function(event){
+        if(!event.target.matches('[data-setup-note] textarea,[data-setup-note] input[maxlength]'))return;
+        var note=notes[event.target.closest('[data-setup-note]').dataset.setupNote];
+        if(event.target.matches('textarea'))note.text=event.target.value;
+        else note.title=event.target.value;
+        note.decision='';changed();
+      });
+      view.addEventListener('click',function(event){
+        var button=event.target.closest('[data-note-choice]');
+        if(!button)return;
+        var card=button.closest('[data-setup-note]'),note=notes[card.dataset.setupNote];
+        note.editing=button.dataset.noteChoice==='edit';
+        note.decision=note.editing?'':button.dataset.noteChoice;
+        changed();
+        if(note.editing)card.querySelector('textarea').focus();
+      });
+    }
+    form.addEventListener('submit',function(event){
+      var file=document.querySelector('#knowledge-manual-controls input[type=file]');
+      var status=form.querySelector('[data-setup-progress]');
+      var warning='';
+      if(busy || window.blam8KnowledgeImportBusy || window.Blam8KnowledgeSourceReview?.working()){
+        warning='Wait for the current review to finish.';
+      }else if(file && file.files.length){
+        warning='Review the selected file first. Your suggestion choices will be here when you return.';
+      }else if(manualForm && (manualForm.elements.content.value || manualForm.elements.label.value)){
+        try{
+          sessionStorage.setItem(manualKey,JSON.stringify({content:manualForm.elements.content.value,label:manualForm.elements.label.value}));
+        }catch(e){warning='Review your typed note first to keep its wording.';}
+      }
+      if(warning){
+        event.preventDefault();status.textContent=warning;
+        if(mirror)mirror.querySelector('[data-setup-progress]').textContent=warning;
+      }
+    });
+    bind(form);refresh();
+    return {mount:function(container){
+      mirror=document.createElement('section');
+      cards.forEach(function(card){
+        var copy=card.cloneNode(true);
+        copy.querySelector('input[type=hidden]').remove();
+        copy.querySelector('input[maxlength]').removeAttribute('name');
+        copy.querySelector('textarea').removeAttribute('name');
+        mirror.appendChild(copy);
+      });
+      mirror.appendChild(form.querySelector('[data-setup-progress]').cloneNode(true));
+      var button=submit.cloneNode(true);
+      button.removeAttribute('data-review-setup');button.removeAttribute('name');
+      button.type='button';button.dataset.submitSetup='';
+      button.addEventListener('click',function(){form.requestSubmit(submit);});
+      mirror.appendChild(button);bind(mirror);refresh();container.appendChild(mirror);
+    }};
+  }
   function restoring(){return window.Blam8DeviceSync && window.Blam8DeviceSync.isRestoring();}
   function notice(form,text){if(!form)return;var el=form.querySelector('[data-review-status]');if(el)el.textContent=text;}
   function signature(form){return ['contentVersion','evidenceVersion','contextVersion'].map(function(k){return form.dataset[k] || '';}).join('/');}
@@ -79,9 +194,9 @@
       sampleChanged();
     }
     heading.textContent='Review Knowledge';if(helper)helper.hidden=true;
-    holder.after(manual); // Move the existing controls, preserving unsaved inputs.
+    // Keep the enquiry and source inputs in place when drafts arrive.
     var coverage=document.getElementById('knowledge-coverage-shell');
-    if(coverage)manual.after(coverage);
+    if(coverage)coverage.hidden=true;
   }
   function replace(data, checkedId) {
     var parser=new DOMParser(), incoming=parser.parseFromString(data.review_html || '', 'text/html');

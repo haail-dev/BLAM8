@@ -11,7 +11,7 @@
     </article>
     {% endif %}
     {% if example.enquiry and not pending_reviews and not sample.reply and not sample.hold_reason and sample.enquiry %}
-    <p class="text-slate-600">Add notes from your website, your setup or your own words. Once you save them, BLAM8 will draft a reply to this enquiry.</p>
+    <p class="text-slate-600"><span aria-hidden="true">···</span> Awaiting your knowledge before drafting a reply.</p>
     {% endif %}
     {% if sample.hold_reason and not pending_reviews %}
     <div><h3 class="font-semibold">BLAM8 would hold this reply for review</h3><p class="mt-1">{{ sample.hold_reason }}</p></div>
@@ -23,7 +23,7 @@
       <p class="mt-2 text-slate-600">{{ 'You approved this reply.' if sample.approved else 'Does this sound right? You can add or edit knowledge and check the reply again.' }}</p>
     </div>
     {% endif %}
-    <p data-sample-review-help {% if not pending_reviews %}hidden{% endif %}>Review and save your draft notes to check the reply against them.</p>
+    <p data-sample-review-help {% if not pending_reviews %}hidden{% endif %}><span aria-hidden="true">···</span> Awaiting your reviewed notes.</p>
     {% if not sample.enquiry and not pending_reviews %}<p data-sample-status role="status">{{ 'Checking the example against your saved knowledge…' if example.enquiry else 'Preparing an example customer enquiry…' }}</p>{% endif %}
   </div>
   {% if sample.hold_reason and not pending_reviews %}
