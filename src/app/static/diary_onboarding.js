@@ -16,6 +16,7 @@
   const proposals = new Map();
   const recalls = new Map();
   const reviewDrafts = new Map();
+  const pickedHints = new Set();
   const resolved = new Set();
   let words = {};
   const timePanel = guide.querySelector('[data-diary-time]');
@@ -245,6 +246,7 @@
             if(!lines.some(s=>s.toLowerCase()===answer.trim().toLowerCase()))lines.push(answer.trim());
             if(lines.length>8){source.textContent='Choose up to eight requirements.';return;}
             edits.set('requirements',lines.join('\n'));
+            pickedHints.add(answer.trim());
           }else edits.set(field.key,answer);
         }
         resolved.add(field.key);reviewDrafts.delete(field.key);
@@ -321,14 +323,34 @@
     if(state.stop.kind==='diary_requirements'){
       const label=element('label','Details required before confirming');
       const area=element('textarea');area.rows=4;area.placeholder='One requirement per line';
-      area.value=requirementLines().join('\n');
-      area.oninput=()=>{edits.set('requirements',area.value);refreshSuggestions();};
-      label.append(area);card.append(label);
-      for(const hint of data.requirement_suggestions.filter(s=>!requirementLines().some(r=>r.toLowerCase()===s.toLowerCase())))card.append(control('+ '+hint,()=>{
-        const lines=area.value.split(/\n/).map(s=>s.trim()).filter(Boolean);
-        if(!lines.includes(hint))lines.push(hint);
-        area.value=lines.join('\n');area.oninput();
-      }));
+      area.value=edits.get('requirements') ?? requirementLines().join('\n');
+      const chips=element('div');
+      function syncChips(){
+        const selected=new Set(requirementLines().map(s=>s.toLowerCase()));
+        for(const chip of chips.children){
+          const hint=chip.dataset.requirement;
+          const on=selected.has(hint.toLowerCase());
+          chip.setAttribute('aria-pressed',String(on));
+          if(on)pickedHints.add(hint);else pickedHints.delete(hint);
+        }
+      }
+      area.oninput=()=>{edits.set('requirements',area.value);syncChips();refreshSuggestions();};
+      label.append(area);card.append(label,chips);
+      const hints=new Map();
+      for(const hint of [...data.requirement_suggestions,...data.requirements,...pickedHints]){
+        if(!hints.has(hint.toLowerCase()))hints.set(hint.toLowerCase(),hint);
+      }
+      for(const hint of hints.values()){
+        const chip=control(hint,()=>{
+          const lines=requirementLines(), same=line=>line.toLowerCase()===hint.toLowerCase();
+          area.value=(lines.some(same)?lines.filter(line=>!same(line)):[...lines,hint]).join('\n');
+          area.oninput();
+        });
+        chip.dataset.requirement=hint;
+        chip.setAttribute('aria-label',hint);
+        chips.append(chip);
+      }
+      syncChips();
       card.append(element('small','Add up to eight details. Leave empty if this diary needs none.'));
       return;
     }
@@ -375,7 +397,7 @@
       const entry=d?.diaries.find(row=>row.id===diary.id);
       if(stop.kind==='diary_requirements' && entry?.takes_bookings===false){
         const muted=element('div',diary.label,'diary-summary diary-muted');
-        muted.append(element('small','No customer bookings'));list.append(muted);continue;
+        muted.append(element('small','Skipped here: no customer bookings'));list.append(muted);continue;
       }
       card.append(element('summary',diary.label));
       if(card.open && d?.card){
@@ -430,7 +452,7 @@
     const arriving = !stopId;
     const changed = id !== stopId;
     if (changed) {
-      proposals.clear();recalls.clear();reviewDrafts.clear();resolved.clear();
+      proposals.clear();recalls.clear();reviewDrafts.clear();resolved.clear();pickedHints.clear();
       edits.clear();picked.clear(); addingName=false; manualRow=null; expanded=false; stopId=id;
       suggested=[];
     }

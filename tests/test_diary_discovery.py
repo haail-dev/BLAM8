@@ -377,6 +377,19 @@ def test_unreadable_hours_keep_the_owners_words_as_a_proposal(at_discovery, monk
     assert 'check them with you on the hours question' in out['reply']
 
 
+def test_requirements_continue_to_next_booking_diary_before_charges(at_discovery):
+    j = at_discovery
+    j.diary('choose', labels=['Consultations', 'Delivery', 'Sessions'], cards=True)
+    for booking in (True, False, True):
+        view = j.diary('save_card', value=dict(takes_bookings=booking, fields={}, services=[])).json()
+    assert view['stop']['title'] == 'Consultations'
+    assert view['discovery']['card']['continues_to_charges'] is False
+    view = j.diary('save_requirements', labels=[]).json()
+    assert view['stop']['title'] == 'Sessions'
+    assert view['discovery']['card']['continues_to_charges'] is True
+    assert j.diary('save_requirements', labels=[]).json()['stop']['id'] == 'orientation.money'
+
+
 def test_three_diaries_review_settings_then_only_applicable_requirements(at_discovery):
     from app import diary_booking
     j = at_discovery
@@ -389,6 +402,7 @@ def test_three_diaries_review_settings_then_only_applicable_requirements(at_disc
         view = j.diary('save_card', value=dict(takes_bookings=booking, services=[],
             fields={'diary.starter': starter, 'diary.capacity': 1, 'diary.time_shape': 'days'})).json()
     assert (view['stop']['kind'], view['stop']['title']) == ('diary_requirements', 'Weddings')
+    assert view['discovery']['card']['continues_to_charges'] is True
     assert [d['takes_bookings'] for d in view['discovery']['diaries']] == [False, True, False]
     j.diary('save_requirements', labels=['Venue', 'venue'], expected=400)
     assert stop(j)['stop'] == view['stop']

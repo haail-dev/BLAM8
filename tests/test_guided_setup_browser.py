@@ -347,7 +347,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         elif area=='two_diaries':
             saved={d['label']:d for d in j.state()['diaries'].values()}
             assert sorted(saved)==['Client consultations','Editing & delivery','Weddings']
-            assert saved['Weddings']['requirements']==['Contact number','Venue']
+            assert saved['Weddings']['requirements']==(['Access notes','Venue'] if width==390 else ['Contact number','Venue'])
             assert not saved['Client consultations']['takes_bookings'] and not saved['Editing & delivery']['takes_bookings']
         elif area=='hours':
             saved=j.row('scheduling_config',j.tenant)

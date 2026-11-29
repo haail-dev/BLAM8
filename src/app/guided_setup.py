@@ -268,7 +268,7 @@ def _answer(state, question, scope_type='organisation', scope_id='organisation')
     return state['answers'].get(contract.answer_key(question, scope_type, scope_id))
 
 
-def discovery_cursor(state):
+def discovery_cursor(state, *, reviewed_requirements=None):
     """Where discovery continues: the first open question, then hours, then the profile."""
     from app import diary_profile
     listed = _answer(state, 'diary.list')
@@ -279,7 +279,7 @@ def discovery_cursor(state):
             if 'takes_bookings' not in diary:
                 return 'diary.settings.' + diary['id']
         for diary in contract.active_diaries(state):
-            if diary['takes_bookings'] and 'requirements' not in diary:
+            if diary['takes_bookings'] and 'requirements' not in diary and diary['id'] != reviewed_requirements:
                 return 'diary.requirements.' + diary['id']
         return 'orientation.money'
     for diary in contract.active_diaries(state):
@@ -721,6 +721,8 @@ def discovery_view(context, guide, stop):
                     recalled_requirements=saved.get('requirement_recalls', {}).get(diary['id'], []),
                     requirement_suggestions=(saved.get('requirement_suggestions') or {}).get(diary['id'],
                         ['Customer name', 'Preferred date / time']))
+        if stop['kind'] == 'diary_requirements':
+            card['continues_to_charges'] = discovery_cursor(state, reviewed_requirements=diary['id']) == 'orientation.money'
     return dict(card=card,
         diaries=[dict(id=d['id'], label=d['label'], label_provenance=d['label_provenance'],
                       takes_bookings=d.get('takes_bookings'))

@@ -222,7 +222,11 @@ The Diary guide stays on the settings page through three sections.
    fills the form and Next saves the diary. Each service can link to one diary.
 3. **Booking requirements.** Only diaries that take bookings open for review.
    The others appear muted. Add a suggested detail or write a requirement on its
-   own line. Next saves requirements for that diary. An empty list is valid.
+   own line. A loading indicator appears while suggestions are being prepared.
+   A checked requirement button stays highlighted and clicking it again removes
+   that detail. Text edits update the same selection. Next saves requirements for
+   that diary. On the last booking diary, Continue to Charges saves the list and
+   the assistant identifies diaries skipped because they take no bookings. An empty list is valid.
    After the last applicable diary the guide continues to Charges.
 
 Named diary requirements are checked when the office assistant handles a booking

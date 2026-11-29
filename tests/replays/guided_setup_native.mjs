@@ -116,18 +116,44 @@ try{
    assert(await evaluate('document.querySelector("[data-diary-suggestions]").hidden'));
    await reviewBookingDiary('Weddings', true);
    await reviewBookingDiary('Editing & delivery', false);
+   await evaluate(`(() => {
+     const gate=new Promise(resolve=>{window.releaseRequirements=resolve;});
+     const original=window.fetch;
+     window.fetch=async (...args)=>{
+       if(String(args[0]).endsWith('/diary/suggest') && JSON.parse(args[1].body).stop.startsWith('diary.requirements.'))await gate;
+       return original(...args);
+     };
+   })()`);
    await reviewBookingDiary('Client consultations', false);
    await until('document.querySelector("[data-diary-list] textarea")');
    assert.equal(await evaluate('document.querySelectorAll(".diary-muted").length'),2);
    assert.equal(await evaluate('document.querySelector("[data-diary-list] details[open] summary").textContent'),'Weddings');
+   await until('document.querySelectorAll(".guided-suggestions-loading").length===2');
+   assert(await evaluate('document.querySelector(".guided-question .guided-suggestions-loading").checkVisibility()'));
+   assert(await evaluate('document.querySelector("[data-diary-list] .guided-suggestions-loading").checkVisibility()'));
+   assert(await evaluate('document.querySelector(".guided-question").innerText.includes("Skipping Editing & delivery and Client consultations")'));
+   const manual=+widthText===390, textarea='[data-diary-list] textarea';
+   if(manual)await type(textarea,'Access notes');else await click(textarea);
+   await evaluate('window.releaseRequirements()');
    const venue=summary+' [data-diary-proposal="requirement:Venue address"]';
    await until('document.querySelector('+JSON.stringify(venue)+')');
-   assert.equal(await evaluate('document.querySelector("[data-diary-list] textarea").value'),'Contact number');
+   assert.equal(await evaluate('document.querySelector("[data-diary-list] textarea").value'),manual?'Access notes':'Contact number');
+   assert(await evaluate('document.activeElement.matches("[data-diary-list] textarea")'));
+   assert.equal(await evaluate('document.querySelectorAll(".guided-suggestions-loading").length'),0);
+   const chip='[data-requirement="Venue address"]';
+   await click(chip);
+   assert.equal(await evaluate('document.querySelector('+JSON.stringify(chip)+').getAttribute("aria-pressed")'),'true');
+   assert(!(await evaluate('document.querySelector('+JSON.stringify(venue)+')')));
+   await type(textarea,(manual?'Access notes':'Contact number')+'\nVENUE ADDRESS');
+   assert.equal(await evaluate('document.querySelector('+JSON.stringify(chip)+').getAttribute("aria-pressed")'),'true');
+   await click(chip);
+   assert.equal(await evaluate('document.querySelector('+JSON.stringify(chip)+').getAttribute("aria-pressed")'),'false');
    assert.equal(await evaluate('document.querySelectorAll("[data-diary-proposal]").length'),1);
    await click(venue+' button:first-child');
    await type(venue+' input','Venue');
    await click(venue+' button:last-child');
-   await button('Next');
+   assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
+   await button('Continue to Charges');
    await until('location.pathname==="/app/money"');
    return;
  }
@@ -333,12 +359,12 @@ try{
    await type('#bc-input','Inspections');await key('Enter','Enter',13);
    await until('document.querySelector("[data-diary-list]").innerText.includes("Inspections") && !document.querySelector("[data-diary-next]").disabled');
    await click('#bc-form [data-diary-next]');
-   await until('document.querySelector(".guided-title")?.textContent==="Inspections"');
+   await until('document.querySelector(".guided-title")?.textContent==="Setting up Inspections · 1 of 1"');
    await checkDiaryQuestionOrder();
    await reviewBookingDiary('Inspections', true);
    await until('document.querySelector("[data-diary-list] textarea")');
    await type('[data-diary-list] textarea','Access document');
-   await button('Next');
+   await button('Continue to Charges');
    await until('location.pathname==="/app/money"');
    return;
  }
