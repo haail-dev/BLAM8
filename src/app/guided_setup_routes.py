@@ -109,6 +109,15 @@ def save(ctx, context, state, card_write=None):
 
 def resume_href(ctx, context):
     _pass_section_boundary(context, ctx.user_id)
+    # A pre-upgrade owner may already be at the retired onboarding confirmation.
+    progress = context['state'].get('guide') or {}
+    if progress.get('final_knowledge') and progress.get('current') == 'finished' and progress.get('status') == 'active':
+        try:
+            finish_settings(context, deepcopy(context['state']))
+        except ValueError:
+            pass  # Preserve the existing review path for genuinely incomplete settings.
+        else:
+            return '/onboarding/knowledge'
     return guide.describe(context)['stop']['href']
 
 
@@ -1361,6 +1370,8 @@ def _move(context, state, stop, direction, user_id):
         current.pop('manual_review')
     _set_position(current, sequence[index])
     _pass_section_boundary(context, user_id, sequence)
+    if direction > 0 and current.get('final_knowledge') and current['current'] == 'finished':
+        finish_settings(context, state)
 
 
 def _set_position(current, next_stop):
