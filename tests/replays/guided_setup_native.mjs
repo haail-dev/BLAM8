@@ -155,17 +155,26 @@ try{
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
    await button('Continue to Charges');
    await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
-   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Leave money out")'));
-   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("help with money")');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
-   assert(await evaluate('["Set up","Leave money out","Decide later"].every(label=>[...document.querySelectorAll(".guided-navigation button")].some(b=>b.textContent===label && b.checkVisibility()))'));
+   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
    if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
    if(+widthText===390){
      await click('#bc-close');
      await until('!document.querySelector("#bc-panel").checkVisibility() && document.querySelector("[data-money-choice] form").checkVisibility()');
      await click('[data-money-choice] [value="needed"]');
-   }else await click('.guided-navigation button:first-child');
+   }else await click('[data-money-options] button:first-child');
    await until('document.querySelector(".guided-question [data-money-fields]") && document.querySelector("#bc-panel").checkVisibility()');
+   const savedChoice='[data-guide-stop="orientation.money"].field-guide-completed';
+   const selected='document.querySelector('+JSON.stringify(savedChoice+' .field-guide-selected')+')?.textContent';
+   await until(selected+'?.includes("Set up in BLAM8")');
+   await evaluate('window.Blam8DeviceSync.flush().then(()=>true)');
+   await cdp('Page.reload');
+   await until(selected+'?.includes("Set up in BLAM8")');
+   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(savedChoice)+').length'),1);
+   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(savedChoice+' .field-guide-option')+').length'),3);
+   assert(!await evaluate('document.querySelector('+JSON.stringify(savedChoice+' button')+')'));
    await click('.guided-question [value="quotes"]');
    await click('.guided-question [value="review"]');
    if(+widthText===390){
@@ -386,10 +395,10 @@ try{
    await type('[data-diary-list] textarea','Access document');
    await button('Continue to Charges');
    await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
-   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Leave money out")'));
-   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("help with money")');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
-   assert(await evaluate('["Set up","Leave money out","Decide later"].every(label=>[...document.querySelectorAll(".guided-navigation button")].some(b=>b.textContent===label && b.checkVisibility()))'));
+   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
    if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
    return;
  }

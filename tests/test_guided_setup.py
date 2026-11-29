@@ -729,6 +729,10 @@ def test_money_choice_precedes_configuration_and_can_skip_it(guide_journey, choi
     assert response.status_code == 303, response.text
     saved = j.state()
     assert saved['guide']['decisions'][guided_setup.MONEY_CHOICE] == choice
+    selection = saved['guide']['money_selection']
+    assert selection['question'] == first['stop']['question']
+    assert selection['answer'] == dict(first['stop']['options'])[choice]
+    assert selection['next_stop'] == saved['guide']['current']
     if choice == 'needed':
         assert saved['guide']['current'] == guided_setup.MONEY_PREFERENCES
         response = j.http.post('/app/setup/guide/money-preferences', data=dict(revision=saved['revision'],

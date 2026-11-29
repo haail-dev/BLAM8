@@ -9,7 +9,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <input type="hidden" name="revision" value="{{ revision }}">
     {% for value, label in group_choice.options %}
-    <button type="submit" name="choice" value="{{ value }}" class="rounded-lg px-3 py-2 text-sm {% if loop.first %}bg-brand font-semibold text-white{% else %}border border-slate-200{% endif %}">{{ label }}</button>
+    <button type="submit" name="choice" value="{{ value }}" class="rounded-lg px-3 py-2 text-sm {% if loop.first and choice_area != 'charges' %}bg-brand font-semibold text-white{% else %}border border-slate-200{% endif %}">{{ label }}</button>
     {% endfor %}
   </form>
   <p class="text-xs text-slate-500">You can return to {{ group_choice.title }} in setup later.</p>

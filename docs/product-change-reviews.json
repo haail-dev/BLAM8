@@ -841,7 +841,7 @@
       }
     },
     "money": {
-      "signature": "06c296d86699aa3d6469754ed57762d107a7afbffcd74144a7e8a4fa45fabcc8",
+      "signature": "fa350d12a72b4e2207603ad590bbeb49354c6b4f3223a51d4a3338ad8078d3b5",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1473,7 +1473,7 @@
       }
     },
     "product.help": {
-      "signature": "237bd31149ed3647c29e3d80f8feca504bb8b7d462021104747fec8c7c4259e1",
+      "signature": "719f7aa63a0fd539daf6061f5bbb9cdfe7a8a1f430fca0c94d9050dc6e114e00",
       "surfaces": {
         "/help": {
           "disposition": "reviewed_unchanged",

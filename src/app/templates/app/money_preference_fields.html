@@ -3,6 +3,6 @@
         <label class="inline-flex items-center gap-2 mr-3"><input type="checkbox" name="documents" value="{{ value }}" {% if value in preferences.get('documents', []) %}checked{% endif %}>{{ label }}</label>
         {% endfor %}</fieldset>
         <fieldset><legend>How should BLAM8 help?</legend>
-        {% for value,label in ([('off','Leave money out')] if edit_money_permissions else []) + [('track','Track only'),('review','Draft for my approval')] %}
+        {% for value,label in ([('off','Handle outside BLAM8')] if edit_money_permissions else []) + [('track','Track only'),('review','Draft for my approval')] %}
         <label class="flex items-center gap-2"><input type="radio" name="authority" value="{{ value }}" required {% if preferences.get('mode') == value %}checked{% endif %}>{{ label }}</label>
         {% endfor %}</fieldset>

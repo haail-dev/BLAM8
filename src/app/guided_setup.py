@@ -404,9 +404,9 @@ def diary_choice_stop():
 def money_choice_stop():
     return dict(id=MONEY_CHOICE, kind='relevance', substep=None, anchor=None,
                 title='Charges and payments', href='/app/setup/charges',
-                question='Would you like BLAM8 to help with money?',
-                description='Leave money out to keep financial messages and follow-ups with you. You can return later.',
-                options=[('needed', 'Set up'), ('off', 'Leave money out'), ('deferred', 'Decide later')])
+                question='How would you like to handle quotes, invoices and payments?',
+                description='BLAM8 can track payments and prepare quotes or invoices for you to review. You can also keep these outside BLAM8.',
+                options=[('needed', 'Set up in BLAM8'), ('off', 'Handle outside BLAM8'), ('deferred', 'Decide later')])
 
 
 MONEY_PREFERENCES = 'charges.preferences'

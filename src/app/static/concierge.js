@@ -3098,7 +3098,13 @@
         setupFormGuard.notify(card, reloading);
         if (!reloading) fetchSetupStatus();
       } });
-    if(window.Blam8GuidedSetup)window.Blam8GuidedSetup.attach(setupCards,function(){if(panel.classList.contains('hidden'))setOpen(true,{focus:false});});
+    if(window.Blam8GuidedSetup)window.Blam8GuidedSetup.attach(setupCards,function(){
+      if(panel.classList.contains('hidden'))setOpen(true,{focus:false});
+    },function(selection){
+      if(log.some(m=>m.field_selection?.step===selection.step && m.field_selection.revision===selection.revision))return;
+      log.push({role:'user', content:selection.answer, guide_stop:selection.step, field_selection:selection});
+      touch(); saveLog(log); renderAll();
+    });
   }
 
   var openFlag;
