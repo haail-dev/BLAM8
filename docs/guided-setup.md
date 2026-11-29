@@ -334,13 +334,13 @@ form's Continue. Pending suggestions must be resolved before either can advance.
 
 ## Knowledge
 
-Opening Knowledge prepares a sample customer email using the business description
-and goals from About you. The page shows the customer enquiry, the question
-BLAM8 asks the owner and the draft grounded in saved Knowledge. Earlier business
-facts can be reviewed as notes alongside website suggestions and manual answers. A specific
-missing fact prompts the owner to answer in chat, add a note or upload a relevant
-file. Refreshing the page reuses the example. Saving new facts checks the same
-enquiry again. The owner reviews and approves the proposed reply before finishing setup.
+Knowledge opens with an example customer email based on the business description
+and goals from About you. The owner can review suggestions from earlier setup,
+add a website, enter notes manually or combine these sources. Saving the reviewed
+notes prepares a reply to the same enquiry using saved business Knowledge and the
+business's reply style. The owner can approve the reply or update their Knowledge
+and check it again. When the writer would hold the reply, the owner sees the reason
+and can try another enquiry.
 
 ## Summary cards
 

@@ -129,16 +129,16 @@ def test_voice_step_says_nothing_when_nothing_is_held(client, monkeypatch):
     assert "data-held-prefill" not in r.text
 
 
-def test_knowledge_step_carries_held_notes_for_the_panels_card(client, monkeypatch, review_store):
+def test_knowledge_step_offers_held_notes_for_review(client, monkeypatch, review_store):
+    monkeypatch.setattr(db, "is_onboarded", lambda *a, **kw: True)
+    monkeypatch.setattr(db, 'get_scheduling_config', lambda *a, **kw: {})
+    monkeypatch.setattr(db, 'get_invoice_settings', lambda *a, **kw: {})
     monkeypatch.setattr(kb, "is_configured", lambda: True)
     monkeypatch.setattr(onboarding.db, "list_knowledge_sources", lambda tid, client=None: [])
     monkeypatch.setattr(onboarding.db, "knowledge_source_texts", lambda tid, client=None: [])
     monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda tid, client=None: {"setup_held": HELD,"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
     r = client.get("/onboarding/knowledge")
-    assert 'id="held-notes"' in r.text
-    carrier = r.text.split('data-onb-held-notes=')[1].split("></div>")[0]
-    assert "Trial day | Every new dog has a trial day" in carrier
-    assert carrier.startswith("'")                                   # single-quoted: tojson escapes '
-    # nothing held → no carrier
+    assert 'data-review-setup' in r.text
+    assert 'Trial day' in r.text and 'Every new dog has a trial day' in r.text
     monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda tid, client=None: {"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
-    assert 'id="held-notes"' not in client.get("/onboarding/knowledge").text
+    assert 'data-review-setup' not in client.get("/onboarding/knowledge").text

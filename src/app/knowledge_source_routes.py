@@ -75,14 +75,17 @@ class GuideRequest(BaseModel):
 
 
 @router.post('/{review_id}/guide', dependencies=[Depends(require_csrf_header)])
-async def guide(review_id: UUID, body: GuideRequest, ctx: TenantCtx = Depends(require_source_review)):
+async def guide(review_id: UUID, body: GuideRequest, ctx: TenantCtx = Depends(require_tenant)):
     # This route reads stored drafts and prepares local choices only. The existing
     # admission endpoint remains the sole writer of saved Knowledge.
     from app import knowledge_guidance
+    require_source_writer(ctx)
     if sum(len(k)+len(v) for k,v in body.form.items())>350000 or any(len(k)>200 or len(v)>60000 for k,v in body.form.items()):
         raise HTTPException(422, 'This review is too large. Split it before continuing.')
     context = knowledge_review.load(ctx.tenant_id)
     row = next((r for r in context['reviews'] if r['id'] == str(review_id)), None)
+    if not settings.knowledge_source_review_enabled and (not row or row['payload'].get('origin') != 'Onboarding setup'):
+        raise HTTPException(404, 'Source corrections are not enabled.')
     if not row:
         raise HTTPException(404, 'Review not found.')
     if knowledge_guidance.needs_model(body.question) and not fairuse.onboarding_allowed(ctx.tenant_id, 'concierge_onboard', client=ctx.client):

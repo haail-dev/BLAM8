@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1] / 'src/app'
 
 
-@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390)])
+@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390), ('setup', 390), ('setup', 1280)])
 def test_enquiry_on_arrival(tmp_path, mode, width):
     env = Environment(loader=FileSystemLoader(ROOT / 'templates'), autoescape=True)
     sample = dict(id='saved', subject='Half-day coverage', enquiry='Hello,\n\nDo you offer half days?',
@@ -26,6 +26,8 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
                    steps=['interview', 'mailbox', 'voice', 'knowledge'], csrf_token=lambda _: 'offline',
                    device_sync_enabled=lambda: False, configured=True, previous_sample={},
                    sample=sample if mode in ('return', 'answered') else {})
+    if mode == 'setup':
+        context.update(setup_version='v1', setup_notes=[dict(label='Consultations', content='Consultations last one hour.')])
     html = env.get_template('onboarding/knowledge.html').render(**context)
     html = re.sub(r'<script\b[^>]*\bsrc=[^>]*>.*?</script>|<link\b[^>]*>', '', html, flags=re.S)
     css = '\n'.join((ROOT / 'static' / name).read_text(encoding='utf-8') for name in ('tw.css', 'guided_setup.css'))
@@ -53,6 +55,21 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
           const notes = document.querySelector('#kb-note textarea');
           notes.value = 'Unsubmitted note';
           await wait(170);
+          if (location.hash === '#setup') {
+            const original = document.querySelector('[data-review-setup]');
+            let submitted = false;
+            original.form.addEventListener('submit', event => {
+              event.preventDefault();
+              submitted = new FormData(original.form).get('version') === 'v1';
+            });
+            const chat = document.querySelector('#bc-messages');
+            const button = Array.from(chat.querySelectorAll('button')).find(b => b.textContent === original.textContent);
+            check(chat.textContent.includes('keep, edit or discard') && button, 'Review offered in the conversation');
+            button.click();
+            check(submitted && !chat.querySelector('[data-bc-sample]'), 'One active assistant question, linked to the same form');
+            result.textContent = 'PASS';
+            return;
+          }
           if (location.hash === '#retry') {
             const retry = document.querySelector('#knowledge-sample-arrival button');
             check(!retry.hidden && requests === 1, 'Failure offers retry without looping');
@@ -64,10 +81,10 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
             check(section.querySelector('article h2').textContent === 'Half-day coverage', 'Email subject');
             const body = section.querySelector('article > p');
             check(body.innerText.includes('Hello,\\n\\nDo you offer half days?') && getComputedStyle(body).whiteSpace === 'pre-line', 'Email paragraphs');
-            check(section.querySelector('[data-sample-question]').textContent === 'How many hours are included?', 'Actionable knowledge gap');
+            check(!section.querySelector('[data-sample-question]') && !document.querySelector('[name=answer_to]'), 'Owner adds Knowledge without a quiz');
             if (location.hash === '#answered') {
               check(section.querySelector('[data-sample-reply]').innerText.includes('Our half-day coverage includes four hours.'), 'Draft based on saved answer');
-              check(section.innerText.includes('Four hours.') && section.querySelector('button').textContent.includes('Approve'), 'Evidence and approval in both views');
+              check(section.querySelector('button').textContent.includes('Approve'), 'Evidence and approval in both views');
             }
           }
           check(notes.value === 'Unsubmitted note' && !document.querySelector('[name=enquiry], [value=try]'), 'No page reload or example picker');

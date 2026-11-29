@@ -503,3 +503,16 @@ def test_unconfirmed_model_choice_has_no_history_until_exact_confirmation(source
     assert accepted['review_decision']==dict(batch_id=row['id'],version=ctx['version'],
         focus_hash=shown['focus_hash'],kind='note',id=shown['focus']['id'],action='keep',state='prepared')
     assert len(provider_calls)==1 and ctx==before and all(name=='checkpoint_knowledge_review' for name,_ in calls) and row['state']=='pending'
+
+
+def test_setup_note_guide_works_with_website_corrections_off(source_client, monkeypatch):
+    from app import knowledge_source_routes as routes
+    client, row, _, context, calls, _ = source_client
+    row['payload']['origin'] = 'Onboarding setup'
+    row['payload'].pop('source_snapshot', None)
+    monkeypatch.setattr(routes.settings, 'knowledge_source_review_enabled', False)
+    response = client.post('/onboarding/knowledge/review/' + row['id'] + '/guide',
+                           json={'form': {'version': context['version']}})
+    assert response.status_code == 200
+    assert response.json()['focus']['kind'] == 'note'
+    assert all(name == 'checkpoint_knowledge_review' for name, _ in calls)

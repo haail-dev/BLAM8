@@ -197,12 +197,12 @@
   var mailboxNext = "Your inbox is connected. Review your import status or continue to Voice.";
   function knowledgeOpening() {
     if (document.querySelector('[data-knowledge-review]')) return "Your draft notes are ready. Which would you like to keep or change?";
+    if (document.querySelector('[data-review-setup]')) return "Ready to review the notes from your earlier setup answers? You can keep, edit or discard each suggestion.";
     if (document.querySelector('[data-knowledge-saved-status]')) return document.querySelector('[data-knowledge-sample][data-approved="yes"]')
       ? "Your notes are saved and you approved the sample reply. You can continue."
       : "Your notes are saved. Let's try a typical customer enquiry.";
-    if (document.querySelector('[data-onb-held-notes]')) return "You mentioned some business facts earlier. Let's check those first.";
     if (ONB_SITE) return "We'll use your website (" + ONB_SITE + ") to prepare notes for you to check. You can also tell me a fact here.";
-    return "Let's add the facts I can use when replying to customers. What do you offer, and what do you charge? I'll turn your answer into a note for you to check.";
+    return "What would you like customers to know about your business? You can add a note here, use your website or enter it on the page. Once you save your notes, I'll use them to draft the example reply.";
   }
   var ONB_GREETINGS = {
     interview: ONB_INTRO,
@@ -603,7 +603,19 @@
     }
     var sampleBox = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-sample]');
     if (ONB_STEP === 'knowledge' && !receiptText && lastAssistant.dataset.bcGreeting !== undefined) msgs.appendChild(lastAssistant);
-    if (sampleBox && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
+    var setupButton = ONB_STEP === 'knowledge' && document.querySelector('[data-review-setup]');
+    if (setupButton && !document.querySelector('[data-knowledge-review]')) {
+      if (lastAssistant.dataset.bcGreeting === undefined) {
+        lastAssistant = bubbleEl('assistant', knowledgeOpening());
+        msgs.appendChild(lastAssistant);
+      }
+      var reviewButton = setupButton.cloneNode(true);
+      reviewButton.removeAttribute('data-review-setup');
+      reviewButton.type = 'button';
+      reviewButton.addEventListener('click', function () { setupButton.click(); });
+      reviewButton.classList.add('mt-2', 'self-start');
+      msgs.appendChild(reviewButton);
+    } else if (sampleBox && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
       lastAssistant = sampleCard(sampleBox);
       msgs.appendChild(lastAssistant);
     }
@@ -1672,8 +1684,8 @@
 
   async function onboardTurn(text, history) {
     if (ONB_STEP === 'knowledge') {
-      var rehearsal = document.querySelector('[data-knowledge-sample] [data-sample-message]');
-      if (rehearsal && rehearsal.innerText.trim()) {
+      var rehearsal = document.querySelector('[data-knowledge-sample] [data-sample-reply]:not([hidden])');
+      if (rehearsal && !document.querySelector('[data-review-setup]') && rehearsal.innerText.trim()) {
         history = history.concat([{role:'assistant',content:rehearsal.innerText.trim().slice(0,4000)}]);
       }
     }
@@ -3114,21 +3126,6 @@
   var openFlag;
   try { openFlag = sessionStorage.getItem(KEY_OPEN); } catch (_) {}
   if (document.body.hasAttribute("data-initial-chat-dock") || openFlag === "1" || (ONB_MODE && openFlag !== "0")) setOpen(true,{focus:!document.querySelector('[data-guided-active]')});
-
-  // Held for later, on the wizard's knowledge step: rules and facts stated at
-  // earlier steps arrive as a ready note card — saved with the owner's click,
-  // exactly like the interview's cards. After setOpen: renderAll() rebuilds
-  // the thread and would wipe a card appended before it.
-  (function maybeHeldNotesCard() {
-    if (!ONB_MODE || ONB_STEP !== "knowledge") return;
-    var el = document.getElementById("held-notes");
-    if (!el) return;
-    var values;
-    try { values = JSON.parse(el.getAttribute("data-onb-held-notes") || "[]"); } catch (e) { return; }
-    if (!Array.isArray(values) || !values.length) return;
-    appendRecommendCard({ page: "knowledge", label: "knowledge notes — from what you told me earlier",
-                          href: "/app/knowledge", values: values });
-  })();
 
   // A step hand-off reads like a NEW thread (Julius): pin the just-appended
   // step message to the TOP of the view — history sits above, one scroll up.

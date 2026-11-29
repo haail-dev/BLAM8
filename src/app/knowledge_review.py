@@ -72,7 +72,7 @@ def website_state(context):
             'review_href': '#review-'+pending[0]['id'] if pending else None}
 
 
-def stage(tenant, entries, *, origin="Owner note", questions=None, mailbox_id=None, return_to="/onboarding/knowledge", source_units=None, evidence_pages=None, capture_manifest=None, authority_context=None):
+def stage(tenant, entries, *, origin="Owner note", questions=None, mailbox_id=None, return_to="/onboarding/knowledge", source_units=None, evidence_pages=None, capture_manifest=None, authority_context=None, review_id=None):
     clean = []
     for n in entries or []:
         label, content = str(n.get("label") or "").strip(), str(n.get("content") or "").strip()
@@ -90,7 +90,7 @@ def stage(tenant, entries, *, origin="Owner note", questions=None, mailbox_id=No
                "capture_manifest": capture_manifest or []}
     if authority_context:
         preserve_owner_corrections(payload, authority_context)
-    row = {"id": str(uuid4()), "tenant_id": tenant, "payload": payload, "state": "pending"}
+    row = {"id": review_id or str(uuid4()), "tenant_id": tenant, "payload": payload, "state": "pending"}
     try:
         if evidence_pages is not None:
             from app import knowledge_source_evidence
@@ -102,7 +102,11 @@ def stage(tenant, entries, *, origin="Owner note", questions=None, mailbox_id=No
                 raise ValueError('Source capture was not confirmed')
         else:
             result = db.db().table("knowledge_reviews").insert(row).execute().data
-    except Exception:
+    except Exception as exc:
+        if review_id and getattr(exc, 'code', None) == '23505':
+            prior = next((r for r in load(tenant)['reviews'] if r['id'] == review_id), None)
+            if prior:
+                return prior
         raise HTTPException(503,"The drafts could not be confirmed. Nothing was admitted to Knowledge; reload before trying again.") from None
     if not result:
         raise HTTPException(503, "The drafts could not be stored. Nothing was admitted to Knowledge.")
