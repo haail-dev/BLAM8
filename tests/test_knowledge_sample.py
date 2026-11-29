@@ -17,6 +17,17 @@ def knowledge(*contents):
             "reviews": []}
 
 
+def ready_config(facts, cfg=None):
+    cfg = dict(cfg or {})
+    state = dict(cfg.get('onboarding_state') or {})
+    question = 'What is included?'
+    source = facts['sources'][0]
+    fingerprint = knowledge_sample.knowledge_review.fingerprint
+    state['knowledge_scope'] = dict(subjects=[question],
+        evidence={fingerprint(question.casefold()): fingerprint(source['source'], source['content'])})
+    return dict(cfg, onboarding_state=state)
+
+
 def test_approved_reply_expires_when_business_facts_or_voice_change():
     cfg = {"tone": "Warm"}
     facts = knowledge("Four hours for £750", "Eight hours for £1,200")
@@ -74,7 +85,7 @@ def test_rehearsal_reuses_enquiry_and_drafts_using_approved_context(services):
     facts = knowledge("Four hours for £750")
     facts["sources"].append({"source":"private", "mailbox_id":"mailbox", "content":"PRIVATE"})
     enquiry = "What does half a day cost?"
-    sample = asyncio.run(knowledge_sample.prepare("tenant", {"industry":"Photographer"}, facts, enquiry))
+    sample = asyncio.run(knowledge_sample.prepare("tenant", ready_config(facts, {"industry":"Photographer"}), facts, enquiry))
     assert sample["enquiry"] == enquiry and sample["reply"] == "I offer four hours for £750."
     assert not sample.get("question") and not sample["approved"] and sample["id"]
     planner.assert_not_awaited()
@@ -87,13 +98,13 @@ def test_rehearsal_reuses_enquiry_and_drafts_using_approved_context(services):
 
 def test_native_draft_deferral_shows_the_reason(services):
     services(missing="Whether travel is included")
-    sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge("We photograph weddings"), ""))
+    sample = asyncio.run(knowledge_sample.prepare("tenant", ready_config(knowledge("We photograph weddings")), knowledge("We photograph weddings"), ""))
     assert "travel" in sample["hold_reason"] and not sample["reply"]
 
 
 def test_truncated_notes_get_full_retrieval_even_when_planner_sees_gap(services):
     _, reader, writer = services(question="How much is a half day?")
-    sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge("A"*2001), ""))
+    sample = asyncio.run(knowledge_sample.prepare("tenant", ready_config(knowledge("A"*2001)), knowledge("A"*2001), ""))
     reader.assert_awaited_once()
     writer.assert_awaited_once()
     assert sample["reply"] and not sample.get("question")
@@ -102,7 +113,7 @@ def test_truncated_notes_get_full_retrieval_even_when_planner_sees_gap(services)
 def test_retrieval_outage_cannot_produce_approval_candidate(services):
     _, _, writer = services(outcome="failed")
     with pytest.raises(HTTPException, match="could not be checked"):
-        asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge("Our prices vary"), ""))
+        asyncio.run(knowledge_sample.prepare("tenant", ready_config(knowledge("Our prices vary")), knowledge("Our prices vary"), ""))
     writer.assert_not_awaited()
 
 def test_owner_can_only_advance_with_current_approved_reply(monkeypatch):
@@ -121,6 +132,7 @@ def test_owner_can_only_advance_with_current_approved_reply(monkeypatch):
     facts = knowledge("Four hours for £750")
     cfg = {"agent_name":"Owner", "sign_off":"Thanks", "tone":"Warm"}
     cfg["onboarding_state"] = {"version": 1, "revision": 0, "guide": {"final_knowledge": True, "status": "finished"}}
+    cfg = ready_config(facts, cfg)
     saved_flags = []
     completed = []
     monkeypatch.setattr(onboarding_routes, "require_manager", lambda acting: None)
@@ -213,7 +225,8 @@ def test_answer_stays_with_the_same_enquiry_and_grounds_native_reply(services):
     question = 'What is your half-day rate?'
     cfg = {'goals': 'Handle bookings', 'onboarding_state': {'knowledge_sample': {
         'enquiry': enquiry, 'subject': 'Half-day cover', 'question': question}}}
-    result = asyncio.run(knowledge_sample.prepare('tenant', cfg, knowledge(question + '\nFour hours for £750'), enquiry))
+    facts = knowledge(question + '\nFour hours for £750')
+    result = asyncio.run(knowledge_sample.prepare('tenant', ready_config(facts, cfg), facts, enquiry))
     assert result['subject'] == 'Half-day cover' and result['enquiry'] == enquiry
     assert 'owner_question' not in result and 'owner_answer' not in result
     assert result['reply'] and 'goals' not in writer.await_args.args[0]
@@ -295,14 +308,11 @@ def test_setup_suggestions_stage_once_and_respect_review_decisions(monkeypatch, 
     schedule['service_types'][0]['price'] = 65
     assert [e['label'] for e in suggestions()] == ['Home visit']
 
-    # A changed fact is a new suggestion. Both panels submit to this same route.
+    # Each accepted card writes its own decision; other proposals remain optional.
     kr = knowledge_sample.knowledge_review
-    token = kr.fingerprint(suggestions())
-    post_data = dict(version=token, operation='submit_notes', title_0='My visit', text_0='My visit lasts 45 minutes.')
-    response = client.post('/onboarding/knowledge/setup-notes', data=post_data)
-    assert 'err=' in response.headers['location'] and len(review_store.rows) == 1
     schedule['service_types'].append(dict(name='Walkthrough', minutes=20, price=10))
-    post_data.update(version=kr.fingerprint(suggestions()), decision_0='keep', decision_1='discard')
+    chosen, ignored = suggestions()
+    post_data = dict(fact=chosen['provenance'][0]['setup_fact'], title='My visit', content='My visit lasts 45 minutes.')
     plans = []
 
     async def apply(tenant, stored, context, form, *, reviewer):
@@ -313,12 +323,90 @@ def test_setup_suggestions_stage_once_and_respect_review_decisions(monkeypatch, 
         return len(notes)
 
     monkeypatch.setattr(kr, 'admit', apply)
-    response = client.post('/onboarding/knowledge/setup-notes', data=post_data)
-    assert response.headers['location'] == '/onboarding/knowledge'
+    accept = lambda: client.post('/onboarding/knowledge/setup-note', data=post_data)
+    assert accept().headers['location'] == '/onboarding/knowledge'
     notes, payload = plans[0]
     assert [n['content'].split('\n\n')[0] for n in notes] == ['My visit lasts 45 minutes.']
-    assert [n['decision'] for n in payload['entries']] == ['keep', 'discard']
+    assert [n['decision'] for n in payload['entries']] == ['keep']
     assert payload['entries'][0]['label'] == 'My visit'
-    assert not suggestions()
-    client.post('/onboarding/knowledge/setup-notes', data=post_data)
+    assert suggestions() == [ignored]
+    accept()
     assert len(plans) == 1 and len(review_store.rows) == 2
+
+
+def test_subjects_follow_intent_and_target_public_site_gaps():
+    from app import knowledge_collection as collection, kb_website
+    cfg = {'goals': 'Answer emails about returns and delivery',
+           'onboarding_state': {'guide': {'decisions': {'choice.diary': 'deferred', 'orientation.money': 'off'}}}}
+    facts = knowledge('We have been trading since 1992.')
+    plan = collection.subject_plan(cfg, facts)
+    assert not plan['clarify'] and not plan['ready']
+    assert [item['question'] for item in plan['items']] == ['returns', 'delivery']
+    owner = cfg['onboarding_state'].setdefault('knowledge_scope', {})
+    returns = {'source': 'Returns', 'content': 'Return unopened items within 21 days.'}
+    facts['sources'].append(returns)
+    facts['sources'].append(dict(source='Private', content='A private answer.', mailbox_id='other'))
+    plan = collection.subject_plan(cfg, facts)
+    assert {n['label'] for n in plan['notes']} == {'0', 'Returns'}
+    owner['evidence'] = {plan['items'][0]['key']: plan['notes'][1]['id']}
+    context = collection.context_for(cfg, {**facts, 'brief': ''})
+    assert context['priority_subjects'] == ['delivery']
+    html = '<a href="/history">History</a><a href="/delivery">Delivery times</a>'
+    assert kb_website.discover_links('https://example.test', html, context)[0].endswith('/delivery')
+    assert not collection.subject_plan(cfg, facts)['ready']
+    delivery = {'source':'Shipping policy', 'content':'Orders reach customers within two days.'}
+    facts['sources'].append(delivery)
+    owner['evidence'][plan['items'][1]['key']] = knowledge_sample.knowledge_review.fingerprint(delivery['source'], delivery['content'])
+    assert collection.subject_plan(cfg, facts)['ready']
+    returns['content'] = 'Returns need advance agreement.'
+    assert not collection.subject_plan(cfg, facts)['ready']
+
+
+def test_confirmed_booking_and_money_scope_override_generic_goals():
+    from app.knowledge_collection import subject_plan
+    cfg = {'goals': 'Manage bookings, Follow up quotes', 'onboarding_state': {
+        'guide': {'decisions': {'choice.diary': 'needed', 'orientation.money': 'deferred'}},
+        'diaries': {'one': {'status':'confirmed','takes_bookings':True,'label':'Site visit'}}}}
+    facts = knowledge('The business owner arranges and confirms booking times.')
+    facts['reviews'].append({'state':'saved','payload':{'origin':'Onboarding setup','entries':[{
+        'admitted_source':'0','label':'Booking times','provenance':[{
+        'setup_fact':knowledge_sample.knowledge_review.fingerprint('Booking times',facts['sources'][0]['content'])}]}]}})
+    plan = subject_plan(cfg, facts)
+    assert not plan['clarify'] and not plan['ready']
+    assert len(plan['items']) == 2 and 'Site visit' in plan['items'][0]['question']
+    assert plan['items'][1]['evidence'] == 'Booking times'
+    cfg['onboarding_state']['guide']['decisions'] = {'choice.diary':'off','orientation.money':'needed'}
+    cfg['onboarding_state']['money_assistance'] = {'mode':'review','documents':['quotes','invoices']}
+    plan = subject_plan(cfg, facts)
+    assert [i['search'] for i in plan['items']] == ['quote estimate follow up expiry validity','invoices payments deposits terms']
+    assert not plan['ready']
+    assert subject_plan({'goals':'Answer enquiries'}, facts)['clarify']
+
+
+def test_owner_sets_scope_and_links_current_evidence(monkeypatch, review_store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import knowledge_collection, onboarding, onboarding_routes, onboarding_state
+    from app.auth import TenantCtx, require_tenant
+    from app.security import require_csrf
+    web = FastAPI()
+    web.include_router(onboarding.router)
+    web.dependency_overrides[require_tenant] = lambda: TenantCtx('scope-test', None)
+    web.dependency_overrides[require_csrf] = lambda: None
+    monkeypatch.setattr(onboarding_routes,'require_manager',lambda ctx: None)
+    cfg = {'goals':'Answer enquiries'}
+    monkeypatch.setattr(onboarding.db,'get_tenant_config',lambda *args, **kwargs: cfg)
+    monkeypatch.setattr(onboarding_state,'save',lambda ctx,before,after: cfg.update(onboarding_state=after))
+    review_store.sources.append({'source':'Delivery','mailbox_id':None,'content':'Orders arrive within three days.'})
+    client = TestClient(web,follow_redirects=False)
+    def plan():
+        return knowledge_collection.subject_plan(cfg, review_store.load('scope-test'))
+    def post(**data):
+        return client.post('/onboarding/knowledge/scope',data=data).headers['location']
+    token = plan()['token']
+    assert post(token=token,subjects='Delivery times') == '/onboarding/knowledge'
+    assert 'err=' in post(token=token, subjects='Wrong subject')
+    current = plan()
+    assert 'err=' in post(token=current['token'],subject=current['items'][0]['key'],source='foreign')
+    assert post(token=current['token'],subject=current['items'][0]['key'],source=current['notes'][0]['id']) == '/onboarding/knowledge'
+    assert plan()['ready']

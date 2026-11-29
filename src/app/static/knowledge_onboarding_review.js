@@ -49,16 +49,31 @@
   }
   prepareExample();
 
-  // Both surfaces edit the same form. Only its explicit submit admits decisions.
+  // Edits mirror between panels. Each Accept posts just that note.
   var setupForm=document.getElementById('setup-note-review');
   var manualForm=document.getElementById('kb-note');
   var manualKey=manualForm && 'blam8:setup-submit-manual:'+manualForm.dataset.scope;
   if(manualForm){
+    var scopePanel=document.querySelector('[data-knowledge-plan]');
+    if(scopePanel)document.addEventListener('click',function(event){
+      var link=event.target.closest('[data-answer-subject]');
+      if(!link)return;
+      manualForm.closest('details').open=true;
+      var more=document.getElementById('knowledge-more');
+      if(more)more.open=true;
+      if(!manualForm.elements.content.value.trim()){
+        manualForm.elements.label.value=link.dataset.answerSubject;
+        manualForm.elements.answer_subject.value=link.dataset.subjectKey;
+      }
+      manualForm.elements.content.focus();
+      event.preventDefault();
+    });
     try{
       var draft=JSON.parse(sessionStorage.getItem(manualKey));
       if(draft && !manualForm.elements.content.value && !manualForm.elements.label.value){
         manualForm.elements.content.value=draft.content;
         manualForm.elements.label.value=draft.label;
+        manualForm.elements.answer_subject.value=draft.subject || '';
         manualForm.closest('details').open=true;
         var more=document.getElementById('knowledge-more');
         if(more)more.open=true;
@@ -67,100 +82,52 @@
     }catch(e){}
   }
   if(setupForm) window.Blam8SetupNotes=setupSuggestions(setupForm);
-  function setupSuggestions(form){
-    var cards=Array.from(form.querySelectorAll('[data-setup-note]'));
-    var submit=form.querySelector('[data-review-setup]');
-    var mirror=null;
-    var key='blam8:setup-notes:'+form.dataset.scope+':'+form.elements.version.value;
-    var restored=[];
-    try{restored=JSON.parse(sessionStorage.getItem(key)) || [];}catch(e){}
-    var notes=cards.map(function(card,i){
-      var saved=restored[i] || {};
-      return {title:typeof saved.title==='string'?saved.title:card.querySelector('[data-setup-title]').textContent,
-        text:typeof saved.text==='string'?saved.text:card.querySelector('textarea').value,
-        decision:['keep','discard'].includes(saved.decision)?saved.decision:'',editing:saved.editing===true};
+  function setupSuggestions(section){
+    var cards=Array.from(section.querySelectorAll('[data-setup-note]')), mirror=null;
+    var prefix='blam8:setup-note:'+section.dataset.scope+':';
+    function sync(card, values){
+      card.elements.title.value=values.title;
+      card.elements.content.value=values.content;
+      card.querySelector('[data-setup-title]').textContent=values.title;
+      card.querySelector('[data-note-text]').textContent=values.content;
+    }
+    cards.forEach(function(card){
+      try{
+        var draft=JSON.parse(sessionStorage.getItem(prefix+card.dataset.setupNote));
+        if(draft)sync(card,draft);
+      }catch(e){}
     });
-    submit.name='operation';submit.value='submit_notes';submit.textContent='Submit knowledge';
-    function refresh(){
-      var decided=notes.filter(function(note){return !!note.decision;}).length;
-      form.toggleAttribute('data-setup-edits',notes.some(function(note){return !!note.decision || note.editing;}));
-      [form,mirror].filter(Boolean).forEach(function(view){
-        view.querySelectorAll('[data-setup-note]').forEach(function(card,i){
-          var note=notes[i],editor=card.querySelector('textarea'),preview=card.querySelector('[data-note-text]');
-          var title=card.querySelector('[data-setup-title]'),heading=card.querySelector('input[maxlength]');
-          title.hidden=note.editing;heading.hidden=!note.editing;title.textContent=note.title;
-          if(heading.value!==note.title)heading.value=note.title;
-          if(editor.value!==note.text)editor.value=note.text;
-          editor.hidden=!note.editing;preview.hidden=note.editing;preview.textContent=note.text;
-          card.querySelector('[data-note-choices]').hidden=false;
-          card.querySelectorAll('[data-note-choice]').forEach(function(button){
-            var choice=button.dataset.noteChoice,selected=choice===note.decision;
-            button.setAttribute('aria-pressed',String(selected || (choice==='edit' && note.editing)));
-            button.classList.toggle('field-guide-selected',selected);
-            button.disabled=choice==='keep' && (!note.text.trim() || !note.title.trim());
-          });
-          if(view===form)form.elements['decision_'+i].value=note.decision;
-        });
-        view.querySelector('[data-setup-progress]').textContent=decided+' of '+notes.length+' reviewed';
-        view.querySelector('[data-review-setup],[data-submit-setup]').disabled=decided!==notes.length;
-      });
-    }
-    function changed(){
-      refresh();ready();
-      try{sessionStorage.setItem(key,JSON.stringify(notes));}catch(e){}
-    }
     function bind(view){
       view.addEventListener('input',function(event){
-        if(!event.target.matches('[data-setup-note] textarea,[data-setup-note] input[maxlength]'))return;
-        var note=notes[event.target.closest('[data-setup-note]').dataset.setupNote];
-        if(event.target.matches('textarea'))note.text=event.target.value;
-        else note.title=event.target.value;
-        note.decision='';changed();
+        var card=event.target.closest('[data-setup-note]');
+        if(!card)return;
+        var values={title:card.elements.title.value,content:card.elements.content.value};
+        var other=view===section?mirror:section;
+        sync(card,values);
+        if(other)sync(other.querySelector('[data-setup-note="'+card.dataset.setupNote+'"]'),values);
+        try{sessionStorage.setItem(prefix+card.dataset.setupNote,JSON.stringify(values));}catch(e){}
       });
-      view.addEventListener('click',function(event){
-        var button=event.target.closest('[data-note-choice]');
-        if(!button)return;
-        var card=button.closest('[data-setup-note]'),note=notes[card.dataset.setupNote];
-        note.editing=button.dataset.noteChoice==='edit';
-        note.decision=note.editing?'':button.dataset.noteChoice;
-        changed();
-        if(note.editing)card.querySelector('textarea').focus();
+      view.addEventListener('submit',function(event){
+        var file=document.querySelector('#knowledge-manual-controls input[type=file]');
+        var warning='';
+        if(busy || window.blam8KnowledgeImportBusy || window.Blam8KnowledgeSourceReview?.working())
+          warning='Wait for the current review to finish.';
+        else if(file && file.files.length)
+          warning='Review your selected file first to keep it.';
+        else if(manualForm && (manualForm.elements.content.value || manualForm.elements.label.value)){
+          try{sessionStorage.setItem(manualKey,JSON.stringify({content:manualForm.elements.content.value,label:manualForm.elements.label.value,subject:manualForm.elements.answer_subject.value}));}
+          catch(e){warning='Review your typed note first to keep its wording.';}
+        }
+        view.querySelector('[data-setup-progress]').textContent=warning || 'Saving the accepted note…';
+        if(warning)event.preventDefault();
       });
     }
-    form.addEventListener('submit',function(event){
-      var file=document.querySelector('#knowledge-manual-controls input[type=file]');
-      var status=form.querySelector('[data-setup-progress]');
-      var warning='';
-      if(busy || window.blam8KnowledgeImportBusy || window.Blam8KnowledgeSourceReview?.working()){
-        warning='Wait for the current review to finish.';
-      }else if(file && file.files.length){
-        warning='Review the selected file first. Your suggestion choices will be here when you return.';
-      }else if(manualForm && (manualForm.elements.content.value || manualForm.elements.label.value)){
-        try{
-          sessionStorage.setItem(manualKey,JSON.stringify({content:manualForm.elements.content.value,label:manualForm.elements.label.value}));
-        }catch(e){warning='Review your typed note first to keep its wording.';}
-      }
-      if(warning){
-        event.preventDefault();status.textContent=warning;
-        if(mirror)mirror.querySelector('[data-setup-progress]').textContent=warning;
-      }
-    });
-    bind(form);refresh();
+    bind(section);
     return {mount:function(container){
       mirror=document.createElement('section');
-      cards.forEach(function(card){
-        var copy=card.cloneNode(true);
-        copy.querySelector('input[type=hidden]').remove();
-        copy.querySelector('input[maxlength]').removeAttribute('name');
-        copy.querySelector('textarea').removeAttribute('name');
-        mirror.appendChild(copy);
-      });
-      mirror.appendChild(form.querySelector('[data-setup-progress]').cloneNode(true));
-      var button=submit.cloneNode(true);
-      button.removeAttribute('data-review-setup');button.removeAttribute('name');
-      button.type='button';button.dataset.submitSetup='';
-      button.addEventListener('click',function(){form.requestSubmit(submit);});
-      mirror.appendChild(button);bind(mirror);refresh();container.appendChild(mirror);
+      cards.forEach(function(card){mirror.appendChild(card.cloneNode(true));});
+      mirror.appendChild(section.querySelector('[data-setup-progress]').cloneNode(true));
+      bind(mirror);container.appendChild(mirror);
     }};
   }
   function restoring(){return window.Blam8DeviceSync && window.Blam8DeviceSync.isRestoring();}

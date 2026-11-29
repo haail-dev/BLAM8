@@ -1129,7 +1129,7 @@
       }
     },
     "mailboxes": {
-      "signature": "8f315b04a10a2b591ea905b9c4c67804ade9b70c16706457d76bbabf840e60e0",
+      "signature": "4909412b4bf43605f9d438eff07e9f8045a9b0c0309258cb1b5e752633b13d90",
       "surfaces": {
         "/help": {
           "disposition": "generated",
@@ -1473,7 +1473,7 @@
       }
     },
     "product.help": {
-      "signature": "135b162589575c8952579647662f2c9c018ea366a5be05cbd2bfb5281f470803",
+      "signature": "fe65c737088026ca6fca3fcaf4f3b0615a26570217d20ed718ac15f9a0fd44d8",
       "surfaces": {
         "/help": {
           "disposition": "reviewed_unchanged",
@@ -2828,7 +2828,7 @@
       }
     },
     "knowledge.review": {
-      "signature": "90b72ad09be3a7ac7d0d2966206e06c594a1e03df4c2f2e9745726de870870d0",
+      "signature": "257fed700490ab5e2681ffe973be3017f422f4df596b0492b2f8871f49e596d3",
       "surfaces": {
         "/pages": {
           "disposition": "reviewed_unchanged",
