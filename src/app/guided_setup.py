@@ -568,9 +568,17 @@ def steps(context):
         destination = '/app/setup/charges/complete'
     if guide['status'] == 'finished':
         destination = '/onboarding/knowledge' if guide.get('final_knowledge') else '/app/'
-    result.append(dict(id='finished', kind='finished', substep=None, title='Your setup review',
+    finished = dict(id='finished', kind='finished', substep=None, title='Your setup review',
         question='Your choices and deferred items are kept. You can revisit the grouped review at any time. Drafting stays under its separate explicit control.',
-        href=destination, anchor=None))
+        href=destination, anchor=None)
+    if destination == '/app/setup/charges/complete':
+        choice = guide['decisions'][MONEY_CHOICE]
+        next_label = 'Knowledge' if guide.get('final_knowledge') else 'Home'
+        message = ('You can set up charges and payments later.' if choice == 'deferred' else
+                   'You chose to handle quotes, invoices and payments outside BLAM8.')
+        finished.update(title='Setup choices saved', saved_choice=dict(money_choice_stop()['options'])[choice],
+                        next_label=next_label, question=f'{message} Next is {next_label}.')
+    result.append(finished)
     return result
 
 
@@ -796,7 +804,9 @@ def unresolved_required(context, substep):
     """Absence of an answer is unresolved, even after every explanation was seen."""
     state=context['state'];progress=read(state) or neutral()
     capability=contract.SUBSTEPS[substep][3]
-    if state['capabilities'].get(capability) not in ('needed','off','deferred'):
+    # In the card flow each booking diary's checklist replaces the shared relevance question.
+    per_diary_checklists = substep == 'diary.conditions' and (progress.get('diary') or {}).get('cards')
+    if not per_diary_checklists and state['capabilities'].get(capability) not in ('needed','off','deferred'):
         return ['relevance.'+substep]
     missing=[]
     for stop in steps(context):
@@ -818,6 +828,12 @@ def unresolved_required(context, substep):
                 stop['question_id'],progress['scope_type'],progress['scope_id']))
             if answer and answer['state'] in ('answered','not_applicable'):
                 continue
+        if stop['kind'] in ('diary_card', 'diary_requirements'):
+            diary = state['diaries'][stop['diary']]
+            saved_field = 'takes_bookings' if stop['kind'] == 'diary_card' else 'requirements'
+            if saved_field not in diary:
+                missing.append(stop['id'])
+            continue
         if stop['kind'] in DISCOVERY:
             answer=_answer(state,stop['question_id'],*(('diary',stop['diary']) if stop['kind']=='diary_fact' else ()))
             if answer and answer['state'] in ('answered','not_applicable'):

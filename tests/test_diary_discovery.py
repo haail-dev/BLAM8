@@ -387,7 +387,9 @@ def test_requirements_continue_to_next_booking_diary_before_charges(at_discovery
     view = j.diary('save_requirements', labels=[]).json()
     assert view['stop']['title'] == 'Sessions'
     assert view['discovery']['card']['continues_to_charges'] is True
+    assert guided_setup.unresolved_required(onboarding_state.load(j.ctx), 'diary.conditions') == [view['stop']['id']]
     assert j.diary('save_requirements', labels=[]).json()['stop']['id'] == 'orientation.money'
+    assert guided_setup.unresolved_required(onboarding_state.load(j.ctx), 'diary.conditions') == []
 
 
 def test_three_diaries_review_settings_then_only_applicable_requirements(at_discovery):

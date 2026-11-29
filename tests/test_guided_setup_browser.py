@@ -271,6 +271,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         from app import onboarding_routes
         views['/app/setup/charges']=lambda request,ctx:onboarding_routes.group_page(request,'charges',ctx=ctx)
         views['/app/setup/charges/preferences']=onboarding_routes.money_preferences_page
+        views['/app/setup/charges/complete']=onboarding_routes.money_complete_page
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/setup/records':lambda request,ctx:onboarding_routes.group_page(request,'records',ctx=ctx),
@@ -340,7 +341,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             if area=='handoff_assistant':
                 assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
-            assert j.state()['guide']['current']=='orientation.money'
+            assert j.state()['guide']['status']=='finished'
+            assert j.state()['guide']['decisions']['orientation.money']==('off' if area=='handoff_assistant' else 'deferred')
         elif area=='two_diaries':
             assert j.state()['money_assistance']['mode'] == 'review'
             assert j.state()['money_assistance']['documents'] == ['quotes']
