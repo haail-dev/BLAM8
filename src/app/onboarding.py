@@ -750,7 +750,7 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     auto_site = auto_site and not plan['clarify'] and not plan['ready']
     suggestions = _setup_suggestions(ctx, cfg, review_context)
     return templates.TemplateResponse(request, "onboarding/knowledge.html", _step_ctx(
-        "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov,
+        "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov, story_cfg=cfg,
         money_selection=((cfg.get('onboarding_state') or {}).get('guide') or {}).get('money_selection'),
         review_coverage=knowledge_review.topic_view(review_context), pending_reviews=pending_reviews,
         sample=knowledge_sample.current(cfg, review_context),
