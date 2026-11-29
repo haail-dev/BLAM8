@@ -1,11 +1,22 @@
 {% extends "app/base.html" %}
-{% block title %}Setup review · BLAM8{% endblock %}
-{% block heading %}Setup review{% endblock %}
+{% block title %}Setup choices saved · BLAM8{% endblock %}
+{% block heading %}Setup choices saved{% endblock %}
 {% block content %}
-<p>Your setup choices have been saved.</p>
-<form method="post" action="/app/setup/guide/finish-review">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-  <input type="hidden" name="revision" value="{{ revision }}">
-  <button class="rounded-lg bg-brand px-3 py-2 text-white" type="submit">{{ 'Continue to Knowledge' if progress.final_knowledge else 'Finish and open Home' }}</button>
-</form>
+<section data-money-complete class="space-y-4">
+  <dl>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3">
+      <dt class="font-semibold text-navy">Charges and payments</dt>
+      <dd class="rounded-full border border-slate-200 px-3 py-1 text-sm">{{ completion.saved_choice }}</dd>
+    </div>
+    <div class="pt-3">
+      <dt class="text-sm text-slate-500">Up next</dt>
+      <dd class="font-semibold text-navy">{{ completion.next_label }}</dd>
+    </div>
+  </dl>
+  <form method="post" action="/app/setup/guide/finish-review">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <button class="rounded-lg bg-brand px-3 py-2 text-white" type="submit">Next</button>
+  </form>
+</section>
 {% endblock %}

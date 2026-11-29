@@ -160,7 +160,7 @@ def money_complete_page(request: Request, ctx: TenantCtx = Depends(require_onboa
     if view.get('stop', {}).get('href') != '/app/setup/charges/complete':
         return RedirectResponse(view.get('stop', {}).get('href', '/app/setup/guide'), status_code=303)
     return templates.TemplateResponse(request, 'app/money_setup_complete.html', _ctx('settings', ctx,
-        progress=view['guide'], revision=view['revision']), headers={'Cache-Control':'no-store'})
+        completion=view['stop'], revision=view['revision']), headers={'Cache-Control':'no-store'})
 
 
 @router.get('/charges/preferences')

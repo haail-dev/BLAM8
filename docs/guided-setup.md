@@ -371,3 +371,7 @@ are retained. Track only permits internal tracking for the selected items.
 Draft for my approval allows drafts within that scope and requires a person
 to approve financial messages before dispatch.
 Owners can change the live permission under Money assistance in Charges setup.
+
+After Handle outside BLAM8 or Decide later, the completion page shows the saved
+choice and the next destination. During onboarding this is Knowledge. Next is
+in the assistant composer while the assistant is open and on the page when closed.

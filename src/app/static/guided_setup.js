@@ -209,7 +209,7 @@
     host=el('section',null,'guided-question');host.setAttribute('aria-label','Current setup decision');
     parent.insertBefore(host,parent.querySelector('#bc-messages'));
   }
-  function moneyPage(){return !!document.querySelector('[data-money-choice],[data-money-preferences]');}
+  function moneyPage(){return !!document.querySelector('[data-money-choice],[data-money-preferences],[data-money-complete]');}
   var diaryCollapsed=false;
   function paint(){
     var section=state && state.section;
@@ -264,11 +264,11 @@
     }
     if(opener&&!diaryCollapsed&&(!window.Blam8DeviceSync||window.Blam8DeviceSync.isReady()))opener();
     var stop=state.stop;
-    host.appendChild(el('p',sectionText,'guided-progress'));
+    if(!stop.saved_choice)host.appendChild(el('p',sectionText,'guided-progress'));
     if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
     var fieldSnapshot=state.field_review && document.getElementById('saved-record-field-review');
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
-    host.appendChild(el('p',progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
+    if(!stop.saved_choice)host.appendChild(el('p',progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
     var contextText=stop.description || (['relevance','fact'].includes(stop.kind) && sectionContext[stop.substep]);
     if(progressView){
       var records=(state.scopes||[]).filter(function(s){return s.type==='record_group';}).map(function(s){return s.label;});
@@ -490,6 +490,10 @@
         if(confirmDiscard('Continuing to Diary'))action('finish_progress');
       },true));
       host.appendChild(el('p','Continuing keeps your current progress settings and completes Records and workflows.','guided-why'));
+    }else if(stop.kind==='finished' && stop.saved_choice){
+      const next=button('Next',()=>action('finish'),true);
+      next.dataset.finishReview='';
+      placeNext(next,true);
     }else if(stop.kind==='finished'){
       actions.appendChild(button(state.guide.final_knowledge?'Continue to Knowledge':'Finish and open Home',function(){action('finish');},true));
     }else if(DISCOVERY.indexOf(stop.kind)!==-1){

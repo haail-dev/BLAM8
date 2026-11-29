@@ -100,6 +100,7 @@
 .guided-navigation{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:center;gap:.35rem .75rem;padding:.45rem .75rem;border-top:1px solid var(--guided-border);background:var(--guided-surface);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 .guided-navigation::-webkit-scrollbar{display:none}
 .guided-navigation:empty{display:none}
+body:has(#bc-panel:not(.hidden) [data-finish-review]) [data-money-complete] form{display:none}
 .guided-navigation:not(:has(button,summary,.guided-ask)){display:none}
 .guided-navigation > .guided-actions:empty{display:none}
 .guided-navigation .guided-actions{margin-top:0;gap:.35rem;justify-content:center}
