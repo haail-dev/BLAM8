@@ -377,6 +377,19 @@ def test_unreadable_hours_keep_the_owners_words_as_a_proposal(at_discovery, monk
     assert 'check them with you on the hours question' in out['reply']
 
 
+def test_requirements_continue_to_next_booking_diary_before_charges(at_discovery):
+    j = at_discovery
+    j.diary('choose', labels=['Consultations', 'Delivery', 'Sessions'], cards=True)
+    for booking in (True, False, True):
+        view = j.diary('save_card', value=dict(takes_bookings=booking, fields={}, services=[])).json()
+    assert view['stop']['title'] == 'Consultations'
+    assert view['discovery']['card']['continues_to_charges'] is False
+    view = j.diary('save_requirements', labels=[]).json()
+    assert view['stop']['title'] == 'Sessions'
+    assert view['discovery']['card']['continues_to_charges'] is True
+    assert j.diary('save_requirements', labels=[]).json()['stop']['id'] == 'orientation.money'
+
+
 def test_three_diaries_review_settings_then_only_applicable_requirements(at_discovery):
     from app import diary_booking
     j = at_discovery
@@ -389,6 +402,7 @@ def test_three_diaries_review_settings_then_only_applicable_requirements(at_disc
         view = j.diary('save_card', value=dict(takes_bookings=booking, services=[],
             fields={'diary.starter': starter, 'diary.capacity': 1, 'diary.time_shape': 'days'})).json()
     assert (view['stop']['kind'], view['stop']['title']) == ('diary_requirements', 'Weddings')
+    assert view['discovery']['card']['continues_to_charges'] is True
     assert [d['takes_bookings'] for d in view['discovery']['diaries']] == [False, True, False]
     j.diary('save_requirements', labels=['Venue', 'venue'], expected=400)
     assert stop(j)['stop'] == view['stop']
@@ -443,14 +457,21 @@ def test_legacy_answers_and_suggested_card_values_survive_review(at_discovery, m
     ident = view['stop']['diary']
     known = {f['key']: f for f in view['discovery']['card']['fields']}
     assert known['diary.example']['value'] == 'An appointment'
+    j.execute('alter table tenant_config add column if not exists business_brief text')
+    j.execute('update tenant_config set business_brief=%s where tenant_id=%s','We hold two sessions at a time.',j.tenant)
     scripted(monkeypatch, dict(reply='', new_diaries=[], answers=[
-        dict(question='diary.capacity', diary=ident, state='answered', value_json='2')]))
+        answer('diary.capacity',ident,2),answer('diary.time_shape',ident,'days'),answer('diary.repeats',ident,'monthly')],
+        evidence=[dict(key='diary.capacity',signal_id='business:business_brief',excerpt='two sessions at a time',relation='recall'),
+                  dict(key='diary.time_shape',signal_id='business:business_brief',excerpt='all day',relation='inference')]))
     response = j.http.post('/app/setup/guide/diary/suggest', json=dict(revision=view['revision'],
         stop=view['stop']['id'], operation='suggest'))
     assert response.status_code == 200
     preview = response.json()
     assert preview['revision'] == view['revision']
-    assert next(f for f in preview['discovery']['card']['fields'] if f['key']=='diary.capacity')['suggestion'] == 2
+    fields={f['key']:f for f in preview['discovery']['card']['fields']}
+    assert fields['diary.capacity']['suggestion'] == 2 and fields['diary.capacity']['earlier_source'] == 'About you'
+    assert fields['diary.capacity']['suggestion_source'] == 'recall'
+    assert fields['diary.time_shape']['suggestion'] is None and fields['diary.repeats']['suggestion'] is None
     assert 'diary.capacity' not in {a['question'] for a in j.state()['answers'].values()}
     j.diary('save_card', value=dict(fields={'diary.example':'An appointment','diary.capacity':3},
                                     takes_bookings=False))

@@ -114,6 +114,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         path='/onboarding/voice';view=onboarding.voice_get
         proposed=change('diary_settings',0,[dict(fields={'key':'stay_mode','value':False})])
     elif area=='two_diaries':
+        j.execute('alter table tenant_config add column if not exists business_brief text')
+        j.execute('update tenant_config set business_brief=%s where tenant_id=%s',
+                  'We track the venue for weddings and coordinate arrivals with guests. Weddings never repeat. A contact number is required for each wedding.',j.tenant)
         from app import diary_discovery
         from types import SimpleNamespace
         for _ in range(3):
@@ -123,6 +126,22 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         async def options(*args):
             return [dict(id='s1',label='Appointments',reason='Customer bookings',signal_ids=['module:scheduling'],seed={})],usage
         async def two_diaries(*args, **kwargs):
+            if kwargs.get('preview'):
+                stop=args[1]
+                if stop['title']=='Weddings' and stop['kind']=='diary_card':
+                    return dict(reply='',new_diaries=[],answers=[
+                        dict(diary='Weddings',question='diary.example',state='answered',value_json='"Venue details"'),
+                        dict(diary='Weddings',question='diary.time_shape',state='answered',value_json='"set_time"'),
+                        dict(diary='Weddings',question='diary.repeats',state='answered',value_json='"no"')],
+                        evidence=[dict(key=k,signal_id='business:business_brief',excerpt=v,relation=r) for k,v,r in
+                                  [('diary.example','track the venue','inference'),('diary.time_shape','coordinate arrivals','inference'),
+                                   ('diary.repeats','Weddings never repeat','recall')]]),usage
+                if stop['title']=='Weddings' and stop['kind']=='diary_requirements':
+                    return dict(reply='',new_diaries=[],answers=[],requirements=['Venue address','Contact number'],
+                                evidence=[dict(key=k,signal_id='business:business_brief',excerpt=v,relation=r) for k,v,r in
+                                          [('Venue address','track the venue','inference'),
+                                           ('Contact number','contact number is required','recall')]]),usage
+                return dict(reply='',new_diaries=[],answers=[],requirements=[],evidence=[]),usage
             if args[2].startswith('I have two diaries'):
                 return dict(reply='What goes in the first diary?',new_diaries=[],answers=[]),usage
             return (dict(reply='You keep the names of the couple, the venue and the date in Weddings. '
@@ -328,7 +347,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         elif area=='two_diaries':
             saved={d['label']:d for d in j.state()['diaries'].values()}
             assert sorted(saved)==['Client consultations','Editing & delivery','Weddings']
-            assert saved['Weddings']['requirements']==['Venue']
+            assert saved['Weddings']['requirements']==(['Access notes','Venue'] if width==390 else ['Contact number','Venue'])
             assert not saved['Client consultations']['takes_bookings'] and not saved['Editing & delivery']['takes_bookings']
         elif area=='hours':
             saved=j.row('scheduling_config',j.tenant)

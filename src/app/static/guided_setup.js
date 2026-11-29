@@ -501,6 +501,7 @@
     var pinned=[actions];
     if(secondary.childElementCount)pinned.push(more);
     navigation.replaceChildren.apply(navigation,pinned);navigation.scrollTop=0;host.appendChild(status);
+    showSuggestionLoading();
     syncNextAvailability();
     if(location.pathname!==stop.href.split('#')[0]){
       var link=el('a','Open '+stop.title);link.href=stop.href;link.className='guided-owning-link';
@@ -521,9 +522,38 @@
   var DISCOVERY=['diaries','diary_fact','hours','profile','diary_card','diary_requirements'], suggesting=null, suggestRetried=null, drafting=null;
   // The first suggestion for a records or booking-requirements page, drafted once by the server
   // from the business's own facts. Its reply joins the conversation and the card loads beside it.
+  var loadingSuggestions=null;
+  function showSuggestionLoading(){
+    if(!active() || !loadingSuggestions || loadingSuggestions.stop!==state.stop.id){
+      document.querySelectorAll('.guided-suggestions-loading').forEach(node=>node.remove());
+      return;
+    }
+    const text='Checking for suggestions…';
+    if(!host.querySelector('.guided-suggestions-loading')){
+      const chat=el('p',text,'guided-suggestions-loading');
+      chat.setAttribute('role','status');
+      (host.querySelector('.guided-ask') || host.lastElementChild)?.after(chat);
+    }
+    const form=document.querySelector('[data-diary-guide]:not([hidden]) [data-diary-list]');
+    if(form && !form.querySelector('.guided-suggestions-loading')){
+      const cue=el('p',text,'guided-suggestions-loading');
+      cue.setAttribute('aria-hidden','true');
+      const open=form.querySelector('[aria-current="step"]');
+      if(open)open.querySelector('summary').after(cue);else form.prepend(cue);
+    }
+  }
+  function requestSuggestions(path,stop,operation){
+    const pending={stop:stop.id};
+    loadingSuggestions=pending;
+    showSuggestionLoading();
+    return request(path,{revision:state.revision,stop:stop.id,operation}).finally(()=>{
+      if(loadingSuggestions===pending){loadingSuggestions=null;showSuggestionLoading();}
+    });
+  }
   function requestDraft(stop){
-    drafting=stop.id;note('Drafting a suggestion from what you’ve told us so far…');
-    request('/draft',{revision:state.revision,stop:stop.id,operation:'draft'}).then(function(next){
+    drafting=stop.id;
+    requestSuggestions('/draft',stop,'draft').then(function(next){
+      if(state?.stop?.id!==stop.id)return;
       if(next.revision<state.revision)return;
       state=next;note('');
       if(next.reply&&window.blam8ConciergeAssistantSay)window.blam8ConciergeAssistantSay(next.reply);
@@ -720,8 +750,8 @@
     }
     if(state.guide.diary&&state.guide.diary.suggestions_source!=='model'&&suggesting!==state.stop.id&&!busy){
       suggesting=state.stop.id;
-      request('/diary/suggest',{revision:state.revision,stop:state.stop.id,operation:'suggest'})
-        .then(function(next){if(next.revision>=state.revision){state=next;paint();}})
+      requestSuggestions('/diary/suggest',state.stop,'suggest')
+        .then(function(next){if(state?.stop?.kind==='diaries' && next.revision>=state.revision){state=next;paint();}})
         // One retry on the next paint: a failure must not leave the question without suggestions for good.
         .catch(function(){if(suggestRetried!==suggesting){suggestRetried=suggesting;suggesting=null;}});
     }
@@ -737,21 +767,35 @@
       }
       if(suggesting!==stop.id){
         suggesting=stop.id;
-        request('/diary/suggest',{revision:state.revision,stop:stop.id,operation:'suggest'})
+        requestSuggestions('/diary/suggest',stop,'suggest')
           .then(next=>{
             if(!busy && state.stop.id===stop.id && next.revision===state.revision &&
                JSON.stringify(state.discovery.card)!==JSON.stringify(next.discovery.card)){
+              const input=document.activeElement;
+              const typing=input?.matches('[data-diary-list] textarea,[data-diary-list] input[id],[data-diary-list] select[id]');
+              const start=typing?input.selectionStart:null, end=typing?input.selectionEnd:null;
               state.discovery.card=next.discovery.card;
               paint();
+              if(typing){
+                const field=input.id?document.getElementById(input.id):document.querySelector('[data-diary-list] textarea');
+                field?.focus({preventScroll:true});
+                if(field && start!=null)field.setSelectionRange(start,end);
+              }
             }
           })
           .catch(()=>{});
       }
-      const summary=el('section',null,'diary-chat-suggestions');
+      const summary=el('section',null,'guided-prefill diary-chat-suggestions');
       summary.dataset.diarySuggestions='';
       host.appendChild(summary);
       window.Blam8DiaryForm.showSuggestions(summary);
-      placeNext(button('Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
+      const last=state.discovery.card.continues_to_charges;
+      if(last){
+        const skipped=state.discovery.diaries.filter(d=>d.takes_bookings===false).map(d=>d.label);
+        if(skipped.length)host.appendChild(el('p','Skipping '+new Intl.ListFormat('en-GB').format(skipped)+
+          ' because '+(skipped.length===1?'this diary takes':'these diaries take')+' no customer bookings.','guided-why'));
+      }
+      placeNext(button(last?'Continue to Charges':'Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
       return;
     }
     if(state.discovery.diaries.length){

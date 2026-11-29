@@ -268,7 +268,7 @@ def _answer(state, question, scope_type='organisation', scope_id='organisation')
     return state['answers'].get(contract.answer_key(question, scope_type, scope_id))
 
 
-def discovery_cursor(state):
+def discovery_cursor(state, *, reviewed_requirements=None):
     """Where discovery continues: the first open question, then hours, then the profile."""
     from app import diary_profile
     listed = _answer(state, 'diary.list')
@@ -279,7 +279,7 @@ def discovery_cursor(state):
             if 'takes_bookings' not in diary:
                 return 'diary.settings.' + diary['id']
         for diary in contract.active_diaries(state):
-            if diary['takes_bookings'] and 'requirements' not in diary:
+            if diary['takes_bookings'] and 'requirements' not in diary and diary['id'] != reviewed_requirements:
                 return 'diary.requirements.' + diary['id']
         return 'orientation.money'
     for diary in contract.active_diaries(state):
@@ -706,14 +706,23 @@ def discovery_view(context, guide, stop):
             source = (hints.get(key) or {}).get('source')
             if not source and hint is not None:
                 source = 'conversation' if key == 'diary.example' and diary.get('example') else 'suggestion'
-            fields.append(dict(key=key, suggestion_source=source, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
+            earlier = None
+            if source == 'suggestion':
+                if key == 'diary.example' and hint == diary['seed'].get('service'):
+                    earlier = 'Saved services'
+                elif key in ('diary.starter', 'diary.date_source') and diary['seed'].get('date_source'):
+                    earlier = 'Records and workflows'
+            fields.append(dict(key=key, suggestion_source=source, earlier_source=earlier, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
                                value=stored[key], suggestion=hint if not diary_profile.answer(state, diary['id'], key) else None))
         card = dict(fields=fields, takes_bookings=diary.get('takes_bookings'),
                     services=services.names(context['cfg'].get('service_types')),
-                    selected_services=diary.get('services', [diary['seed'].get('service')]),
+                    selected_services=diary.get('services', []), suggested_service=diary['seed'].get('service') if 'services' not in diary else None,
                     requirements=diary.get('requirements', []),
+                    recalled_requirements=saved.get('requirement_recalls', {}).get(diary['id'], []),
                     requirement_suggestions=(saved.get('requirement_suggestions') or {}).get(diary['id'],
                         ['Customer name', 'Preferred date / time']))
+        if stop['kind'] == 'diary_requirements':
+            card['continues_to_charges'] = discovery_cursor(state, reviewed_requirements=diary['id']) == 'orientation.money'
     return dict(card=card,
         diaries=[dict(id=d['id'], label=d['label'], label_provenance=d['label_provenance'],
                       takes_bookings=d.get('takes_bookings'))
