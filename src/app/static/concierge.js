@@ -2119,7 +2119,7 @@
     if (setupCards) {
       var cardLoad=setupCards.load();
       if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active())Promise.resolve(cardLoad).then(function(){
-        replyEl.scrollIntoView({block:'start',behavior:'instant'});
+        window.Blam8GuidedSetup.scrollToReply(replyEl);
       });
     }
     // Never a nav chip to the page we're standing on (Julius, 2026-08-02) —

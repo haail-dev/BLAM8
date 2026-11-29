@@ -212,7 +212,9 @@ can use the owner's business brief, goals, saved services and record dates to
 explain each suggestion. Four kinds of stop precede the settings:
 
 1. **Your diaries.** The owner picks suggested diaries or names their own (up to
-   eight). The form and assistant share the selection. Add my own uses the
+   eight). The assistant shows section progress and the heading before each
+   Diary question. Replies scroll inside the conversation so the assistant header
+   and composer stay in place. The form and assistant share the selection. Add my own uses the
    existing composer and saves a name on the picker. Next beside the composer
    opens the first question once a diary is selected or named. Help me choose
    invites an example. Owners can defer the whole area at the Diary choice. Each suggestion shows the

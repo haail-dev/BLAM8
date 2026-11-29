@@ -42,6 +42,11 @@ def test_knowledge_handover_to_real_diary_without_intake_redirect(guide_journey,
     run_browser(guide_journey,monkeypatch,tmp_path,940 if entry=='handoff_assistant' else 390,844,'light',entry)
 
 
+@pytest.mark.parametrize('width,height', [(959,953),(390,844)])
+def test_two_diary_reply_keeps_dock_in_place(guide_journey,monkeypatch,tmp_path,width,height):
+    run_browser(guide_journey,monkeypatch,tmp_path,width,height,'dark','two_diaries')
+
+
 def test_weekday_collection_projects_exact_members_without_serialising_proposals(guide_journey,monkeypatch,tmp_path):
     run_browser(guide_journey,monkeypatch,tmp_path,390,844,'light','hours')
 
@@ -108,6 +113,29 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         monkeypatch.setattr(onboarding,'_step_ctx',lambda *a,**kw:original_step(*a,**kw)|{'concierge_on':False})
         path='/onboarding/voice';view=onboarding.voice_get
         proposed=change('diary_settings',0,[dict(fields={'key':'stay_mode','value':False})])
+    elif area=='two_diaries':
+        from app import diary_discovery
+        from types import SimpleNamespace
+        for _ in range(3):
+            j.guide_action('relevance', 'deferred')
+        j.guide_action('relevance', 'needed')
+        usage=SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4))
+        async def options(*args):
+            return [dict(id='s1',label='Appointments',reason='Customer bookings',signal_ids=['module:scheduling'],seed={})],usage
+        async def two_diaries(*args, **kwargs):
+            if args[2].startswith('I have two diaries'):
+                return dict(reply='What goes in the first diary?',new_diaries=[],answers=[]),usage
+            return (dict(reply='You keep the names of the couple, the venue and the date in Weddings. '
+                               'You take only one couple per day, including half-day weddings. '
+                               'Your editing diary tracks when the photographs need to be ready and '
+                               'when each gallery is due for delivery. Who enters each wedding after the couple confirms?',
+                         new_diaries=[dict(label='Weddings', example=None),
+                                      dict(label='Editing & delivery', example=None)], answers=[]),
+                    usage)
+        monkeypatch.setattr(diary_discovery, 'suggest', options)
+        monkeypatch.setattr(diary_discovery, 'interpret', two_diaries)
+        path='/app/diary/settings';view=dashboard.diary_settings
+        proposed=[]
     elif area=='hours':
         j.move('diary_settings/working_days');path='/app/diary/settings';view=dashboard.diary_settings
         proposed=change('diary_settings',0,[dict(fields={'key':'working_days','value':['mon','wed']})])
@@ -292,6 +320,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             answers={a['question']:a['value'] for a in j.state()['answers'].values()}
             assert answers['activity.purpose']==('I inspect equipment on site.' if area=='handoff_assistant' else 'We inspect equipment.')
             assert answers['activity.authority']=='owner_arranges'
+        elif area=='two_diaries':
+            saved=[d['label'] for d in j.state()['diaries'].values()]
+            assert sorted(saved)==['Editing & delivery', 'Weddings']
         elif area=='hours':
             saved=j.row('scheduling_config',j.tenant)
             assert saved['working_days']=='mon,wed'

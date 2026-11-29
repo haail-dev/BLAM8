@@ -39,6 +39,11 @@
     stream.scrollTop=fitQuestionSpace();
     updateHistoryShortcut();
   }
+  function scrollToReply(reply){
+    if(!stream || !stream.contains(reply))return;
+    followingQuestion=false;
+    stream.scrollTop+=reply.getBoundingClientRect().top-stream.getBoundingClientRect().top;
+  }
   function messagesChanged(){
     if(!conversation)return;
     var messages=document.getElementById('bc-messages'), earlier=0;
@@ -284,7 +289,7 @@
     var optedIntoCrm=state.guide.decisions['choice.records']==='needed';
     function addQuestion(text){
       var question=el('p',text,'guided-ask');
-      if(stop.options || (stop.substep || '').startsWith('records.'))host.appendChild(question);
+      if(stop.options || /^(records|diary)\./.test(stop.substep))host.appendChild(question);
       else host.prepend(question);
     }
     if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
@@ -840,7 +845,7 @@
     currentStop:function(){
       if(active() && state.stop)return state.stop.id;
       return document.querySelector('[data-guided-intro]') ? 'intro' : '';
-    },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,followCurrentStop:navigate,pause:function(){return action('pause');},
+    },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,scrollToReply:scrollToReply,followCurrentStop:navigate,pause:function(){return action('pause');},
     attach:function(cards,open){panel=cards;opener=open;Promise.all([api.ready,
       window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){
       if(window.Blam8DiaryForm && state?.guide?.status==='paused' && state.stop?.substep?.startsWith('diary.')){

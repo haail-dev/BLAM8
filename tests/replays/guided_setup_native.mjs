@@ -48,6 +48,33 @@ async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+ if(area==='two_diaries'){
+   await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-diary-offer]")');
+   await type('#bc-input','I have two diaries and get lost sometimes.');
+   await key('Enter','Enter',13);
+   await until('document.querySelector("#bc-messages").textContent.includes("What goes in the first diary?")');
+   await type('#bc-input','My Weddings diary holds one wedding per date. I also track editing and gallery deadlines.');
+   await key('Enter','Enter',13);
+   await until('document.querySelector("#bc-messages").innerText.includes("Who enters each wedding")');
+   await until(`(() => {
+     const replies = document.querySelectorAll('#bc-messages [data-bc-role="assistant"]');
+     const reply = replies[replies.length-1].getBoundingClientRect();
+     const stream = document.querySelector('.guided-stream').getBoundingClientRect();
+     return reply.top >= stream.top-1 && reply.top < stream.bottom;
+   })()`);
+   const dock = await evaluate(`(() => {
+     const rect = selector => document.querySelector(selector).getBoundingClientRect();
+     const panel = rect('#bc-panel'), title = rect('#bc-title'), form = rect('#bc-form');
+     return {titleOffset: title.top-panel.top, bottomGap: panel.bottom-form.bottom,
+       panelOverflow: getComputedStyle(document.getElementById('bc-panel')).overflowY};
+   })()`);
+   assert(dock.titleOffset >= 0 && Math.abs(dock.bottomGap) <= 2, JSON.stringify(dock));
+   assert.equal(dock.panelOverflow,'clip');
+   await button('Add “Editing & delivery”');
+   await until('document.querySelector("[data-diary-list]").innerText.includes("Editing & delivery")');
+   await shot('two-diaries');
+   return;
+ }
  if(area==='picker'){
    const form='#record-picker', chat='.guided-question .record-options';
    await until('document.querySelectorAll("#record-picker input[type=checkbox]").length===2 && window.Blam8DeviceSync?.isReady()');
@@ -178,6 +205,15 @@ try{
    else await click('.guided-navigation .guided-actions button');
    // Once opted in, discovery starts on the real settings page.
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
+   async function checkDiaryQuestionOrder() {
+     const rows = await evaluate(`['.guided-progress', '.guided-section', '.guided-title', '.guided-ask'].map(selector => {
+       const row = document.querySelector('.guided-question ' + selector);
+       const rect = row.getBoundingClientRect();
+       return { text: row.innerText, top: rect.top, bottom: rect.bottom, height: rect.height };
+     })`);
+     assert(rows.every((row, i) => row.height > 0 && (!i || row.top >= rows[i - 1].bottom)), JSON.stringify(rows));
+   }
+   await checkDiaryQuestionOrder();
    await shot('00-diary-handoff');
    await click('#bc-close');
    await until('Blam8GuidedSetup.active() && !document.querySelector("#bc-panel").checkVisibility()');
@@ -214,6 +250,23 @@ try{
    assert(!await evaluate('document.querySelector("#diary-native-settings").checkVisibility()'));
    await type('#bc-input','How do I set a guest limit across two rooms?');await key('Enter','Enter',13);
    await until('document.querySelector(".guided-question .diary-setting-links")?.innerText.includes("Party size")');
+   await until('document.querySelector("#bc-messages [data-bc-role=assistant]:last-child")?.textContent.includes("guest limit") && !document.querySelector("#bc-send").disabled');
+   const replyLayout=await evaluate(`(async()=>{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     const panel=document.querySelector('#bc-panel'), stream=panel.querySelector('.guided-stream');
+     const box=element=>element.getBoundingClientRect();
+     const reply=panel.querySelector('#bc-messages [data-bc-role=assistant]:last-child');
+     return {
+       headerVisible:box(panel.querySelector('header')).top>=box(panel).top-1,
+       composerAtBottom:Math.abs(box(panel.querySelector('#bc-form')).bottom-box(panel).bottom)<=2,
+       actionsVisible:box(panel.querySelector('.guided-navigation')).bottom<=box(panel.querySelector('#bc-form')).top+1,
+       replyVisible:box(reply).top>=box(stream).top-2 && box(reply).bottom<=box(stream).bottom+2,
+       contextFirst:box(panel.querySelector('.guided-progress')).top<box(panel.querySelector('.guided-ask')).top,
+       plainReply:getComputedStyle(reply.firstElementChild).borderTopWidth==='0px'
+     };
+   })()`);
+   assert(Object.values(replyLayout).every(Boolean),JSON.stringify(replyLayout));
+   await shot('00-diary-chat-reply');
    const diaryStop = await evaluate('Blam8GuidedSetup.currentStop()');
    await click('[data-diary-requirements] > summary',true);
    await until('document.querySelector("[data-diary-requirements] #add-row")?.checkVisibility()');
@@ -242,6 +295,7 @@ try{
    await until('document.querySelector("[data-diary-list]").innerText.includes("Inspections") && !document.querySelector("[data-diary-next]").disabled');
    await click('#bc-form [data-diary-next]');
    await until('document.querySelector(".guided-title")?.textContent==="Inspections"');
+   await checkDiaryQuestionOrder();
    const answerText=async(text)=>{await type('#bc-input',text);await button('Use answer');};
    const stopNow=()=>evaluate('Blam8GuidedSetup.currentStop()');
    const after=async(work)=>{const before=await stopNow();await work();await until('Blam8GuidedSetup.currentStop()!=='+JSON.stringify(before));};

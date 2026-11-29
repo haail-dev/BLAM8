@@ -57,6 +57,7 @@
 .guided-proposed-note{display:block;font-size:.75rem;color:#1d4ed8;margin:.35rem 0}
 .guided-proposed-note button{font:inherit;padding:.15rem .4rem}
 .guided-running #bc-panel{display:flex!important;position:fixed;right:1rem;bottom:1rem;width:23rem;max-width:calc(100vw - 2rem);height:min(46rem,calc(var(--guided-viewport,100dvh) - 5rem))!important;max-height:calc(var(--guided-viewport,100dvh) - 5rem)!important;transition:none}
+.guided-running #bc-panel{overflow:clip}
 .guided-running #bc-panel>header{flex:none}
 .guided-running #bc-form{flex:none}
 #bc-panel:not(:has(#bc-input[data-has-message])) .guided-save-text{display:none}
@@ -137,6 +138,7 @@
 .field-guide-selected{background:#e7efff;color:#244882;border-color:#96acd4}
 .field-guide-selected::before{content:"\2713";margin-right:.4rem}
 [data-theme="dark"] .field-guide-selected{background:#273a58;color:#c4dcff;border-color:#536d95}
+.guided-running:has([data-diary-guide]:not([hidden])) .guided-stream [data-bc-role=assistant]>div.rounded-2xl,
 .field-guide-stream [data-bc-role]>div.rounded-2xl{border:0;background:transparent;box-shadow:none;color:inherit;padding:.25rem 0}
 .field-guide-stream [data-bc-role=user]>div.rounded-2xl{color:var(--guided-muted)}
 .mailbox-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(11rem,100%),1fr));gap:.65rem}
