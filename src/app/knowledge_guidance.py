@@ -346,7 +346,7 @@ def apply(context, row, form, focus_hash, raw, *, confirmed_note_decision=False,
             return {'correction_requested': True,
                     'correction_note': {'note_id':target, 'focus_hash':focus_hash} if kind=='note' and target else {},
                     'correction_focus': decision(context, row, item, 'edit', 'preview')}
-        if (kind == 'note' and row['payload'].get('origin') in {'Assistant interview', 'Assistant suggestion'}
+        if (kind == 'note' and row['payload'].get('origin') in {'Assistant interview', 'Assistant suggestion', 'Onboarding setup'}
                 and isinstance(revised_note, str) and 0 < len(revised_note.strip()) <= 60000
                 and revised_note.strip() != item['content']):
             patches['content_'+item['id']] = revised_note.strip()
@@ -420,7 +420,7 @@ async def turn(tenant_id, context, row, form, question, focus_hash):
     schema = _turn_schema(question)
     revision_rule = ''
     if (item['kind'] == 'note' and not row['payload'].get('source_snapshot')
-            and row['payload'].get('origin') in {'Assistant interview', 'Assistant suggestion'}):
+            and row['payload'].get('origin') in {'Assistant interview', 'Assistant suggestion', 'Onboarding setup'}):
         schema = {**schema, 'properties': {**schema['properties'], 'revised_note': {'type': 'string'}},
                   'required': [*schema['required'], 'revised_note']}
         revision_rule = (' For a specific correction to the displayed note, use correct with no decisions '

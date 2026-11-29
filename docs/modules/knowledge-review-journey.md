@@ -2,6 +2,8 @@
 
 The owner reviews each subject once, corrects it in place, and saves the reviewed notes. The final Save explicitly leaves unused website details unknown; these remain in the source audit and are not admitted as agent facts. Optional business questions remain unknown and retain their later setup destinations.
 
+At the final Knowledge step, owners can review customer-facing details from earlier setup, add notes manually, or review a website import. Opening suggested notes creates a draft batch. Each decision goes through the existing review and save flow. The example enquiry stays the same as the owner adds knowledge. Once notes are saved and all drafts have been reviewed, the regular reply writer uses retrieved business knowledge and the saved voice to prepare the example response. A held reply shows its reason and the owner can try another enquiry.
+
 ## Implementation
 - Explain the Save scope beside the action. Account for undecided notes and unacknowledged overlaps in visible progress. Preserve all existing admission checks, owner correction authority, shared caveats, explicit source decisions and concurrency checks.
 - Opt the owner-facing form into notes-only review. Resolve only untouched unresolved source fragments as deferred unknown at planning time. Never override an explicit invalid source choice or a source fact still represented in retained notes. Legacy strict callers retain their behavior.

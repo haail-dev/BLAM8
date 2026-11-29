@@ -318,7 +318,7 @@ def test_first_greeting_orients_before_it_asks():
     # the knowledge greeting names the site being read when there is one
     assert 'var ONB_SITE = ' in js
     assert 'so I\'m reading it now' not in js
-    assert "What do you offer, and what do you charge?" in js
+    assert "What would you like customers to know about your business?" in js
 
 
 

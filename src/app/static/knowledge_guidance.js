@@ -3,7 +3,8 @@
   'use strict';
   var selected = null, focus = null, busy = false, greeted = null, sourceWorking = function(){return false;};
   var readinessWaited = false;
-  function forms() { return Array.from(document.querySelectorAll('[data-knowledge-review]')).filter(function(f){return f.dataset.reviewClosed!=='1';}); }
+  var setupOnly = document.currentScript && document.currentScript.hasAttribute('data-setup-only');
+  function forms() { return Array.from(document.querySelectorAll('[data-knowledge-review]')).filter(function(f){return f.dataset.reviewClosed!=='1' && (!setupOnly || f.hasAttribute('data-setup-review'));}); }
   function form() {
     var all = forms();
     return all.find(function(f){return f.dataset.knowledgeReview===selected;}) || (all.length===1 ? all[0] : null);

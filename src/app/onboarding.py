@@ -742,28 +742,44 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     # Optional gaps stay grouped in the coverage view. Do not start a generic
     # closing policy interview after the owner has reviewed the actual facts.
     coverage_ask = ''
-    # Held for later: rules and facts stated at earlier steps arrive as a
-    # ready note card (the panel renders it from this on arrival).
-    from app import setup_held
-    held_notes = setup_held.for_page(
-        [i for i in (cfg.get("setup_held") or []) if isinstance(i, dict)], "knowledge")
-    suggestions = knowledge_sample.setup_notes(cfg, db.get_scheduling_config(ctx.tenant_id, client=ctx.client),
-                                               db.get_invoice_settings(ctx.tenant_id, client=ctx.client))
+    suggestions = _setup_suggestions(ctx, cfg, review_context)
     return templates.TemplateResponse(request, "onboarding/knowledge.html", _step_ctx(
         "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov,
         money_selection=((cfg.get('onboarding_state') or {}).get('guide') or {}).get('money_selection'),
         review_coverage=knowledge_review.topic_view(review_context), pending_reviews=pending_reviews,
         sample=knowledge_sample.current(cfg, review_context),
         previous_sample=(cfg.get('onboarding_state') or {}).get('knowledge_sample') or {},
-        setup_notes=[(heading, fact) for heading, fact in suggestions
-                     if not any(fact == s['content'].partition('\n\nSource evidence:')[0].strip() for s in sources)],
+        setup_notes=suggestions, setup_version=knowledge_review.fingerprint(suggestions),
         source_texts=text_by_source,
         saved_review_ids=[r['id'] for r in review_context['reviews'] if r['state']=='saved'],
         coverage_ask=coverage_ask, site_url=website, auto_site=auto_site,
         site_state=knowledge_review.website_state(review_context),
-        site_done=site_read, site_note_count=len(site_sources), held_notes=held_notes,
+        site_done=site_read, site_note_count=len(site_sources),
         next_label="Finish setup",
         msg=request.query_params.get("msg"), err=request.query_params.get("err")))
+
+
+def _setup_suggestions(ctx, cfg, context):
+    return knowledge_sample.setup_suggestions(
+        cfg, db.get_scheduling_config(ctx.tenant_id, client=ctx.client),
+        db.get_invoice_settings(ctx.tenant_id, client=ctx.client), context)
+
+
+@router.post("/knowledge/setup-notes", dependencies=[Depends(require_csrf)])
+def review_setup_notes(version: str = Form(...), ctx: TenantCtx = Depends(require_tenant)):
+    from uuid import NAMESPACE_URL, uuid5
+    from app import knowledge_review
+    from app.onboarding_routes import require_manager
+    require_manager(ctx)
+    context = knowledge_review.load(ctx.tenant_id)
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    entries = _setup_suggestions(ctx, cfg, context)
+    if not entries or version != knowledge_review.fingerprint(entries):
+        return _kb_redirect()
+    # A retry or second device reviewing the same facts opens the same batch.
+    review_id = str(uuid5(NAMESPACE_URL, f'blam8:{ctx.tenant_id}:setup-notes:{version}'))
+    knowledge_review.stage(ctx.tenant_id, entries, origin='Onboarding setup', review_id=review_id)
+    return RedirectResponse('/onboarding/knowledge#review-' + review_id, status_code=303)
 
 
 @router.post("/knowledge/sample", dependencies=[Depends(require_csrf)])
@@ -798,7 +814,9 @@ async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
     stored = before.get('knowledge_sample') or {}
     knowledge = knowledge_review.load(ctx.tenant_id)
     pending = any(r['state'] == 'pending' for r in knowledge['reviews'])
-    if pending and not arrival:
+    if pending and arrival:
+        return result(dict(enquiry=stored.get('enquiry'), subject=stored.get('subject')), True)
+    if pending:
         return _kb_redirect(err='Save your Knowledge and finish reviewing drafts before testing a reply.')
     current = knowledge_sample.current(cfg, knowledge)
     if arrival and current:
@@ -809,12 +827,12 @@ async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
         if not knowledge_sample.can_test(knowledge) or not current.get('reply') or current.get('question'):
             return _kb_redirect(err='Review a sample reply before approving it.')
         sample = dict(current, approved=True)
-    elif arrival or operation == 'try':
+    elif arrival or operation == 'try' or (operation == 'another' and current.get('hold_reason')):
         if not fairuse.onboarding_allowed(ctx.tenant_id, 'concierge_onboard', client=ctx.client):
             return failed('Your daily Assistant allowance has been reached. Try again tomorrow.', 429)
         try:
             sample = await knowledge_sample.prepare(ctx.tenant_id, cfg, knowledge,
-                                                    enquiry.strip() or stored.get('enquiry', ''))
+                                                    '' if operation == 'another' else enquiry.strip() or stored.get('enquiry', ''))
         except HTTPException as exc:
             return failed(str(exc.detail), exc.status_code)
         except Exception:
@@ -825,7 +843,7 @@ async def _knowledge_sample(request, ctx, operation, enquiry, sample_id):
     latest = knowledge_review.load(ctx.tenant_id)
     latest_cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     pending = any(r['state'] == 'pending' for r in latest['reviews'])
-    if (pending and not arrival) or knowledge_sample.version(latest_cfg, latest) != sample['version']:
+    if pending or knowledge_sample.version(latest_cfg, latest) != sample['version']:
         return failed('Your business facts changed. Reload to check the example against your latest notes.', 409)
     after = deepcopy(before)
     after['knowledge_sample'] = sample
@@ -1048,7 +1066,7 @@ async def knowledge_review_save(request: Request, review_id: str, ctx: TenantCtx
         elif form.get("operation") != "preview":
             admitted = await knowledge_review.admit(ctx.tenant_id,row,context,form,reviewer=getattr(ctx,"user_id",None))
             from app import setup_held
-            if admitted:
+            if admitted and row["payload"].get("origin") != "Onboarding setup":
                 setup_held.mark_used(ctx.tenant_id, "knowledge", client=ctx.client)
         else:
             expected_recheck = form.get('correction_recheck_version')

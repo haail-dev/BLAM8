@@ -71,8 +71,9 @@ const markers=new Set();
 const entry=vm.createContext({document:{querySelector:s=>markers.has(s)},ONB_SITE:'',
   ONB_STEP:'knowledge',FIX_LOG_ID:null,SCENARIO:false,GREETING:'Earlier Voice greeting'});
 vm.runInContext(opening+greeting,entry);
-assert.match(entry.greeting(),/what do you offer/i);
+assert.match(entry.greeting(),/what would you like customers to know/i);
 entry.ONB_SITE='example.test';assert.match(entry.greeting(),/website/i);
-markers.add('[data-onb-held-notes]');assert.match(entry.greeting(),/mentioned.*earlier/i);
+markers.add('[data-review-setup]');assert.match(entry.greeting(),/keep, edit or discard/i);
+markers.delete('[data-review-setup]');
 markers.add('[data-knowledge-saved-status]');assert.match(entry.greeting(),/notes are saved/i);
 markers.add('[data-knowledge-review]');assert.match(entry.greeting(),/draft notes are ready/i);

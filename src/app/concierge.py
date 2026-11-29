@@ -678,7 +678,7 @@ ONBOARDING_STEPS = {
         "guidance": (
             (
                 "Here the agent learns the facts it may quote. Optional gaps belong in the grouped unknown-details view. "
-                "Ask one short question at a time about a fact that would change a typical customer reply. "
+                "Only interview when the owner asks. Then ask one short question at a time about a missing fact. "
                 "Use the owner's goals, approved notes and earlier answers to choose it. "
                 "Agreement-specific intervals are a valid answer; never demand a universal inspection frequency. "
                 "Setup questions belong in the corresponding existing Diary, records/workflows or charges/payments section. "
@@ -693,19 +693,18 @@ ONBOARDING_STEPS = {
                 "location); if a note would need a fact they haven't given, ask. Put only notes that are NEW "
                 "this turn in `notes`: a note already saved (the list below) is left alone unless they asked "
                 "to change it. In `reply`, do NOT repeat a note's text — the card shows it; name what you "
-                "wrote ('a Prices note is ready below — save it when it reads right'), then ask the next "
-                "question. Never invent a price, rule or hour; ask instead. If the page offers 'Start from "
-                "your website', open by asking whether they have one: pasting it drafts the notes for review "
-                "and you fill the gaps by chat. When the page is already reading the website they gave at step "
+                "wrote and invite them to review it. The owner can combine earlier setup suggestions, website notes, "
+                "uploaded files and manual notes. Never invent a price, rule or hour. If a website is on file from step "
                 "1, don't ask for it again. Follow the page's actual read status; extraction creates pending "
                 "drafts, not saved Knowledge. The owner resolves source gaps, note decisions and overlaps, "
                 "then explicitly saves reviewed decisions. Source corrections first show a before/after "
                 "proposal; applying it changes drafts only. Ask only for facts missing from sources and "
                 "owner answers; do not presuppose a universal rule when the source gives agreement-specific "
                 "scope. Uploading a file is theirs to do with the "
-                "control on the page. The sample customer enquiry appears automatically. Use its specific knowledge gap "
-                "to help the owner add relevant facts. Once notes are saved, help them review the sample reply. "
-            "Guided setup opens after the owner approves the sample reply."
+                "control on the page. The example customer enquiry illustrates how BLAM8 will use saved Knowledge. "
+                "Do not ask the owner to answer the example email or write a sample reply in chat. "
+                "Once reviewed notes are saved, the usual draft writer checks the same enquiry. Help the owner "
+                "review its actual reply or hold reason. Approving a reply lets the owner finish onboarding."
             )),
         "fields": {},
     },

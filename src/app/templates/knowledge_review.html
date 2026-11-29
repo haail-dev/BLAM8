@@ -9,5 +9,5 @@
 <details class="mt-3 text-xs text-slate-600"><summary>Knowledge coverage</summary>{% include "_knowledge_coverage_review.html" %}</details>
 <div id="knowledge-pending-reviews">{% include "_knowledge_review.html" %}</div>
 <script src="/static/knowledge_onboarding_review.js?v={{ asset_rev }}" defer></script>
-{% if knowledge_source_review_enabled %}<script src="/static/knowledge_source_review.js?v={{ asset_rev }}" defer></script><script src="/static/knowledge_guidance.js?v={{ asset_rev }}" defer></script>{% endif %}
+{% if knowledge_source_review_enabled %}<script src="/static/knowledge_source_review.js?v={{ asset_rev }}" defer></script>{% endif %}{% if knowledge_source_review_enabled or review.payload.origin == 'Onboarding setup' %}<script src="/static/knowledge_guidance.js?v={{ asset_rev }}" defer></script>{% endif %}
 {% endblock %}

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 import app
 from app import knowledge_sample
+from tests.knowledge_review_fixture import review_store
 
 
 def knowledge(*contents):
@@ -48,7 +49,7 @@ def services(monkeypatch):
         writer = AsyncMock(return_value=SimpleNamespace(model="test", usage={}, deferred=bool(missing),
             blocked="", missing=missing, text="I offer four hours for £750."))
         for name, value in {
-            "agent": SimpleNamespace(draft_reply=writer), "concierge": SimpleNamespace(client=Mock()),
+            "agent": SimpleNamespace(draft_reply=writer, escalation_match=lambda *a: None), "concierge": SimpleNamespace(client=Mock()),
             "knowledge": SimpleNamespace(retrieve=reader, render_for_prompt=Mock(return_value="Approved facts")),
             "llm": SimpleNamespace(create=planner), "usage": SimpleNamespace(record_anthropic=Mock())
         }.items():
@@ -57,11 +58,11 @@ def services(monkeypatch):
     return install
 
 
-def test_one_gap_without_creating_a_reply(services):
+def test_empty_knowledge_shows_only_the_customer_enquiry(services):
     question = "How do you price a half day?"
     _, reader, writer = services(question)
     sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge(), ""))
-    assert sample["question"] == question
+    assert "question" not in sample
     assert sample["enquiry"] and not sample["approved"] and not sample["reply"]
     assert sample["subject"] == "Wedding photography availability"
     reader.assert_not_awaited()
@@ -75,20 +76,19 @@ def test_rehearsal_reuses_enquiry_and_drafts_using_approved_context(services):
     enquiry = "What does half a day cost?"
     sample = asyncio.run(knowledge_sample.prepare("tenant", {"industry":"Photographer"}, facts, enquiry))
     assert sample["enquiry"] == enquiry and sample["reply"] == "I offer four hours for £750."
-    assert not sample["question"] and not sample["approved"] and sample["id"]
-    data = json.loads(planner.await_args.kwargs["messages"][0]["content"])
-    assert data["notes"] == ["Four hours for £750"] and data["profile"]["industry"] == "Photographer"
-    reader.assert_awaited_once_with("tenant", enquiry, whole_if_small=True)
+    assert not sample.get("question") and not sample["approved"] and sample["id"]
+    planner.assert_not_awaited()
+    reader.assert_awaited_once_with("tenant", sample["subject"] + "\n" + enquiry, whole_if_small=True)
     assert writer.await_args.args[1]["body"] == enquiry
     assert writer.await_args.args[1]["subject"] == sample["subject"]
     assert writer.await_args.kwargs == dict(knowledge="Approved facts", tenant_id="tenant",
                                            log_operation="concierge_onboard")
 
 
-def test_native_draft_deferral_stays_an_open_question(services):
+def test_native_draft_deferral_shows_the_reason(services):
     services(missing="Whether travel is included")
     sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge("We photograph weddings"), ""))
-    assert "travel" in sample["question"] and not sample["reply"]
+    assert "travel" in sample["hold_reason"] and not sample["reply"]
 
 
 def test_truncated_notes_get_full_retrieval_even_when_planner_sees_gap(services):
@@ -96,7 +96,7 @@ def test_truncated_notes_get_full_retrieval_even_when_planner_sees_gap(services)
     sample = asyncio.run(knowledge_sample.prepare("tenant", {}, knowledge("A"*2001), ""))
     reader.assert_awaited_once()
     writer.assert_awaited_once()
-    assert sample["reply"] and not sample["question"]
+    assert sample["reply"] and not sample.get("question")
 
 
 def test_retrieval_outage_cannot_produce_approval_candidate(services):
@@ -198,7 +198,7 @@ def test_arrival_reuses_the_enquiry_after_notes_change(monkeypatch):
         return response.text
 
     first = arrive()
-    assert 'Half-day coverage' in first and 'What are your coverage options?' in first
+    assert 'Half-day coverage' in first and 'What are your coverage options?' not in first and 'Once you save' in first
     assert 'data-sample-action' not in first and arrive() == first
     facts['sources'] = knowledge('Half days are four hours.')['sources']
     facts['reviews'].append({'state': 'pending'})
@@ -215,7 +215,7 @@ def test_answer_stays_with_the_same_enquiry_and_grounds_native_reply(services):
         'enquiry': enquiry, 'subject': 'Half-day cover', 'question': question}}}
     result = asyncio.run(knowledge_sample.prepare('tenant', cfg, knowledge(question + '\nFour hours for £750'), enquiry))
     assert result['subject'] == 'Half-day cover' and result['enquiry'] == enquiry
-    assert result['owner_question'] == question and result['owner_answer'] == 'Four hours for £750'
+    assert 'owner_question' not in result and 'owner_answer' not in result
     assert result['reply'] and 'goals' not in writer.await_args.args[0]
 
 
@@ -252,3 +252,45 @@ def test_short_answer_enters_review_attached_to_its_question(monkeypatch):
         data={"answer_to":"practice", "content":"£750", "label":"Ignored"})
     assert response.headers["location"] == "/onboarding/knowledge/review/review"
     stage.assert_called_once_with("owner-test", [{"label":question, "content":question + "\n£750"}])
+
+
+def test_setup_suggestions_stage_once_and_respect_review_decisions(monkeypatch, review_store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import onboarding, onboarding_routes
+    from app.auth import TenantCtx, require_tenant
+    from app.security import require_csrf
+
+    web = FastAPI()
+    web.include_router(onboarding.router)
+    web.dependency_overrides[require_tenant] = lambda: TenantCtx('test-business', None)
+    web.dependency_overrides[require_csrf] = lambda: None
+    monkeypatch.setattr(onboarding_routes, 'require_manager', lambda ctx: None)
+    diary = dict(status='confirmed', id='a', label='Visits', takes_bookings=True, requirements=['Access instructions'])
+    cfg = dict(business_brief='We visit customers.', onboarding_state=dict(diaries={'a': diary}, answers={}))
+    schedule = {'service_types': [dict(name='Home visit', minutes=60, price=50)]}
+    invoices = {'payment_terms': 'Default terms', 'bank_account_number': 'Private'}
+    monkeypatch.setattr(onboarding.db, 'get_tenant_config', lambda *a, **kw: cfg)
+    monkeypatch.setattr(onboarding.db, 'get_scheduling_config', lambda *a, **kw: schedule)
+    monkeypatch.setattr(onboarding.db, 'get_invoice_settings', lambda *a, **kw: invoices)
+    def suggestions():
+        return knowledge_sample.setup_suggestions(cfg, schedule, invoices, review_store.load('test-business'))
+    entries = suggestions()
+    assert [e['label'] for e in entries] == ['What we do', 'Visits booking details', 'Home visit']
+    assert entries[-1]['content'] == 'Home visit lasts 60 minutes. Home visit costs £50.'
+    client = TestClient(web, follow_redirects=False)
+    version = knowledge_sample.knowledge_review.fingerprint(entries)
+    def post(token):
+        return client.post('/onboarding/knowledge/setup-notes', data={'version': token})
+    assert post('stale').status_code == 303 and not review_store.rows
+    assert post(version).headers['location'].startswith('/onboarding/knowledge#review-')
+    assert post(version).status_code == 303
+    assert len(review_store.rows) == 1 and not review_store.sources and not suggestions()
+    row = review_store.rows[0]
+    row['state'] = 'saved'
+    row['payload']['entries'][0]['content'] = 'Edited by owner'
+    assert not suggestions()
+    row['state'] = 'discarded'
+    assert not suggestions()
+    schedule['service_types'][0]['price'] = 65
+    assert [e['label'] for e in suggestions()] == ['Home visit']
