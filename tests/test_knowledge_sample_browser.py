@@ -26,6 +26,10 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
                    steps=['interview', 'mailbox', 'voice', 'knowledge'], csrf_token=lambda _: 'offline',
                    device_sync_enabled=lambda: False, configured=True, previous_sample={},
                    sample=sample if mode in ('return', 'answered') else {})
+    if mode == 'answered':
+        context.update(sources=[dict(source='Consultations', chunks=1)],
+                       reviewed_setup_notes=[dict(label='Consultation length', content='Four hours.', decision='keep'),
+                                             dict(label='Previous offer', content='Two hours.', decision='discard')])
     if mode == 'setup':
         context.update(setup_version='v1', setup_notes=[dict(label='Consultations', content='Consultations last one hour.')])
     html = env.get_template('onboarding/knowledge.html').render(**context)
@@ -56,17 +60,33 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
           notes.value = 'Unsubmitted note';
           await wait(170);
           if (location.hash === '#setup') {
-            const original = document.querySelector('[data-review-setup]');
-            let submitted = false;
-            original.form.addEventListener('submit', event => {
-              event.preventDefault();
-              submitted = new FormData(original.form).get('version') === 'v1';
-            });
+            const form = document.querySelector('[data-setup-suggestions]');
             const chat = document.querySelector('#bc-messages');
-            const button = Array.from(chat.querySelectorAll('button')).find(b => b.textContent === original.textContent);
-            check(chat.textContent.includes('keep, edit or discard') && button, 'Review offered in the conversation');
-            button.click();
-            check(submitted && !chat.querySelector('[data-bc-sample]'), 'One active assistant question, linked to the same form');
+            const prompt = chat.querySelector('[data-bc-greeting]');
+            check(prompt.matches('.guided-question') && !prompt.querySelector('.rounded-2xl'), 'Guided opening');
+            check(prompt.textContent.includes('accept, edit or reject') && !chat.querySelector('[data-bc-sample]'), 'One current question');
+            const sample = document.querySelector('[data-knowledge-sample]');
+            check(sample.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING, 'Enquiry first');
+            check(document.querySelector('#site-url').compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING, 'Source inputs before suggestions');
+            const button = (panel, choice) => panel.querySelector('[data-note-choice="'+choice+'"]');
+            button(chat,'keep').click();
+            check(button(form,'keep').getAttribute('aria-pressed') === 'true', 'Accepted from chat');
+            button(form,'edit').click();
+            const input = chat.querySelector('[data-setup-note] textarea');
+            input.value='Consultations last 45 minutes.';
+            input.dispatchEvent(new Event('input',{bubbles:true}));
+            check(form.elements.text_0.value === input.value && form.elements.decision_0.value === '' && chat.querySelector('[data-submit-setup]').disabled, 'Edits need acceptance');
+            button(chat,'discard').click();
+            check(button(form,'discard').getAttribute('aria-pressed') === 'true', 'Rejected shown in both views');
+            button(form,'keep').click();
+            let submitted;
+            form.addEventListener('submit', event => {
+              event.preventDefault();
+              submitted = new FormData(form,event.submitter);
+            });
+            chat.querySelector('[data-submit-setup]').click();
+            check(submitted.get('decision_0') === 'keep' && submitted.get('text_0') === input.value &&
+                  submitted.get('operation') === 'submit_notes' && submitted.get('version') === 'v1','Single shared submission');
             result.textContent = 'PASS';
             return;
           }
@@ -76,6 +96,13 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
             retry.click(); await wait(150);
           }
           check(requests === ({'#return':0,'#answered':0,'#retry':2,'#arrival':1})[location.hash], 'One automatic request per missing example');
+          if (location.hash === '#answered') {
+            const history = document.querySelector('#bc-messages .field-guide-completed');
+            check(history && history.textContent.includes('Accepted') && history.textContent.includes('Rejected') &&
+                  !history.querySelector('button'), 'Saved decisions remain readable in the thread');
+            check(document.querySelector('[data-onboarding-heading]').textContent.includes('Explore') &&
+                  !document.querySelector('#knowledge-more').open, 'Explore follows submission');
+          }
           for (const selector of ['[data-knowledge-sample]', '[data-bc-sample]']) {
             const section = document.querySelector(selector);
             check(section.querySelector('article h2').textContent === 'Half-day coverage', 'Email subject');

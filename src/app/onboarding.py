@@ -750,6 +750,9 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
         sample=knowledge_sample.current(cfg, review_context),
         previous_sample=(cfg.get('onboarding_state') or {}).get('knowledge_sample') or {},
         setup_notes=suggestions, setup_version=knowledge_review.fingerprint(suggestions),
+        reviewed_setup_notes=[n for r in review_context['reviews']
+                              if r['state'] == 'saved' and r['payload'].get('origin') == 'Onboarding setup'
+                              for n in r['payload']['entries'] if n.get('decision')],
         source_texts=text_by_source,
         saved_review_ids=[r['id'] for r in review_context['reviews'] if r['state']=='saved'],
         coverage_ask=coverage_ask, site_url=website, auto_site=auto_site,
@@ -766,7 +769,7 @@ def _setup_suggestions(ctx, cfg, context):
 
 
 @router.post("/knowledge/setup-notes", dependencies=[Depends(require_csrf)])
-def review_setup_notes(version: str = Form(...), ctx: TenantCtx = Depends(require_tenant)):
+async def review_setup_notes(request: Request, version: str = Form(...), ctx: TenantCtx = Depends(require_tenant)):
     from uuid import NAMESPACE_URL, uuid5
     from app import knowledge_review
     from app.onboarding_routes import require_manager
@@ -774,12 +777,42 @@ def review_setup_notes(version: str = Form(...), ctx: TenantCtx = Depends(requir
     context = knowledge_review.load(ctx.tenant_id)
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     entries = _setup_suggestions(ctx, cfg, context)
+    posted = await request.form()
+    submit = posted.get('operation') == 'submit_notes'
     if not entries or version != knowledge_review.fingerprint(entries):
-        return _kb_redirect()
+        return _kb_redirect(err="Your setup suggestions changed. Check the current notes before submitting.") if submit else _kb_redirect()
+    decisions = []
+    if submit:
+        for index, entry in enumerate(entries):
+            choice = posted.get(f'decision_{index}')
+            content = str(posted.get(f'text_{index}', entry['content'])).strip()
+            title = str(posted.get(f'title_{index}', entry['label'])).strip()
+            valid_note = 0 < len(title) <= 160 and 0 < len(content) <= 60000
+            if choice not in ('keep', 'discard') or (choice == 'keep' and not valid_note):
+                return _kb_redirect(err="Accept or reject each suggestion before submitting.")
+            decisions.append((choice, title, content) if choice == 'keep' else (choice, entry['label'], entry['content']))
     # A retry or second device reviewing the same facts opens the same batch.
     review_id = str(uuid5(NAMESPACE_URL, f'blam8:{ctx.tenant_id}:setup-notes:{version}'))
-    knowledge_review.stage(ctx.tenant_id, entries, origin='Onboarding setup', review_id=review_id)
-    return RedirectResponse('/onboarding/knowledge#review-' + review_id, status_code=303)
+    row = knowledge_review.stage(ctx.tenant_id, entries, origin='Onboarding setup', review_id=review_id)
+    target = '/onboarding/knowledge#review-' + review_id
+    if not submit:
+        return RedirectResponse(target, status_code=303)
+    context = knowledge_review.load(ctx.tenant_id)
+    stored = _knowledge_review_row(context, review_id)
+    if stored['state'] != 'pending' or stored['payload'].get('draft_review_choices') or stored['payload']['entries'] != row['payload']['entries']:
+        return _kb_redirect(err="These suggestions have already been reviewed. Check the stored choices.")
+    form = {'version': context['version']}
+    for note, (choice, title, content) in zip(stored['payload']['entries'], decisions, strict=True):
+        form['label_' + note['id']] = title
+        form['action_' + note['id']] = choice
+        form['content_' + note['id']] = content
+    # Keep the owner's choices recoverable if overlaps or a failed save need attention.
+    context, stored, form = knowledge_review.checkpoint(ctx.tenant_id, context, stored, form)
+    try:
+        await knowledge_review.admit(ctx.tenant_id, stored, context, form, reviewer=getattr(ctx, 'user_id', None))
+    except HTTPException as exc:
+        return _kb_redirect(err=exc.detail)
+    return _kb_redirect()
 
 
 @router.post("/knowledge/sample", dependencies=[Depends(require_csrf)])

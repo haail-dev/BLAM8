@@ -198,7 +198,7 @@ def test_arrival_reuses_the_enquiry_after_notes_change(monkeypatch):
         return response.text
 
     first = arrive()
-    assert 'Half-day coverage' in first and 'What are your coverage options?' not in first and 'Once you save' in first
+    assert 'Half-day coverage' in first and 'What are your coverage options?' not in first and 'Awaiting your knowledge' in first
     assert 'data-sample-action' not in first and arrive() == first
     facts['sources'] = knowledge('Half days are four hours.')['sources']
     facts['reviews'].append({'state': 'pending'})
@@ -294,3 +294,31 @@ def test_setup_suggestions_stage_once_and_respect_review_decisions(monkeypatch, 
     assert not suggestions()
     schedule['service_types'][0]['price'] = 65
     assert [e['label'] for e in suggestions()] == ['Home visit']
+
+    # A changed fact is a new suggestion. Both panels submit to this same route.
+    kr = knowledge_sample.knowledge_review
+    token = kr.fingerprint(suggestions())
+    post_data = dict(version=token, operation='submit_notes', title_0='My visit', text_0='My visit lasts 45 minutes.')
+    response = client.post('/onboarding/knowledge/setup-notes', data=post_data)
+    assert 'err=' in response.headers['location'] and len(review_store.rows) == 1
+    schedule['service_types'].append(dict(name='Walkthrough', minutes=20, price=10))
+    post_data.update(version=kr.fingerprint(suggestions()), decision_0='keep', decision_1='discard')
+    plans = []
+
+    async def apply(tenant, stored, context, form, *, reviewer):
+        notes, payload = kr.plan(context, stored, form)
+        plans.append((notes, payload))
+        target = next(r for r in review_store.rows if r['id'] == stored['id'])
+        target.update(state='saved', payload=payload)
+        return len(notes)
+
+    monkeypatch.setattr(kr, 'admit', apply)
+    response = client.post('/onboarding/knowledge/setup-notes', data=post_data)
+    assert response.headers['location'] == '/onboarding/knowledge'
+    notes, payload = plans[0]
+    assert [n['content'].split('\n\n')[0] for n in notes] == ['My visit lasts 45 minutes.']
+    assert [n['decision'] for n in payload['entries']] == ['keep', 'discard']
+    assert payload['entries'][0]['label'] == 'My visit'
+    assert not suggestions()
+    client.post('/onboarding/knowledge/setup-notes', data=post_data)
+    assert len(plans) == 1 and len(review_store.rows) == 2

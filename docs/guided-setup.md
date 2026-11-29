@@ -335,8 +335,10 @@ form's Continue. Pending suggestions must be resolved before either can advance.
 ## Knowledge
 
 Knowledge opens with an example customer email based on the business description
-and goals from About you. The owner can review suggestions from earlier setup,
-add a website, enter notes manually or combine these sources. Saving the reviewed
+and goals from About you. Until knowledge is submitted, the enquiry shows a waiting
+indicator. The owner can add a website or a manual note below the enquiry. The form
+and assistant both show suggestion cards from earlier setup. Accepting, editing or
+rejecting a card updates both views. Edited wording needs explicit acceptance. Saving the reviewed
 notes prepares a reply to the same enquiry using saved business Knowledge and the
 business's reply style. The owner can approve the reply or update their Knowledge
 and check it again. When the writer would hold the reply, the owner sees the reason
