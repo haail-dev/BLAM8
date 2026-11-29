@@ -180,7 +180,7 @@ try{
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    await shot('00-diary-handoff');
    await click('#bc-close');
-   await until('!document.body.classList.contains("guided-running")');
+   await until('Blam8GuidedSetup.active() && !document.querySelector("#bc-panel").checkVisibility()');
    await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
    // Discovery runs on the real Diary settings page, under its own heading.
@@ -214,6 +214,24 @@ try{
    assert(!await evaluate('document.querySelector("#diary-native-settings").checkVisibility()'));
    await type('#bc-input','How do I set a guest limit across two rooms?');await key('Enter','Enter',13);
    await until('document.querySelector(".guided-question .diary-setting-links")?.innerText.includes("Party size")');
+   const diaryStop = await evaluate('Blam8GuidedSetup.currentStop()');
+   await click('[data-diary-requirements] > summary',true);
+   await until('document.querySelector("[data-diary-requirements] #add-row")?.checkVisibility()');
+   assert(!await evaluate('document.querySelector("#cancel-all-form")'));
+   await click('[data-diary-requirements] #add-row');
+   await type('[data-diary-requirements] #rows .intake-row:last-child [name=label]', 'Access document');
+   await click('[data-diary-requirements] [data-save-row] button');
+   await until('location.hash==="#booking-requirements" && document.querySelector("[data-diary-requirements] [name=label]")?.value==="Access document" && window.Blam8GuidedSetup?.active()');
+   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
+   await click('[data-diary-discuss="booking requirements"]');
+   await until('document.querySelector("#bc-messages").textContent.includes("Which details do you need before a booking?")');
+   assert.equal(await evaluate('location.pathname'),'/app/diary/settings');
+   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
+   await click('[data-diary-time] > summary',true);
+   await until('document.querySelector("[data-diary-time] #scheduling [data-time-row] summary")?.checkVisibility()');
+   await click('[data-diary-discuss="time and availability"]');
+   await until('document.querySelector("#bc-messages").textContent.includes("Which days can customers book?")');
+   assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),diaryStop);
    await button('Party size');
    assert(await evaluate('document.querySelector("[name=party_enabled]").checkVisibility() && document.querySelector("[data-diary-next]").disabled'));
    await button('All Diary settings');
@@ -594,8 +612,10 @@ try{
  await cdp('Page.reload',{},follower);
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[name=horizon_days]")?.value==="45"',follower);
  assert(await evaluate(`![...document.querySelectorAll('.guided-navigation button')].some(b=>b.textContent==='Back')`));
- await click('#bc-close');await until('!document.body.classList.contains("guided-running")');
- await click('#bc-bubble');await button('Resume guided setup');await until('document.body.classList.contains("guided-running") && document.querySelectorAll("[data-proposed]").length===2');
+ const closeStop=await evaluate('Blam8GuidedSetup.currentStop()');
+ await click('#bc-close');await until('!document.querySelector("#bc-panel").checkVisibility()');
+ await click('#bc-bubble');await until('Blam8GuidedSetup.active() && document.querySelectorAll("[data-proposed]").length===2');
+ assert.equal(await evaluate('Blam8GuidedSetup.currentStop()'),closeStop);
  const trusted=await evaluate('window.trustedEvents.length>=7 && window.trustedEvents.every(Boolean)');assert(trusted);
  await evaluate("window.nativeBeforeAccept='old-document'");
  await button('Accept changes');
@@ -612,7 +632,7 @@ try{
  assert.equal(measured.overflow,false);assert.equal(measured.trusted,true);
  assert(measured.composer.bottom<=+heightText+1);
  fs.writeFileSync(output+'/native-measurements.json',JSON.stringify(measured,null,2));
- console.log('Trusted answer, projection, native submit guard, direct edit, Next/Back, pause/resume and exact Accept passed');
+ console.log('Trusted answer, projection, native submit guard, direct edit, Next/Back, same-thread reopen and exact Accept passed');
  }
  // A new section on the same native page updates display state only.
  const beforeProgress=await evaluate('location.href');

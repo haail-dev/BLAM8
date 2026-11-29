@@ -204,6 +204,7 @@
     host=el('section',null,'guided-question');host.setAttribute('aria-label','Current setup decision');
     parent.insertBefore(host,parent.querySelector('#bc-messages'));
   }
+  var diaryCollapsed=false;
   function paint(){
     var section=state && state.section;
     var sectionText=section ? section.group+(section.number?' · Section '+section.number+' of '+section.total:'') : 'Guided setup';
@@ -241,7 +242,8 @@
     var previousField=host.querySelector('.guided-answer-field .guided-direct-answer');
     host.replaceChildren();
     var hasGuide=!!(state&&state.guide), running=active();
-    document.body.classList.toggle('guided-running',running);
+    if (!(state?.stop?.substep || '').startsWith('diary.')) diaryCollapsed=false;
+    document.body.classList.toggle('guided-running',running && !diaryCollapsed);
     arrange();
     var diaryForm=window.Blam8DiaryForm;
     if(diaryForm)diaryForm.render(running?state:null, running?target():null);
@@ -253,7 +255,7 @@
         host.appendChild(button('Resume guided setup',function(){action('resume');}));host.appendChild(status);}
       return;
     }
-    if(opener&&(!window.Blam8DeviceSync||window.Blam8DeviceSync.isReady()))opener();
+    if(opener&&!diaryCollapsed&&(!window.Blam8DeviceSync||window.Blam8DeviceSync.isReady()))opener();
     var stop=state.stop;
     host.appendChild(el('p',sectionText,'guided-progress'));
     if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
@@ -808,7 +810,7 @@
     document.documentElement.style.setProperty('--guided-keyboard-inset',inset+'px');
     document.body.classList.toggle('guided-keyboard',inset>100);
     var p=document.getElementById('bc-panel');if(p)document.documentElement.style.setProperty('--guided-panel',p.getBoundingClientRect().height+'px');
-    var main=document.querySelector('main');if(main){main.style.maxHeight=innerWidth<=767&&p?
+    var main=document.querySelector('main');if(main){main.style.maxHeight=!diaryCollapsed&&innerWidth<=767&&p?
       Math.max(0,p.getBoundingClientRect().top-main.getBoundingClientRect().top-12)+'px':'';}
     if(followingQuestion)scrollToQuestion();else fitQuestionSpace();
   }
@@ -830,12 +832,22 @@
   }
   sheet();
   var api=window.Blam8GuidedSetup={ready:null,start:startGuide,sheet:sheet,active:active,exists:function(){return !!(state&&state.guide);},
+    diaryPanel:function(open){
+      diaryCollapsed=!open;
+      document.body.classList.toggle('guided-running',active() && open);
+      fit();
+    },
     currentStop:function(){
       if(active() && state.stop)return state.stop.id;
       return document.querySelector('[data-guided-intro]') ? 'intro' : '';
     },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,followCurrentStop:navigate,pause:function(){return action('pause');},
     attach:function(cards,open){panel=cards;opener=open;Promise.all([api.ready,
-      window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){paint();cards.paint();resumeLocation();});},
+      window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){
+      if(window.Blam8DiaryForm && state?.guide?.status==='paused' && state.stop?.substep?.startsWith('diary.')){
+        return action('resume');
+      }
+      paint();cards.paint();resumeLocation();
+    });},
     selection:selection,matches:matches,project:project,outdated:outdated,
     reviewDifference:function(){return action('refresh_preview');},
     beforeApply:function(){if((state.knowledge_conflicts||[]).length){note('Resolve the changed Knowledge answer before accepting.');return false;}return confirmDiscard('Accepting this suggestion');},

@@ -1,7 +1,7 @@
 /* Guided setup keeps the current decision, conversation and card in one scroll
    region. The composer and application navigation each own a separate row. */
-.guided-running,.field-guide-stream,.field-guide-completed { --guided-border:#dce2eb; --guided-surface:#fff; --guided-muted:#526078; }
-[data-theme="dark"] :is(.guided-running,.field-guide-stream,.field-guide-completed) { --guided-border:#364152; --guided-surface:#1c222c; --guided-muted:#b0bdd0; }
+.guided-running,[data-diary-guide],.field-guide-stream,.field-guide-completed { --guided-border:#dce2eb; --guided-surface:#fff; --guided-muted:#526078; }
+[data-theme="dark"] :is(.guided-running,[data-diary-guide],.field-guide-stream,.field-guide-completed) { --guided-border:#364152; --guided-surface:#1c222c; --guided-muted:#b0bdd0; }
 .guided-stream{display:flex;flex-direction:column;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--guided-surface);scrollbar-width:none}
 /* Hide scrollbar chrome without disabling wheel, touch or keyboard scrolling. */
 .guided-stream::-webkit-scrollbar{display:none}
@@ -208,8 +208,10 @@
 .diary-offer small,.diary-summary small{display:block;margin-top:.2rem}
 [data-diary-guide] summary{cursor:pointer;font-weight:600}
 [data-diary-guide] details p{margin-top:.5rem}
-.diary-guide-action,[data-open-requirements]{border:1px solid var(--guided-border);border-radius:.55rem;padding:.4rem .7rem;font-size:.85rem;margin:.25rem .4rem .25rem 0}
+.diary-guide-action{border:1px solid var(--guided-border);border-radius:.55rem;padding:.4rem .7rem;font-size:.85rem;margin:.25rem .4rem .25rem 0}
 [data-diary-toggle]{justify-self:start;color:var(--guided-muted);text-decoration:underline;font-size:.875rem}
 .diary-setting-links{display:flex;flex-wrap:wrap}
 #diary-native-settings[data-focused]>:not(.diary-focused):not(:has(.diary-focused)),
 #diary-native-settings[data-focused] :is(details,section):not(.diary-focused):not(:has(.diary-focused)):not(.diary-focused *){display:none}
+
+[data-time-editor] #scheduling details.group\/row:not([data-time-row]):not(.diary-focused):not(:has(.diary-focused)){display:none}

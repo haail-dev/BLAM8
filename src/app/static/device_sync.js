@@ -59,6 +59,15 @@
     try {
       document.querySelectorAll('main form').forEach(function(f,i){
         var action=new URL(f.action,location.href).pathname, saved=forms[action+':'+i];
+        // The compact Diary reuses native forms in a different display order.
+        // Older drafts use the former position. Match only an unambiguous editor.
+        if (!saved && here==='/app/diary/settings' && f.closest('[data-guided-editor="diary_settings"]')) {
+          var matches=Object.values(forms).filter(function(draft){return draft.page===here && draft.action===action;});
+          var peers=Array.from(document.querySelectorAll('main form')).filter(function(peer){
+            return new URL(peer.action,location.href).pathname===action;
+          });
+          if(matches.length===1 && peers.length===1)saved=matches[0];
+        }
         if (!saved || saved.action!==action || saved.version!==formVersion(f)) return;
         Object.keys(saved.values || {}).forEach(function(name){
           var values=saved.values[name];

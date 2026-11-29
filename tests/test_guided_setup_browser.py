@@ -90,7 +90,13 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                     SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
         async def calendar_help(*args, sections=()):
             assert 'Party size' in sections and 'Resource types' in sections
-            return (dict(reply='Is the guest limit shared across rooms?', answers=[], new_diaries=[],
+            question, history = args[2:4]
+            if question.startswith('Talk me through'):
+                assert any('guest limit across two rooms' in turn['content'] for turn in history)
+            reply = ('Which details do you need before a booking?' if 'booking requirements' in question
+                     else 'Which days can customers book?' if 'time and availability' in question
+                     else 'Is the guest limit shared across rooms?')
+            return (dict(reply=reply, answers=[], new_diaries=[],
                          diary_sections=['Party size', 'Resource types']),
                     SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
         monkeypatch.setattr(diary_discovery, 'suggest', calendar_options)
@@ -267,10 +273,14 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 browser.kill();browser.wait(timeout=10)
         if area.startswith('handoff'):
             assert not any(r['operation']=='start' for r in requests)
-            assert len([r for r in requests if r['path']=='/app/setup/guide' and r['method']=='POST' and r['status']==303])==1
+            handoffs = [r['location'] for r in requests if r['path']=='/onboarding/voice' and r['method']=='POST' and r['status']==303]
+            assert handoffs == ['/app/setup/records']
             from app import intake
             saved=j.row('scheduling_config',j.tenant)
             assert not intake.stay_mode(saved)
+            assert not saved.get('intake_configured_at')
+            assert 'Access document' in [field['label'] for field in saved['intake_fields']]
+            assert not any(r['operation']=='pause' for r in requests)
             assert j.state()['guide']['intro_ack'] is True
             assert {c:j.state()['capabilities'].get(c) for c in ('related_records','record_information','lifecycle')}=={
                 'related_records':'off' if area=='handoff_assistant' else 'deferred',

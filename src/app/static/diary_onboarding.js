@@ -10,8 +10,16 @@
   const originalHeading = heading && heading.textContent;
   const picked = new Set();
   let state, stopId, addingName = false, expanded = false, manualRow = null;
-  let requestText = '', suggested = [];
+  let suggested = [];
   const settings = new Map();
+  const timePanel = guide.querySelector('[data-diary-time]');
+  const requirements = guide.querySelector('[data-diary-requirements]');
+  const timeEditor = guide.querySelector('[data-time-editor]');
+  const schedule = native.querySelector('#scheduling');
+  const scheduleHome = document.createComment('Scheduling form');
+  if (schedule) schedule.before(scheduleHome);
+  const timeRows = new Set(['Working days', 'Opening hours', 'Blackout dates', 'Hours by day',
+    'Notice, holds & capacity', 'Appointments', 'Resource types', 'Party size']);
 
   function element(tag, text, cls) {
     const node = document.createElement(tag);
@@ -34,9 +42,10 @@
     if (row.parentElement.closest('details.group\\/row')) return;
     const label = rowCaption(row);
     if (!label || row.id === 'scheduling' || row.querySelector('section details') ||
-        (!row.classList.contains('group/row') && !row.closest('#booking-mode') && !row.querySelector('#cancel-all-form'))) return;
+        (!row.classList.contains('group/row') && !row.closest('#booking-mode'))) return;
     const title = row.hasAttribute('data-booking-setting') ? 'Booking availability · '+label : label;
     settings.set(title, row);
+    if (row.hasAttribute('data-booking-setting') || timeRows.has(label)) row.dataset.timeRow = '';
   });
   function identity(item) { return JSON.stringify([item.label,item.seed || {}]); }
   function offers() {
@@ -116,12 +125,17 @@
   function present(target) {
     const row = target && target.closest('details');
     const focus = manualRow || row;
-    native.querySelectorAll('.diary-focused').forEach(n => n.classList.remove('diary-focused'));
-    native.hidden = !!state && !expanded && !focus;
+    const inlineTime = state && !expanded && ((!manualRow && timePanel.open) || !focus || focus.hasAttribute('data-time-row'));
+    if (schedule) {
+      if (inlineTime && schedule.parentNode !== timeEditor) timeEditor.append(schedule);
+      if (!inlineTime && schedule.previousSibling !== scheduleHome) scheduleHome.after(schedule);
+    }
+    guide.parentElement.querySelectorAll('.diary-focused').forEach(n => n.classList.remove('diary-focused'));
+    native.hidden = !!state && !expanded && (!focus || timeEditor.contains(focus));
     native.toggleAttribute('data-focused', !!state && !expanded && !!focus);
     if (focus && state) {
       focus.classList.add('diary-focused');
-      for (let parent=focus; native.contains(parent); parent=parent.parentElement) {
+      for (let parent=focus; parent && (native.contains(parent) || timePanel.contains(parent)); parent=parent.parentElement) {
         if (parent.tagName==='DETAILS') parent.open=true;
       }
     }
@@ -131,21 +145,29 @@
   function currentTarget(stop) {
     if (!stop || stop.page !== 'diary_settings') return null;
     const key=(stop.focus_catalogue || stop.decision_id || stop.id).split('/').pop();
-    const specific = native.querySelector('[data-guided-decision="'+CSS.escape('diary_settings/'+key)+'"]');
+    const root = guide.parentElement;
+    const specific = root.querySelector('[data-guided-decision="'+CSS.escape('diary_settings/'+key)+'"]');
     if (specific) return specific;
     const names={stay_mode:'booking_mode', resource:'resource_name', service:'service_name'};
-    return native.querySelector('[name="'+CSS.escape(names[key] || key)+'"]');
+    return root.querySelector('[name="'+CSS.escape(names[key] || key)+'"]');
   }
   function render(next, target) {
     state = next && (next.stop.substep || '').startsWith('diary.') ? next : null;
     const id=state && state.stop.id;
-    if (id !== stopId) {
+    const arriving = !stopId;
+    const changed = id !== stopId;
+    if (changed) {
       picked.clear(); addingName=false; manualRow=null; expanded=false; stopId=id;
-      suggested=[]; requestText='';
+      suggested=[];
     }
     guide.hidden = !state;
     if (heading) heading.textContent=state && state.discovery ? 'Your diaries' : originalHeading;
-    present(state && target && native.contains(target) ? target : null);
+    if (state && changed) {
+      timePanel.open = state.stop.substep === 'diary.time' || (arriving &&
+        (location.hash === '#time-availability' || new URLSearchParams(location.search).get('sched') === 'saved'));
+      requirements.open = state.stop.substep === 'diary.conditions' || (arriving && location.hash === '#booking-requirements');
+    }
+    present(state && target && (native.contains(target) || timeEditor.contains(target)) ? target : null);
     if (!state) return;
     const section=state.section;
     guide.querySelector('[data-diary-section]').textContent=section ? 'Diary · Section '+section.number+' of '+section.total : 'Diary';
@@ -153,25 +175,33 @@
     const profile=state.discovery?.profile || state.diary_summary;
     const hours=profile && ['answered','not_applicable'].includes(profile.hours_state) ? profile.hours : 'Review working days, hours and what each booking reserves.';
     guide.querySelector('[data-diary-hours]').textContent=hours;
-    const timeLinks=guide.querySelector('[data-time-links]');
-    timeLinks.replaceChildren();
-    for(const name of ['Opening hours','Hours by day','Resource types','Notice, holds & capacity']){
-      if(settings.has(name))timeLinks.append(control(name,()=>openRow(name)));
-    }
-    guide.querySelector('[data-diary-time]').open=state.stop.substep==='diary.time';
-    guide.querySelector('[data-diary-requirements]').open=state.stop.substep==='diary.conditions';
     renderLinks(guide.querySelector('[data-diary-links]'),true);
   }
+  timePanel.addEventListener('toggle', () => {
+    if (timePanel.open && state && schedule && !timeEditor.contains(schedule)) {
+      expanded=false;manualRow=null;present(null);
+    }
+  });
   toggle.addEventListener('click', () => {
-    expanded=!expanded; manualRow=null;present(currentTarget(state.stop));
+    expanded=!expanded; manualRow=null;
+    if (expanded) timePanel.open=false;
+    present(expanded ? null : currentTarget(state.stop));
     renderLinks(guide.querySelector('[data-diary-links]'),true);
   });
-  async function openRequirements() {
-    if(await window.Blam8GuidedSetup.pause()) location.assign('/app/diary/intake');
-  }
-  guide.querySelector('[data-open-requirements]').addEventListener('click',openRequirements);
+  guide.querySelectorAll('[data-diary-discuss]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (addingName) setNaming(false);
+      const input = document.getElementById('bc-input');
+      if (input.value.trim()) { window.blam8ConciergeAsk(''); input.focus(); return; }
+      window.blam8ConciergeAsk('Talk me through '+button.dataset.diaryDiscuss+' for my diaries.');
+    });
+  });
   function openRow(name) {
-    if (name==='Booking requirements') {openRequirements();return;}
+    if (name==='Booking requirements' || name==='Time and availability') {
+      const section = name==='Booking requirements' ? requirements : timePanel;
+      expanded=false;manualRow=null;present(null);section.open=true;
+      section.querySelector('summary').focus();return;
+    }
     const row=settings.get(name);
     if(!row)return;
     manualRow=row;expanded=false;present(null);
@@ -186,9 +216,8 @@
     'Notice, holds & capacity': /\b(capacity|notice|horizon|holds?)\b/i,
     'Booking requirements': /\b(documents?|booking requirements|customer answers)\b/i
   };
-  function sectionNames() {return state ? [...settings.keys(),'Booking requirements'] : [];}
+  function sectionNames() {return state ? [...settings.keys(),'Booking requirements','Time and availability'] : [];}
   function rememberRequest(text) {
-    requestText=text;
     suggested=sectionNames().filter(name=>text.toLowerCase().includes(name.toLowerCase()) || aliases[name]?.test(text));
   }
   function refreshLinks(host) {
@@ -198,17 +227,13 @@
   }
   function renderLinks(container, replace) {
     if(replace)container.replaceChildren();
-    if(!state || (!suggested.length && !(expanded && replace)))return;
+    if(!state || !suggested.length)return;
     const links=element('div','','diary-setting-links');
     for(const name of suggested)links.append(control(name,()=>openRow(name)));
-    if(requestText || (expanded && replace))links.append(control('Discuss in full settings',async ()=>{
-      const message=requestText || 'Help me with these Diary settings.';
-      if(await window.Blam8GuidedSetup.pause())window.blam8ConciergeAsk(message);
-    }));
     container.append(links);
   }
   const api = window.Blam8DiaryForm = {
-    render, ready, offers, selected, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
+    active:()=>!!state, render, ready, offers, selected, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
     suggestSections(names){suggested=[...new Set([...suggested,...names.filter(n=>sectionNames().includes(n))])];},
     naming:()=>addingName, cancelNaming(){setNaming(false);},
     renderChoices(host, act){

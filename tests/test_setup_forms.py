@@ -107,3 +107,25 @@ def test_preserved_multiday_span_keeps_both_dates_visible_in_appointment_diary()
     days=scheduling.diary_days(cfg,[booking],datetime(2026,10,5,tzinfo=timezone.utc))
     assert '05 Oct' in booking['time_label'] and '06 Oct' in booking['time_label']
     assert sum(any(b['id']=='booking' for b in d['bookings']) for d in days)==2
+
+
+@pytest.mark.parametrize('status', ['active', 'paused', 'finished'])
+def test_existing_intake_form_respects_guide_status(client, monkeypatch, status):
+    Env(monkeypatch)
+    monkeypatch.setattr(dashboard, '_diary_modules', lambda ctx: {'scheduling'})
+    monkeypatch.setattr(dashboard, '_setup_walk_active', lambda ctx, tenant: True)
+    monkeypatch.setattr(dashboard.db, 'get_tenant_config',
+                        lambda *args, **kwargs: {'onboarding_state': {'guide': {'status': status}}})
+    monkeypatch.setattr(dashboard, '_held_used', lambda *args: None)
+    operations = []
+    monkeypatch.setattr(setup_forms, 'save', lambda ctx, page, expected, ops: operations.extend(ops))
+    snapshot = {'page': 'booking_details', 'config': {}, 'definitions': []}
+    response = client.post('/app/diary/intake', data={'settings_snapshot': json.dumps(snapshot),
+                           'label': 'Access document', 'required': '1'}, follow_redirects=False)
+    assert response.status_code == 303
+    fields = operations[-1]['fields']
+    assert fields['intake_fields'][0]['label'] == 'Access document'
+    assert 'booking_mode' not in fields
+    assert ('intake_configured_at' in fields) == (status == 'finished')
+    assert response.headers['location'] == ('/app/diary?intake=saved' if status == 'finished' else
+                                            '/app/diary/settings?intake=saved#booking-requirements')
