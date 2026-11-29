@@ -34,17 +34,18 @@ def test_diary_settings_help_stays_with_heading_during_setup(fleet):
 
 
 @pytest.mark.parametrize('path,current',[
-    ('/app/setup/guide',5),('/app/setup',5),
-    ('/app/diary/dependants',5),('/app/crm/fields',5),('/app/crm/settings',5),('/app/setup/records',5),
-    ('/app/diary',6),('/app/diary/settings',6),('/app/diary/intake',6),('/app/setup/diary',6),
-    ('/app/money',7),('/app/invoices/settings',7),('/app/setup/charges',7)])
+    ('/app/setup/guide',4),('/app/setup',4),
+    ('/app/diary/dependants',4),('/app/crm/fields',4),('/app/crm/settings',4),('/app/setup/records',4),
+    ('/app/diary',5),('/app/diary/settings',5),('/app/diary/intake',5),('/app/setup/diary',5),
+    ('/app/money',6),('/app/invoices/settings',6),('/app/setup/charges',6)])
 def test_native_setup_keeps_seven_positions_and_one_shared_shell(path,current):
-    html=render(path,done=('records',) if current>5 else ())
+    html=render(path,done=('records','diary')[:current-4])
     tags=Tags(html).tags
     buttons=[a for _,a in tags if 'data-step-name-toggle' in a]
     assert len(buttons)==7
     assert [i+1 for i,b in enumerate(buttons) if b.get('aria-current')=='step']==[current]
-    assert all('completed' in b['aria-label'] for b in buttons[:4])
+    assert all('completed' in b['aria-label'] for b in buttons[:current-1])
+    assert 'Knowledge' in buttons[-1]['aria-label'] and 'upcoming' in buttons[-1]['aria-label']
     assert len([a for tag,a in tags if tag=='body'])==1
     assert len([a for tag,a in tags if tag=='main'])==1
     assert len([a for _,a in tags if a.get('id')=='bc-panel'])==1
@@ -79,4 +80,5 @@ def test_pause_and_completed_review_keep_the_setup_shell():
     html=render('/app/setup/charges',done=('diary','records','charges'))
     assert 'data-onboarding-shell' in html
     buttons=[a for _,a in Tags(html).tags if 'data-step-name-toggle' in a]
-    assert all('completed' in b['aria-label'] for b in buttons[:6])
+    assert all('completed' in b['aria-label'] for b in buttons[:5])
+    assert buttons[5]['aria-current'] == 'step' and 'upcoming' in buttons[6]['aria-label']

@@ -11,6 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   {% set water_page = true %}
   {% include "_theme_head.html" %}
+  <link rel="stylesheet" href="/static/onboarding_story.css?v={{ asset_rev }}">
   <style>
     /* iOS Safari auto-zooms any focused input under 16px â€” bump form controls to
        16px on small screens only so tapping the assistant (or any field) never zooms. */
@@ -125,7 +126,7 @@
       {% set total = onboarding_progress|length if onboarding_progress else step_count + (tuning | length) %}
       {# Names disclose information only; the existing form owns progression. #}
       {% macro step_circle(number, label, current=false, completed=false, upcoming=false, key='') %}
-      <div class="onboarding-stepper-item text-xs font-medium {% if current %}text-brand{% elif completed %}text-emerald-600{% else %}text-slate-400{% endif %}"{% if key %} data-tuning-step="{{ key }}"{% endif %}>
+      <div class="onboarding-stepper-item text-xs font-medium {% if current %}text-brand{% elif completed %}text-emerald-600{% else %}text-slate-400{% endif %}" data-story-completed="{{ 'yes' if completed else 'no' }}"{% if key %} data-tuning-step="{{ key }}"{% endif %}>
         <button type="button" class="onboarding-step-toggle" data-step-name-toggle{% if current %} data-current-step aria-current="step"{% endif %}
                 aria-label="Step {{ number }}: {{ label }}{% if current %}, current step{% elif completed %}, completed{% else %}, upcoming{% endif %}"
                 aria-expanded="{{ 'true' if current else 'false' }}" aria-controls="onboarding-step-label-{{ number }}">
@@ -153,6 +154,7 @@
         <div class="onboarding-progress" aria-hidden="true"></div>
       </div>
 
+      {% if total == 7 %}{% include "onboarding/_story.html" %}{% endif %}
       <!-- card -->
       <div data-onboarding-card class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-5">
         {% block card_header %}
@@ -234,6 +236,7 @@
           label.toggleAttribute('data-inspected-label',!current);
           button.setAttribute('aria-label','Step '+(index+1)+': '+label.textContent+(current?', current step':completed?', completed':', upcoming'));
           item.className='onboarding-stepper-item text-xs font-medium '+(current?'text-brand':completed?'text-emerald-600':'text-slate-400');
+          item.dataset.storyCompleted=completed?'yes':'no';
           var dot=button.querySelector('span');
           dot.className='inline-flex h-6 w-6 flex-none items-center justify-center rounded-full text-[11px] font-semibold '+(current?'bg-brand text-white':completed?'bg-emerald-500 text-white':'border border-dashed border-slate-300 text-slate-400');
           dot.textContent=completed?'\u2713':String(index+1);
@@ -274,6 +277,7 @@
 {% block onboarding_app_support %}{% endblock %}
 <script id="onboarding-journey" type="application/json">{{ journey|default(none)|tojson }}</script>
 <script src="/static/onboarding_journey.js?v={{ asset_rev }}"></script>
+<script src="/static/onboarding_story.js?v={{ asset_rev }}" defer></script>
 {% include "_concierge.html" %}
 <script src="/static/pull_refresh.js?v={{ asset_rev }}" defer></script>
 </body>

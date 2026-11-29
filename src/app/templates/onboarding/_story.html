@@ -1,0 +1,37 @@
+{# Inactive steps have no live controls. The active slot receives the existing page. #}
+<template id="onboarding-story">
+  <section class="setup-story" aria-label="Business setup">
+    <div class="story-toolbar">
+      <div><h2 class="text-xl font-bold text-navy">Business setup</h2><p data-story-position class="text-sm text-slate-500"></p></div>
+      <div class="story-paging">
+        <button type="button" data-story-back aria-label="Show earlier steps" aria-controls="story-track">&#8592;</button>
+        <button type="button" data-story-forward aria-label="Show more steps" aria-controls="story-track">&#8594;</button>
+      </div>
+    </div>
+    <div id="story-track" tabindex="0" role="region" aria-label="Onboarding steps">
+      <div class="story-path">
+      <svg class="story-links" aria-hidden="true"><defs><marker id="story-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1 L7 4 L1 7" fill="none" stroke="currentColor"/></marker></defs></svg>
+      {% set previews = [
+        [('interview', ['Business type', 'Business name', 'What your business does', "What you’d like BLAM8 to handle", 'Your website (optional)'])],
+        [('mailbox', ['Who hosts your customer inbox?', 'Google', 'Microsoft']), ('voice', ['Assistant name', 'Tone of voice', 'Sign-off', 'Writing notes (optional)'])],
+        [('records', ['Would you like to keep customer records in BLAM8?']), ('diary', ['Would you like to use a diary in BLAM8?'])],
+        [('charges', ['How would you like to handle quotes, invoices and payments?'])],
+        [('knowledge', ['Customer enquiry', 'Your website', 'Add knowledge manually'])]
+      ] %}
+      {% set guide = guided_setup_meta or (cfg.onboarding_state.guide if cfg and cfg.onboarding_state else {}) or {} %}
+      {% set decisions = guide.decisions or {} %}
+      {% set gates = {'records':'choice.records','diary':'choice.diary','charges':'orientation.money'} %}
+      {% for column in previews %}<div class="story-lane">
+        {% for key, lines in column %}<section class="story-slot" data-story-slot="{{ key }}">
+          <div class="story-preview rounded-2xl border border-slate-200 bg-white">
+            <h3 class="text-navy font-semibold"><span class="story-number"></span><span data-story-label></span></h3>
+            <div class="story-excerpt">{% for line in lines %}<p>{{ line }}</p>{% endfor %}</div>
+            {% set decision = decisions.get(gates.get(key)) %}
+            <p class="story-reviewed">{{ {'off':('Handled outside BLAM8' if key == 'charges' else 'Not needed'), 'deferred':'Decide later'}.get(decision, 'Reviewed') if decision is string else 'Reviewed' }}</p>
+          </div>
+        </section>{% endfor %}
+      </div>{% endfor %}
+      </div>
+    </div>
+  </section>
+</template>

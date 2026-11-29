@@ -353,6 +353,19 @@ business's reply style. The owner can approve the reply or update their Knowledg
 and check it again. When the writer would hold the reply, the owner sees the reason
 and can try another enquiry.
 
+## Wide onboarding layout
+
+The desktop story opens when the viewport is at least 1,152 CSS pixels wide and
+occupies at least three quarters of the screen's available width. The current
+step contains its normal form. The other steps show read-only previews or a
+reviewed status, with decision gates taking one card each. Scrolling the story
+or using its arrows only changes the view. The existing Next and decision
+actions advance setup and bring the active card into view.
+
+The assistant opens in its right-hand panel by default. Closing it leaves the
+current step in place. The B launcher reopens it, and the wide layout remembers
+that preference for the session.
+
 ## Summary cards
 
 Use Summary cards for a list of saved items that each have their own settings.

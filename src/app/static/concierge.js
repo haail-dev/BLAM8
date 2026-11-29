@@ -1066,9 +1066,17 @@
     sizeMobileSheet();
   }
 
+  function wideStory() { return document.body.hasAttribute('data-wide-story'); }
+  var wideCloseKey = k("blam8_wide_setup_closed");
+  function closedWideStory() {
+    try { return sessionStorage.getItem(wideCloseKey) === '1'; } catch (_) { return false; }
+  }
   function setOpen(open, options) {
     // Save the drag's actual height before display:none makes its bounds zero.
     if (!open) finishSheetDrag();
+    if (wideStory()) {
+      try { sessionStorage.setItem(wideCloseKey, open ? '0' : '1'); } catch (_) {}
+    }
     panel.classList.toggle("hidden", !open);
     panel.classList.toggle("flex", open);
     if (window.Blam8DiaryForm?.active() || document.querySelector('[data-money-choice],[data-money-preferences],[data-money-complete]')) window.Blam8GuidedSetup?.diaryPanel(open);
@@ -1078,7 +1086,7 @@
     if (open && resizeHeader && resizeHandle) sizeMobileSheet();
     if (!open && SCENARIO) { setScenario(false); clearThread(); }   // scenario mode ends when the panel closes
     syncPageSpace();
-    try { sessionStorage.setItem(KEY_OPEN, open ? "1" : "0"); } catch (e) {}
+    if (!wideStory()) { try { sessionStorage.setItem(KEY_OPEN, open ? "1" : "0"); } catch (e) {} }
     if (open) {
       if (isStale()) clearThread(); else renderAll();
       maybeSetupGreet();
@@ -2561,7 +2569,7 @@
   // The bottom-right logo is a normal tap/click launcher.
   bubble.addEventListener("click", function () { setOpen(panel.classList.contains("hidden")); });
   closeBtn.addEventListener("click", function () {
-    if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active()&&!window.Blam8DiaryForm?.active()&&!document.querySelector('[data-money-choice],[data-money-preferences],[data-money-complete]'))window.Blam8GuidedSetup.pause();
+    if(!wideStory()&&window.Blam8GuidedSetup&&window.Blam8GuidedSetup.active()&&!window.Blam8DiaryForm?.active()&&!document.querySelector('[data-money-choice],[data-money-preferences],[data-money-complete]'))window.Blam8GuidedSetup.pause();
     else setOpen(false);
   });
   var clearBtn = document.getElementById("bc-clear");
@@ -3235,13 +3243,23 @@
         if (!reloading) fetchSetupStatus();
       } });
     if(window.Blam8GuidedSetup)window.Blam8GuidedSetup.attach(setupCards,function(){
-      if(panel.classList.contains('hidden'))setOpen(true,{focus:false});
+      if(panel.classList.contains('hidden') && !(wideStory() && closedWideStory()))setOpen(true,{focus:false});
     },recordMoneySelection);
   }
 
   var openFlag;
   try { openFlag = sessionStorage.getItem(KEY_OPEN); } catch (_) {}
-  if (document.body.hasAttribute("data-initial-chat-dock") || openFlag === "1" || (ONB_MODE && openFlag !== "0")) setOpen(true,{focus:!document.querySelector('[data-guided-active]')});
+  if (wideStory()) setOpen(!closedWideStory(), {focus:false});
+  else if (document.body.hasAttribute("data-initial-chat-dock") || openFlag === "1" || (ONB_MODE && openFlag !== "0")) setOpen(true,{focus:!document.querySelector('[data-guided-active]')});
+
+  document.addEventListener('onboarding:wide-layout', function (event) {
+    if (event.detail.wide) setOpen(!closedWideStory(), {focus:false});
+    else {
+      var previous;
+      try { previous = sessionStorage.getItem(KEY_OPEN); } catch (_) {}
+      setOpen(previous === '1' || (ONB_MODE && previous !== '0') || !!window.Blam8GuidedSetup?.active(), {focus:false});
+    }
+  });
 
   // A step hand-off reads like a NEW thread (Julius): pin the just-appended
   // step message to the TOP of the view — history sits above, one scroll up.
