@@ -271,6 +271,86 @@
     catch (e) { /* private mode / quota — in-memory only */ }
   }
   var log = loadLog();
+  var selectedSubject = null;
+  var subjectDrafts = {};
+  var generalChatDraft = '';
+  var rememberAnswers;
+  var subjectTemplate = document.getElementById('knowledge-subject-card');
+  if (subjectTemplate) {
+    var subjectDraftKey = k('blam8_knowledge_answers');
+    try { subjectDrafts = JSON.parse(sessionStorage.getItem(subjectDraftKey)) || {}; } catch (_) {}
+    rememberAnswers = function () {
+      try { sessionStorage.setItem(subjectDraftKey, JSON.stringify(subjectDrafts)); } catch (_) {}
+    };
+    // Retire drafts when their subjects have been covered or removed.
+    var openSubjects = Array.from(document.querySelectorAll('[data-knowledge-plan] [data-answer-subject]'));
+    Object.keys(subjectDrafts).forEach(function (key) {
+      if (!openSubjects.some(function (button) { return button.dataset.subjectKey === key; })) delete subjectDrafts[key];
+    });
+    rememberAnswers();
+    document.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-answer-subject]');
+      if (!button || sending) return;
+      var original = openSubjects.find(function (item) { return item.dataset.subjectKey === button.dataset.subjectKey; });
+      if (!original) return;
+      if (!selectedSubject || selectedSubject.answer !== null) generalChatDraft = input.value;
+      var key = original.dataset.subjectKey;
+      selectedSubject = subjectDrafts[key] || (subjectDrafts[key] = {
+        key: key, question: original.dataset.answerSubject, title: original.dataset.answerSubject.slice(0,160), typing: '', answer: null
+      });
+      input.value = selectedSubject.answer === null ? selectedSubject.typing : generalChatDraft;
+      autosize();
+      setOpen(true, {focus:false});
+      if (selectedSubject.answer === null) input.focus();
+    });
+    input.addEventListener('input', function () {
+      if (selectedSubject && selectedSubject.answer === null) { selectedSubject.typing = input.value; rememberAnswers(); }
+    });
+    document.addEventListener('input', function (event) {
+      var card = event.target.closest('[data-chat-answer]');
+      if (!card || !selectedSubject) return;
+      selectedSubject.answer = card.elements.content.value;
+      selectedSubject.title = card.elements.title.value;
+      rememberAnswers();
+    });
+  }
+
+  function subjectReplySection() {
+    var draft = selectedSubject;
+    var section = document.createElement('section');
+    section.className = 'guided-question';
+    var question = document.createElement('p');
+    question.textContent = draft.question;
+    section.appendChild(question);
+    if (draft.answer !== null) {
+      var card = subjectTemplate.content.firstElementChild.cloneNode(true);
+      card.dataset.chatAnswer = draft.key;
+      card.dataset.setupNote = 'answer-' + draft.key;
+      card.elements.subject.value = draft.key;
+      card.elements.title.value = draft.title;
+      card.elements.content.value = draft.answer;
+      card.querySelector('[data-setup-title]').textContent = draft.title;
+      card.querySelector('[data-note-text]').textContent = draft.answer;
+      // The question is already the card heading unless the owner edits it.
+      question.hidden = draft.title === draft.question;
+      section.appendChild(card);
+      var status = document.createElement('p');
+      status.dataset.setupProgress = '';
+      status.setAttribute('role', 'status');
+      section.appendChild(status);
+    }
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'mt-2 text-sm underline';
+    back.textContent = 'Back to chat';
+    back.addEventListener('click', function () {
+      if (draft.answer === null) input.value = generalChatDraft;
+      selectedSubject = null;
+      autosize(); renderAll(); input.focus();
+    });
+    section.appendChild(back);
+    return section;
+  }
 
   // ── idle timeout + manual clear ───────────────────────────────────────────
   function lastActivity() { return parseInt(sessionStorage.getItem(KEY_TS) || "0", 10) || 0; }
@@ -617,7 +697,14 @@
     var sampleBox = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-sample]');
     if (ONB_STEP === 'knowledge' && !receiptText && lastAssistant.dataset.bcGreeting !== undefined) msgs.appendChild(lastAssistant);
     var plan = ONB_STEP === 'knowledge' && document.querySelector('[data-knowledge-plan]');
-    if (plan && !currentKnowledgeFormCard && !document.querySelector('[data-knowledge-review]')) {
+    var answeringSubject = plan && selectedSubject;
+    if (answeringSubject) {
+      var opening = msgs.querySelector('[data-bc-greeting],[data-knowledge-current-status]');
+      if (opening) opening.remove();
+      lastAssistant = subjectReplySection();
+      msgs.appendChild(lastAssistant);
+    }
+    if (!answeringSubject && plan && !currentKnowledgeFormCard && !document.querySelector('[data-knowledge-review]')) {
       var scope = plan.querySelector('[data-scope-question]');
       var gap = plan.querySelector('[data-knowledge-gap]');
       var controls = scope ? plan.querySelector('details form') : gap && gap.parentElement;
@@ -628,14 +715,14 @@
         msgs.appendChild(next);
       }
     }
-    if (ONB_STEP === 'knowledge' && window.Blam8SetupNotes && !document.querySelector('[data-knowledge-review]')) {
+    if (!answeringSubject && ONB_STEP === 'knowledge' && window.Blam8SetupNotes && !document.querySelector('[data-knowledge-review]')) {
       if (lastAssistant.dataset.bcGreeting === undefined) {
         lastAssistant = knowledgePrompt(knowledgeOpening());
         msgs.appendChild(lastAssistant);
       }
       window.Blam8SetupNotes.mount(msgs);
     }
-    if (sampleBox && (!window.Blam8SetupNotes || document.querySelector('[data-plan-ready]') || sampleBox.querySelector('[data-sample-action]')) && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
+    if (!answeringSubject && sampleBox && (!window.Blam8SetupNotes || document.querySelector('[data-plan-ready]') || sampleBox.querySelector('[data-sample-action]')) && !currentKnowledgeFormCard && !(PENDING_KB_CARDS && PENDING_KB_CARDS.length)) {
       msgs.appendChild(sampleCard(sampleBox));
     }
     refreshTitle();
@@ -2423,6 +2510,16 @@
     var silentUser = !!options.silentUser;
     var text = input.value.trim();
     if (!text || sending) return;
+    if (!silentUser && selectedSubject && selectedSubject.answer === null) {
+      selectedSubject.answer = text;
+      selectedSubject.typing = '';
+      rememberAnswers();
+      log.push({role:'assistant', content:selectedSubject.question, onboarding_step:'knowledge'},
+               {role:'user', content:text, onboarding_step:'knowledge'});
+      touch(); saveLog(log);
+      input.value = generalChatDraft; autosize(); renderAll();
+      return;
+    }
     if (fieldGuide && !fieldGuide.beginTurn()) return;
     if (!AUTHED && !SCENARIO && questionsRemaining !== null && questionsRemaining <= 0) {
       applyQuestionAllowance();
