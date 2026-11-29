@@ -3091,6 +3091,14 @@
 
   // Restore open state across navigation. On a setup step, open by default so the
   // co-pilot is right there — unless the user explicitly closed it this session.
+  function recordMoneySelection(selection) {
+    if(log.some(m=>m.field_selection?.step===selection.step && m.field_selection.revision===selection.revision))return;
+    const entry = {role:'user', content:selection.answer, guide_stop:selection.step, field_selection:selection};
+    const knowledgeStart = ONB_STEP === 'knowledge' ? log.findIndex(m=>m.onboarding_step==='knowledge' || m.knowledge_card) : -1;
+    if (knowledgeStart < 0) log.push(entry);
+    else log.splice(knowledgeStart, 0, entry);
+    touch(); saveLog(log); renderAll();
+  }
   if (IN_APP && window.Blam8SetupCards) {
     var setupFormGuard = new window.Blam8SetupCards.FormGuard(root.getAttribute("data-setup-scope") || "");
     setupCards = new window.Blam8SetupCards.Panel({ messages: msgs, form: form,
@@ -3100,11 +3108,7 @@
       } });
     if(window.Blam8GuidedSetup)window.Blam8GuidedSetup.attach(setupCards,function(){
       if(panel.classList.contains('hidden'))setOpen(true,{focus:false});
-    },function(selection){
-      if(log.some(m=>m.field_selection?.step===selection.step && m.field_selection.revision===selection.revision))return;
-      log.push({role:'user', content:selection.answer, guide_stop:selection.step, field_selection:selection});
-      touch(); saveLog(log); renderAll();
-    });
+    },recordMoneySelection);
   }
 
   var openFlag;
@@ -3152,6 +3156,10 @@
       log = messages.slice(-MAX_TURNS * 2);
       renderAll();
     }
+  });
+  const arrivalSelection = document.getElementById('knowledge-money-selection');
+  if (arrivalSelection) Promise.resolve(deviceSync && deviceSync.ready).then(function () {
+    recordMoneySelection(JSON.parse(arrivalSelection.textContent));
   });
   setInterval(function () { if (isStale()) clearThread(); }, 60 * 1000);
 })();

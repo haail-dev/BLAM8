@@ -1416,6 +1416,43 @@ def test_last_settings_review_opens_knowledge_only_after_review(guide_journey, a
     assert j.state()['guide']['status'] == 'finished'
 
 
+def test_configured_charges_finish_on_last_section_action(guide_journey):
+    j = guide_journey
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    last_review = 'review.charges.methods'
+    state['guide'].update(final_knowledge=True, current=last_review, manual_review=last_review)
+    state['guide']['decisions'][guided_setup.MONEY_CHOICE] = 'needed'
+    state['money_assistance'] = dict(mode='track', documents=['payments'])
+    for group in guided_setup.contract.group_steps(context['modules'], state=state):
+        for section in group['substeps']:
+            if section['id'] != 'charges.methods':
+                state['reviews'][section['id']] = dict(state='deferred')
+    onboarding_state.save(j.ctx, context['state'], state)
+    result = j.guide_action('later').json()
+    assert result['guide']['status'] == 'finished'
+    assert result['stop']['href'] == '/onboarding/knowledge'
+    assert j.state()['money_assistance'] == dict(mode='track', documents=['payments'])
+
+
+def test_old_charges_completion_link_resumes_without_an_extra_write(guide_journey):
+    from app import onboarding
+    j = guide_journey
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    state['guide'].update(final_knowledge=True, current='finished')
+    state['guide']['decisions'][guided_setup.MONEY_CHOICE] = 'deferred'
+    for group in guided_setup.contract.group_steps(context['modules'], state=state):
+        for section in group['substeps']:
+            state['reviews'][section['id']] = dict(state='deferred')
+    onboarding_state.save(j.ctx, context['state'], state)
+    before = j.state()
+    response = j.http.get('/app/setup/charges/complete', follow_redirects=False)
+    assert response.status_code == 303 and response.headers['location'] == '/onboarding/knowledge'
+    assert onboarding._before_knowledge(j.ctx, {'onboarding_state': before}) is None
+    assert j.state() == before
+
+
 def test_guided_stream_scrolls_without_scrollbar_chrome():
     css=(__import__('pathlib').Path(__file__).resolve().parents[1]/'src/app/static/guided_setup.css').read_text(encoding='utf-8')
     stream=css.split('.guided-stream{')[1].split('}')[0]

@@ -402,17 +402,19 @@ try{
    if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
    const deferred=area==='handoff';
    const choice=deferred?'Decide later':'Handle outside BLAM8';
-   await button(choice);
-   await until('document.querySelector("#bc-form [data-finish-review]")?.checkVisibility()');
-   assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-money-complete] dd")].map(item=>item.textContent)'),[choice,'Knowledge']);
-   assert.equal(await evaluate('document.querySelector("[data-money-complete] form").checkVisibility()'),false);
-   assert.equal(await evaluate('document.querySelector(".guided-navigation").checkVisibility()'),false);
    if(deferred){
      await click('#bc-close');
-     await until('document.querySelector("[data-money-complete] form button").checkVisibility()');
-     await click('[data-money-complete] form button');
-   }else await click('#bc-form [data-finish-review]');
+     await click('[data-money-choice] [value="deferred"]');
+   }else await button(choice);
    await until('location.pathname==="/onboarding/knowledge"');
+   await until('document.querySelector("#knowledge-money-selection")');
+   const savedChoice='[data-guide-stop="orientation.money"] .field-guide-selected';
+   const selected='document.querySelector('+JSON.stringify(savedChoice)+')?.textContent?.includes('+JSON.stringify(choice)+')';
+   await until(selected);
+   await evaluate('Promise.resolve(window.Blam8DeviceSync?.flush()).then(()=>true)');
+   await cdp('Page.reload');
+   await until(selected);
+   assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(savedChoice)+').length'),1);
    return;
  }
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title")');

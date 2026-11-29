@@ -342,6 +342,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
             assert j.state()['guide']['status']=='finished'
+            assert not any(r['path']=='/app/setup/charges/complete' for r in requests)
             assert j.state()['guide']['decisions']['orientation.money']==('off' if area=='handoff_assistant' else 'deferred')
         elif area=='two_diaries':
             assert j.state()['money_assistance']['mode'] == 'review'

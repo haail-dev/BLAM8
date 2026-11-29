@@ -372,6 +372,7 @@ Draft for my approval allows drafts within that scope and requires a person
 to approve financial messages before dispatch.
 Owners can change the live permission under Money assistance in Charges setup.
 
-After Handle outside BLAM8 or Decide later, the completion page shows the saved
-choice and the next destination. During onboarding this is Knowledge. Next is
-in the assistant composer while the assistant is open and on the page when closed.
+During onboarding, Handle outside BLAM8 and Decide later save the choice and
+open Knowledge directly. The selected answer stays in the assistant history.
+Choosing Set up in BLAM8 opens the settings first. Completing the last setting
+also opens Knowledge directly.

@@ -153,10 +153,15 @@ def index(ctx: TenantCtx = Depends(require_onboarded)):
 
 @router.get('/charges/complete')
 def money_complete_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
-    from app import guided_setup
+    from app import guided_setup, guided_setup_routes
     from app.dashboard import _ctx
     require_manager(ctx)
-    view = guided_setup.describe(state_store.load(ctx))
+    context = state_store.load(ctx)
+    if (context['state'].get('guide') or {}).get('final_knowledge'):
+        target = guided_setup_routes.resume_href(ctx, context)
+        if target != '/app/setup/charges/complete':
+            return RedirectResponse(target, status_code=303)
+    view = guided_setup.describe(context)
     if view.get('stop', {}).get('href') != '/app/setup/charges/complete':
         return RedirectResponse(view.get('stop', {}).get('href', '/app/setup/guide'), status_code=303)
     return templates.TemplateResponse(request, 'app/money_setup_complete.html', _ctx('settings', ctx,

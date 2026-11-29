@@ -14,6 +14,9 @@
 </div>
 {% endblock %}
 {% block content %}
+{% if money_selection and money_selection.next_stop == 'finished' %}
+<script type="application/json" id="knowledge-money-selection">{{ money_selection | tojson }}</script>
+{% endif %}
 <span hidden data-knowledge-saved-reviews='{{ (saved_review_ids or []) | tojson }}'></span>
 
 {% if previous_sample is defined %}{% include "onboarding/_sample_enquiry.html" %}{% endif %}

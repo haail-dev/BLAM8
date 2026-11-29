@@ -316,7 +316,7 @@ def _finish(ctx: TenantCtx) -> RedirectResponse:
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     if not knowledge_sample.current(cfg, knowledge).get('approved'):
         return _kb_redirect(err='Review and approve the example reply before continuing.')
-    preceding = _before_knowledge(ctx, cfg)
+    preceding = _before_knowledge(ctx, cfg, finish_legacy=True)
     if preceding:
         return RedirectResponse(preceding, status_code=303)
     db.set_onboarded(ctx.tenant_id, client=ctx.client)
@@ -331,14 +331,20 @@ def _finish(ctx: TenantCtx) -> RedirectResponse:
     return RedirectResponse('/app/', status_code=303)
 
 
-def _before_knowledge(ctx, cfg, *, onboarded=None):
+def _before_knowledge(ctx, cfg, *, onboarded=None, finish_legacy=False):
     """New signups finish the guided settings before the final rehearsal."""
     progress = (cfg.get('onboarding_state') or {}).get('guide') or {}
     if progress.get('final_knowledge'):
         if progress.get('status') == 'finished':
             return None
         from app import guided_setup_routes, onboarding_state
-        return guided_setup_routes.resume_href(ctx, onboarding_state.load(ctx))
+        context = onboarding_state.load(ctx)
+        target = guided_setup_routes.resume_href(ctx, context)
+        if target == '/onboarding/knowledge':
+            if finish_legacy and context['state']['guide'].get('status') != 'finished':
+                guided_setup_routes.continue_to_knowledge(context['state']['revision'], ctx)
+            return None
+        return target
     if onboarded is None:
         onboarded = db.is_onboarded(ctx.tenant_id, client=ctx.client)
     if onboarded:
@@ -745,6 +751,7 @@ def knowledge_get(request: Request, ctx: TenantCtx = Depends(require_tenant)):
                                                db.get_invoice_settings(ctx.tenant_id, client=ctx.client))
     return templates.TemplateResponse(request, "onboarding/knowledge.html", _step_ctx(
         "knowledge", sources=sources, configured=kb.is_configured(), coverage=cov,
+        money_selection=((cfg.get('onboarding_state') or {}).get('guide') or {}).get('money_selection'),
         review_coverage=knowledge_review.topic_view(review_context), pending_reviews=pending_reviews,
         sample=knowledge_sample.current(cfg, review_context),
         previous_sample=(cfg.get('onboarding_state') or {}).get('knowledge_sample') or {},
