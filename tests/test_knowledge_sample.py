@@ -410,3 +410,40 @@ def test_owner_sets_scope_and_links_current_evidence(monkeypatch, review_store):
     assert 'err=' in post(token=current['token'],subject=current['items'][0]['key'],source='foreign')
     assert post(token=current['token'],subject=current['items'][0]['key'],source=current['notes'][0]['id']) == '/onboarding/knowledge'
     assert plan()['ready']
+
+
+def test_chat_answer_covers_only_selected_subject_and_accepts_once(monkeypatch, review_store):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app import knowledge_collection, knowledge_review, onboarding, onboarding_routes
+    from app.auth import TenantCtx, require_tenant
+    from app.security import require_csrf
+
+    web = FastAPI()
+    web.include_router(onboarding.router)
+    web.dependency_overrides[require_tenant] = lambda: TenantCtx('subject-test', None)
+    web.dependency_overrides[require_csrf] = lambda: None
+    monkeypatch.setattr(onboarding_routes, 'require_manager', lambda ctx: None)
+    monkeypatch.setattr(onboarding.kb, 'is_configured', lambda: True)
+    cfg = {'goals': 'Answer emails about returns and delivery'}
+    monkeypatch.setattr(onboarding.db, 'get_tenant_config', lambda *args, **kwargs: cfg)
+
+    async def admit(tenant, row, context, form, *, reviewer):
+        notes, payload = knowledge_review.plan(context, row, form)
+        review_store.rows[0].update(state='saved', payload=payload)
+        for note in notes:
+            review_store.sources.append(dict(source=note['label'], content=note['content'], mailbox_id=None))
+
+    monkeypatch.setattr(knowledge_review, 'admit', admit)
+    def items():
+        return knowledge_collection.subject_plan(cfg, review_store.load('subject-test'))['items']
+
+    client = TestClient(web, follow_redirects=False)
+    picked = next(item for item in items() if 'delivery' in item['question'].lower())
+    data = dict(subject=picked['key'], title='Delivery days', content='We deliver on Saturdays.')
+    route = '/onboarding/knowledge/subject-answer'
+    assert client.post(route, data=data).headers['location'] == '/onboarding/knowledge'
+    assert [item['key'] for item in items() if item['evidence']] == [picked['key']]
+    assert client.post(route, data=data).headers['location'] == '/onboarding/knowledge'
+    assert 'err=' in client.post(route, data=dict(data, subject='stale')).headers['location']
+    assert len(review_store.rows) == len(review_store.sources) == 1

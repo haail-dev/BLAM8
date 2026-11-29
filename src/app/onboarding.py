@@ -829,7 +829,38 @@ async def accept_setup_note(fact: str = Form(..., max_length=128), title: str = 
     if matching:
         note['provenance'][0].update(knowledge_subject=matching['key'],
                                      answer_hash=knowledge_review.fingerprint(knowledge_review.normalise_text(content.strip())))
-    row = knowledge_review.stage(ctx.tenant_id, [note], origin='Onboarding setup', review_id=review_id)
+    return await _accept_knowledge_note(ctx, review_id, note, title, content, 'Onboarding setup')
+
+
+@router.post("/knowledge/subject-answer", dependencies=[Depends(require_csrf)])
+async def accept_subject_answer(subject: str = Form(..., max_length=128), title: str = Form(..., max_length=160),
+                                content: str = Form(..., max_length=60000), ctx: TenantCtx = Depends(require_tenant)):
+    from uuid import NAMESPACE_URL, uuid5
+    from app import knowledge_review
+    from app.knowledge_collection import subject_plan
+    from app.onboarding_routes import require_manager
+    require_manager(ctx)
+    content = knowledge_review.normalise_text(content.strip())
+    title = title.strip()
+    if not title or not content or not kb.is_configured():
+        return _kb_redirect(err='Knowledge needs a heading, an answer and an available knowledge base.')
+    context = knowledge_review.load(ctx.tenant_id)
+    digest = knowledge_review.fingerprint(subject, title, content)
+    review_id = str(uuid5(NAMESPACE_URL, f'blam8:{ctx.tenant_id}:subject-answer:{digest}'))
+    if any(r['id'] == review_id for r in context['reviews']):
+        return _kb_redirect()
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    items = subject_plan(cfg, context)['items']
+    if not any(item['key'] == subject and not item['evidence'] for item in items):
+        return _kb_redirect(err='This question has changed or already has an answer. Check the current Knowledge subjects.')
+    note = dict(label=title, content=content, provenance=[dict(source='Owner note', knowledge_subject=subject,
+                                                               answer_hash=knowledge_review.fingerprint(content))])
+    return await _accept_knowledge_note(ctx, review_id, note, title, content, 'Owner note')
+
+
+async def _accept_knowledge_note(ctx, review_id, note, title, content, origin):
+    from app import knowledge_review
+    row = knowledge_review.stage(ctx.tenant_id, [note], origin=origin, review_id=review_id)
     context = knowledge_review.load(ctx.tenant_id)
     stored = _knowledge_review_row(context, review_id)
     if stored['state'] != 'pending' or stored['payload'].get('draft_review_choices'):

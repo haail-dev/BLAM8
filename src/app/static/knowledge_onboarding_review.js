@@ -54,20 +54,6 @@
   var manualForm=document.getElementById('kb-note');
   var manualKey=manualForm && 'blam8:setup-submit-manual:'+manualForm.dataset.scope;
   if(manualForm){
-    var scopePanel=document.querySelector('[data-knowledge-plan]');
-    if(scopePanel)document.addEventListener('click',function(event){
-      var link=event.target.closest('[data-answer-subject]');
-      if(!link)return;
-      manualForm.closest('details').open=true;
-      var more=document.getElementById('knowledge-more');
-      if(more)more.open=true;
-      if(!manualForm.elements.content.value.trim()){
-        manualForm.elements.label.value=link.dataset.answerSubject;
-        manualForm.elements.answer_subject.value=link.dataset.subjectKey;
-      }
-      manualForm.elements.content.focus();
-      event.preventDefault();
-    });
     try{
       var draft=JSON.parse(sessionStorage.getItem(manualKey));
       if(draft && !manualForm.elements.content.value && !manualForm.elements.label.value){
@@ -81,54 +67,69 @@
       sessionStorage.removeItem(manualKey);
     }catch(e){}
   }
-  if(setupForm) window.Blam8SetupNotes=setupSuggestions(setupForm);
-  function setupSuggestions(section){
-    var cards=Array.from(section.querySelectorAll('[data-setup-note]')), mirror=null;
-    var prefix='blam8:setup-note:'+section.dataset.scope+':';
-    function sync(card, values){
-      card.elements.title.value=values.title;
-      card.elements.content.value=values.content;
-      card.querySelector('[data-setup-title]').textContent=values.title;
-      card.querySelector('[data-note-text]').textContent=values.content;
-    }
+  var setupDraftKey='blam8:setup-note:'+(manualForm ? manualForm.dataset.scope : '')+':';
+  function syncCard(card,values){
+    if(card.elements.title.value!==values.title)card.elements.title.value=values.title;
+    if(card.elements.content.value!==values.content)card.elements.content.value=values.content;
+    card.querySelector('[data-setup-title]').textContent=values.title;
+    card.querySelector('[data-note-text]').textContent=values.content;
+  }
+  if(setupForm){
+    var cards=Array.from(setupForm.querySelectorAll('[data-setup-note]'));
     cards.forEach(function(card){
       try{
-        var draft=JSON.parse(sessionStorage.getItem(prefix+card.dataset.setupNote));
-        if(draft)sync(card,draft);
+        var draft=JSON.parse(sessionStorage.getItem(setupDraftKey+card.dataset.setupNote));
+        if(draft)syncCard(card,draft);
       }catch(e){}
     });
-    function bind(view){
-      view.addEventListener('input',function(event){
-        var card=event.target.closest('[data-setup-note]');
-        if(!card)return;
-        var values={title:card.elements.title.value,content:card.elements.content.value};
-        var other=view===section?mirror:section;
-        sync(card,values);
-        if(other)sync(other.querySelector('[data-setup-note="'+card.dataset.setupNote+'"]'),values);
-        try{sessionStorage.setItem(prefix+card.dataset.setupNote,JSON.stringify(values));}catch(e){}
-      });
-      view.addEventListener('submit',function(event){
-        var file=document.querySelector('#knowledge-manual-controls input[type=file]');
-        var warning='';
-        if(busy || window.blam8KnowledgeImportBusy || window.Blam8KnowledgeSourceReview?.working())
-          warning='Wait for the current review to finish.';
-        else if(file && file.files.length)
-          warning='Review your selected file first to keep it.';
-        else if(manualForm && (manualForm.elements.content.value || manualForm.elements.label.value)){
-          try{sessionStorage.setItem(manualKey,JSON.stringify({content:manualForm.elements.content.value,label:manualForm.elements.label.value,subject:manualForm.elements.answer_subject.value}));}
-          catch(e){warning='Review your typed note first to keep its wording.';}
-        }
-        view.querySelector('[data-setup-progress]').textContent=warning || 'Saving the accepted note…';
-        if(warning)event.preventDefault();
-      });
-    }
-    bind(section);
-    return {mount:function(container){
-      mirror=document.createElement('section');
+    window.Blam8SetupNotes={mount:function(container){
+      var mirror=document.createElement('section');
       cards.forEach(function(card){mirror.appendChild(card.cloneNode(true));});
-      mirror.appendChild(section.querySelector('[data-setup-progress]').cloneNode(true));
-      bind(mirror);container.appendChild(mirror);
+      mirror.appendChild(setupForm.querySelector('[data-setup-progress]').cloneNode(true));
+      container.appendChild(mirror);
     }};
+  }
+  if(manualForm){
+    document.addEventListener('click',function(event){
+      var edit=event.target.closest('[data-setup-edit]');
+      if(!edit)return;
+      var card=edit.closest('[data-setup-note]'), editing=card.elements.content.hidden;
+      edit.setAttribute('aria-expanded',String(editing));
+      edit.textContent=editing?'Done editing':'Edit';
+      card.querySelector('[data-setup-title]').hidden=editing;
+      card.querySelector('[data-note-text]').hidden=editing;
+      card.elements.title.hidden=!editing;
+      card.elements.content.hidden=!editing;
+      if(editing){growEditor(card.elements.content);card.elements.content.focus();}
+    });
+    document.addEventListener('input',function(event){
+      var card=event.target.closest('form[data-setup-note]');
+      if(!card)return;
+      var values={title:card.elements.title.value,content:card.elements.content.value};
+      document.querySelectorAll('form[data-setup-note]').forEach(function(other){
+        if(other.dataset.setupNote===card.dataset.setupNote)syncCard(other,values);
+      });
+      if(!card.elements.subject){
+        try{sessionStorage.setItem(setupDraftKey+card.dataset.setupNote,JSON.stringify(values));}catch(e){}
+      }
+    });
+    document.addEventListener('submit',function(event){
+      var card=event.target;
+      if(!card.matches('form[data-setup-note]'))return;
+      var file=document.querySelector('#knowledge-manual-controls input[type=file]');
+      var warning='';
+      if(busy || window.blam8KnowledgeImportBusy || window.Blam8KnowledgeSourceReview?.working())
+        warning='Wait for the current review to finish.';
+      else if(file && file.files.length)
+        warning='Review your selected file first to keep it.';
+      else if(manualForm.elements.content.value || manualForm.elements.label.value){
+        try{sessionStorage.setItem(manualKey,JSON.stringify({content:manualForm.elements.content.value,label:manualForm.elements.label.value,subject:manualForm.elements.answer_subject.value}));}
+        catch(e){warning='Review your typed note first to keep its wording.';}
+      }
+      var status=card.parentElement.querySelector('[data-setup-progress]');
+      if(status)status.textContent=warning || 'Saving the accepted note…';
+      if(warning)event.preventDefault();
+    });
   }
   function restoring(){return window.Blam8DeviceSync && window.Blam8DeviceSync.isRestoring();}
   function notice(form,text){if(!form)return;var el=form.querySelector('[data-review-status]');if(el)el.textContent=text;}

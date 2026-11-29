@@ -14,6 +14,21 @@
 </div>
 </div>
 {% endblock %}
+{% macro knowledge_card(key, heading, body, answer=false) -%}
+<form method="post" action="{{ '/onboarding/knowledge/subject-answer' if answer else '/onboarding/knowledge/setup-note' }}" class="setup-note" data-setup-note="{{ key }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+  <input type="hidden" name="{{ 'subject' if answer else 'fact' }}" value="{{ key }}">
+  <p class="text-xs text-slate-500">{{ 'Your answer' if answer else 'Suggested note · From your setup' }}</p>
+  <h3 data-setup-title class="mt-1 font-semibold">{{ heading }}</h3>
+  <input hidden aria-label="Note heading" name="title" maxlength="160" required value="{{ heading }}" class="mt-1 w-full rounded border p-1 font-semibold">
+  <p data-note-text class="mt-1 whitespace-pre-line break-words">{{ body }}</p>
+  <textarea hidden aria-label="Note text" name="content" maxlength="60000" required rows="2" class="mt-1 w-full rounded border p-1">{{ body }}</textarea>
+  <div class="mt-2 flex items-center gap-2">
+    <button type="submit" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Accept</button>
+    <button type="button" data-setup-edit aria-expanded="false" class="rounded-lg px-3 py-2 text-sm">Edit</button>
+  </div>
+</form>
+{%- endmacro %}
 {% block content %}
 {% if money_selection and money_selection.next_stop == 'finished' %}
 <script type="application/json" id="knowledge-money-selection">{{ money_selection | tojson }}</script>
@@ -33,6 +48,7 @@
 </template>
 {% endif %}
 {% if previous_sample is defined %}{% include "onboarding/_sample_enquiry.html" %}{% endif %}
+{% if configured and subject_plan %}<template id="knowledge-subject-card">{{ knowledge_card('', '', '', true) }}</template>{% endif %}
 {% if subject_plan %}
 <section class="mb-4" data-knowledge-plan{% if subject_plan.ready %} data-plan-ready{% endif %}>
   <h2 class="font-semibold">Knowledge for your setup</h2>
@@ -55,7 +71,7 @@
       {% for note in subject_plan.notes %}<option value="{{ note.id }}">{{ note.label }}</option>{% endfor %}</select>
       <button class="rounded-lg border px-2 py-1">Use this note</button></form>
     {% endif %}
-    {% if not item.evidence %}<a href="#kb-note" data-answer-subject="{{ item.question }}" data-subject-key="{{ item.key }}" class="text-sm underline">Write an answer</a>{% endif %}
+    {% if not item.evidence and configured %}<button type="button" data-answer-subject="{{ item.question }}" data-subject-key="{{ item.key }}" class="text-sm underline">Answer in chat</button>{% endif %}
   </div>{% endfor %}
 </section>
 {% endif %}
@@ -65,7 +81,7 @@
   .setup-note { border:1px solid rgb(var(--c-bd-slate-200));border-radius:.75rem;padding:.85rem;margin:.5rem 0;font-size:.875rem; }
   .setup-note [data-note-choice] { border:1px solid rgb(var(--c-bd-slate-300));padding:.35rem .65rem;border-radius:.5rem; }
   .setup-note [aria-pressed=true] { border-color:currentColor;font-weight:600; }
-  [data-note-choices][hidden],.setup-note :is(textarea,input)[hidden] { display:none; }
+  [data-note-choices][hidden],.setup-note [hidden] { display:none; }
   .knowledge-review, #site-box { container-type:inline-size; }
   #site-box > .flex { display:grid;grid-template-columns:minmax(0,1fr) auto; }
   @container (max-width:36rem) { .kr-batch-actions { display:grid;grid-template-columns:minmax(0,1fr); } .kr-batch-actions button { width:100%; } }
@@ -166,18 +182,7 @@
   <h2 class="font-semibold">Suggested notes from your setup</h2>
   <p class="mb-3 text-sm text-slate-600">Accept a note to save it to Knowledge. Leave any others here.</p>
   {% for note in setup_notes %}
-  <form method="post" action="/onboarding/knowledge/setup-note" class="setup-note" data-setup-note="{{ note.provenance[0].setup_fact }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-    <input type="hidden" name="fact" value="{{ note.provenance[0].setup_fact }}">
-    <p class="text-xs text-slate-500">Suggested note · From your setup</p>
-    <h3 data-setup-title class="mt-1 font-semibold">{{ note.label }}</h3>
-    <p data-note-text class="mt-1 whitespace-pre-line break-words">{{ note.content }}</p>
-    <details><summary class="cursor-pointer text-sm">Edit</summary>
-      <label class="block text-sm">Heading<input name="title" maxlength="160" required value="{{ note.label }}" class="{{ field }}"></label>
-      <label class="block text-sm">Note<textarea name="content" maxlength="60000" required rows="3" class="{{ field }}">{{ note.content }}</textarea></label>
-    </details>
-    <button type="submit" class="mt-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Accept</button>
-  </form>
+  {{ knowledge_card(note.provenance[0].setup_fact, note.label, note.content) }}
   {% endfor %}
   <p data-setup-progress role="status" class="my-2 text-sm"></p>
 </section>

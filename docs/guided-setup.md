@@ -345,8 +345,9 @@ A broad or ambiguous enquiry goal prompts one scope question. The website reader
 prioritises outstanding subjects within its existing page and model budget.
 A cited website claim can answer a specific subject after its note is accepted.
 An edited claim needs a fresh evidence link when its wording changes.
-The owner can link a saved business note to a subject or write an answer under
-that subject. Changing linked wording requires checking its coverage again. Saving the reviewed
+The owner can link a saved business note to a subject or select **Answer in chat** for that question.
+The reply appears as a card. **Edit** makes its heading and text editable in place.
+**Accept** saves the displayed wording against the selected question. Changing linked wording requires checking its coverage again. Saving the reviewed
 notes prepares a reply to the same enquiry using saved business Knowledge and the
 business's reply style. The owner can approve the reply or update their Knowledge
 and check it again. When the writer would hold the reply, the owner sees the reason

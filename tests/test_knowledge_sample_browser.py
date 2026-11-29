@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1] / 'src/app'
 
 
-@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390), ('setup', 390), ('setup', 1280), ('scope', 390), ('scope', 1280)])
+@pytest.mark.parametrize('mode,width', [('arrival', 390), ('arrival', 1280), ('return', 390), ('retry', 1280), ('answered', 390), ('setup', 390), ('setup', 1280), ('scope', 390), ('scope', 1280), ('conversation', 390), ('conversation', 1280)])
 def test_enquiry_on_arrival(tmp_path, mode, width):
     env = Environment(loader=FileSystemLoader(ROOT / 'templates'), autoescape=True)
     sample = dict(id='saved', subject='Half-day coverage', enquiry='Hello,\n\nDo you offer half days?',
@@ -26,6 +26,9 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
                    steps=['interview', 'mailbox', 'voice', 'knowledge'], csrf_token=lambda _: 'offline',
                    device_sync_enabled=lambda: False, configured=True, previous_sample={},
                    sample=sample if mode in ('return', 'answered') else {})
+    if mode == 'conversation':
+        items = [dict(question='What about ' + topic + '?', key=topic, evidence='') for topic in ('returns', 'delivery', 'collection')]
+        context.update(subject_plan=dict(clarify=False, token='token', subjects=[], items=items, notes=[], ready=False))
     if mode == 'scope':
         context.update(subject_plan=dict(clarify=True,token='scope-token',subjects=[],items=[],notes=[],ready=False))
     if mode == 'answered':
@@ -73,6 +76,33 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
             check(posted.get('token')==='scope-token' && posted.get('subjects')==='Delivery times','Submit confirmed scope');
             result.textContent='PASS'; return;
           }
+          if (location.hash === '#conversation') {
+            const choices = document.querySelectorAll('[data-knowledge-plan] [data-answer-subject]');
+            const composer = document.querySelector('#bc-input');
+            const chat = document.querySelector('#bc-messages');
+            const type = value => { composer.value=value; composer.dispatchEvent(new Event('input',{bubbles:true})); };
+            type('General question draft');
+            choices[1].click();
+            check(document.activeElement===composer && chat.innerText.includes('What about delivery?'), 'Selected question in chat');
+            type('We deliver on Fridays.');
+            choices[2].click();
+            check(composer.value==='', 'Separate question draft');
+            choices[1].click();
+            check(composer.value==='We deliver on Fridays.', 'Reply restored against selected question');
+            composer.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+            const card=chat.querySelector('[data-chat-answer]');
+            check(card && card.elements.subject.value==='delivery' && card.innerText.includes('We deliver on Fridays.'),'Reply in selected card');
+            check(composer.value==='General question draft' && notes.value==='Unsubmitted note','Other drafts preserved');
+            card.querySelector('[data-setup-edit]').click();
+            card.elements.content.value='We deliver on Saturdays.';
+            card.elements.content.dispatchEvent(new Event('input',{bubbles:true}));
+            let posted;
+            card.addEventListener('submit', event => {event.preventDefault(); posted=new FormData(card);});
+            card.querySelector('[type=submit]').click();
+            check(posted.get('content')==='We deliver on Saturdays.' && posted.get('subject')==='delivery' &&
+                  card.action.endsWith('/onboarding/knowledge/subject-answer'), 'Accept exact edited answer');
+            result.textContent='PASS'; return;
+          }
           if (location.hash === '#setup') {
             const form = document.querySelector('[data-setup-suggestions]');
             const chat = document.querySelector('#bc-messages');
@@ -81,16 +111,22 @@ def test_enquiry_on_arrival(tmp_path, mode, width):
             check(prompt.textContent.includes('Accept any suggestions') && !chat.querySelector('[data-bc-sample]'), 'One current question');
             const formCard = form.querySelector('form'), chatCard = chat.querySelector('[data-setup-note]');
             check(chatCard && !chat.querySelector('[data-submit-setup]') && !form.textContent.includes('Reject'), 'No batch decisions');
-            chatCard.querySelector('summary').click();
-            const input=chatCard.elements.content;
+            if (document.querySelector('#bc-panel').classList.contains('hidden')) document.querySelector('#bc-bubble').click();
+            const visibleCard=chat.querySelector('[data-setup-note]');
+            const edit=visibleCard.querySelector('[data-setup-edit]'), accept=visibleCard.querySelector('[type=submit]');
+            check(Math.abs(edit.getBoundingClientRect().top-accept.getBoundingClientRect().top)<3, 'Actions share a row');
+            edit.click();
+            check(visibleCard.querySelector('[data-note-text]').hidden && visibleCard.querySelector('[data-setup-title]').hidden &&
+                  !visibleCard.elements.title.hidden && document.activeElement===visibleCard.elements.content,'Edit replaces the preview');
+            const input=visibleCard.elements.content;
             input.value='Consultations last 45 minutes.';
             input.dispatchEvent(new Event('input',{bubbles:true}));
             check(formCard.elements.content.value===input.value, 'Exact edit shared across surfaces');
             let accepted;
-            chatCard.addEventListener('submit',event=>{
-              event.preventDefault(); accepted=new FormData(chatCard);
+            visibleCard.addEventListener('submit',event=>{
+              event.preventDefault(); accepted=new FormData(visibleCard);
             });
-            chatCard.querySelector('[type=submit]').click();
+            accept.click();
             check(accepted.get('fact')==='fact1' && accepted.get('content')===input.value &&
                   chatCard.action.endsWith('/onboarding/knowledge/setup-note'),'Accept submits only this fact');
             result.textContent = 'PASS';
