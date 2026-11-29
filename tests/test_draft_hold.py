@@ -131,7 +131,9 @@ def test_finishing_onboarding_holds_drafting(monkeypatch):
     from app import knowledge_review
     monkeypatch.setattr(onboarding.knowledge_sample, "current", lambda cfg, knowledge: {"approved": True})
     monkeypatch.setattr(knowledge_review,'load',lambda tid:{'sources':[{'source':'Reviewed facts','content':'Confirmed business facts.'}],'reviews':[]})
-    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
+    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{
+        "agent_name":"Office team","tone":"Professional","sign_off":"Regards",
+        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
     saved = {}
     monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config",
@@ -147,7 +149,9 @@ def test_a_broken_config_write_still_lets_signup_finish(monkeypatch):
     from app import knowledge_review
     monkeypatch.setattr(onboarding.knowledge_sample, "current", lambda cfg, knowledge: {"approved": True})
     monkeypatch.setattr(knowledge_review,'load',lambda tid:{'sources':[{'source':'Reviewed facts','content':'Confirmed business facts.'}],'reviews':[]})
-    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
+    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{
+        "agent_name":"Office team","tone":"Professional","sign_off":"Regards",
+        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
     monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
     def boom(*a, **k):
         raise RuntimeError("write failed")

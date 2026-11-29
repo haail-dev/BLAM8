@@ -207,7 +207,7 @@ def registry():
 
 # Diary discovery stops (reports/diary-discovery-spec-2026-10-24.md, Parts 1–4):
 # answers first, settings after. They stay on the real Diary settings page.
-DISCOVERY = ('diaries', 'diary_fact', 'hours', 'profile')
+DISCOVERY = ('diaries', 'diary_fact', 'hours', 'profile', 'diary_card', 'diary_requirements')
 DIARY_HREF = '/app/diary/settings'
 DIARIES_STOP, HOURS_STOP, PROFILE_STOP = 'diary.discover.diaries', 'diary.ask.hours', 'diary.profile'
 DIARY_TEXT = {
@@ -232,6 +232,18 @@ def discovery_stops(context):
         question='What do you use a diary or calendar for?',
         why='Each one becomes its own diary layer. I’ll ask a few short questions about each before suggesting any settings.',
         href=DIARY_HREF, anchor=None, question_id='diary.list', scopes=['organisation'], required=True)]
+    if (state['guide'].get('diary') or {}).get('cards'):
+        for phase, kind, sid, question_id, prompt in (
+                ('settings', 'diary_card', 'diary.time', 'diary.example', 'How should this diary work?'),
+                ('requirements', 'diary_requirements', 'diary.conditions', 'diary.list',
+                 'What do you need from a customer before confirming a booking in this diary?')):
+            for diary in contract.active_diaries(state):
+                if phase == 'requirements' and not diary.get('takes_bookings'):
+                    continue
+                stops.append(dict(id='diary.' + phase + '.' + diary['id'], kind=kind, substep=sid,
+                    title=diary['label'], question=prompt, diary=diary['id'], question_id=question_id,
+                    scopes=['diary'], href=DIARY_HREF, anchor=None, required=True))
+        return stops
     for diary in contract.active_diaries(state):
         for question in diary_profile.applicable(state, diary['id']):
             spec = contract.question(question)
@@ -262,6 +274,14 @@ def discovery_cursor(state):
     listed = _answer(state, 'diary.list')
     if not listed or listed['state'] == 'unanswered':
         return DIARIES_STOP
+    if (state['guide'].get('diary') or {}).get('cards'):
+        for diary in contract.active_diaries(state):
+            if 'takes_bookings' not in diary:
+                return 'diary.settings.' + diary['id']
+        for diary in contract.active_diaries(state):
+            if diary['takes_bookings'] and 'requirements' not in diary:
+                return 'diary.requirements.' + diary['id']
+        return 'orientation.money'
     for diary in contract.active_diaries(state):
         question = diary_profile.next_question(state, diary['id'])
         if question:
@@ -407,6 +427,8 @@ def steps(context):
             # Discovery replaces the empty-diary orientation and the yes/no time
             # gate: the confirmed profile decides time_occupancy instead.
             result.extend(discovery_stops(context))
+        if sid.startswith('diary.') and (guide.get('diary') or {}).get('cards'):
+            continue
         if sid == 'charges.responsibility':
             result.append(dict(id='orientation.money', kind='orientation', substep=sid, title='Your money',
                 question='Choose how you handle quotes, invoices and payments. Nothing is issued during setup.',
@@ -517,7 +539,7 @@ def steps(context):
     for stop in result:
         if stop['href'].split('#')[0] == '/app/diary/intake':
             stop['href'] = ROUTES['booking_details']
-    if last_diary and not any(s['id'] == 'orientation.diary' for s in result):
+    if last_diary and not (guide.get('diary') or {}).get('cards') and not any(s['id'] == 'orientation.diary' for s in result):
         # The last Diary section was skipped (its capability is off or deferred).
         index = max(i for i, s in enumerate(result) if str(s.get('substep') or '').startswith('diary.')) + 1
         result.insert(index, orientation(context, last_diary))
@@ -667,8 +689,31 @@ def discovery_view(context, guide, stop):
             prefill = dict(value=seed, words=None, source='suggestion')
     if prefill and found and found['state'] == 'answered' and found['value'] == prefill.get('value'):
         prefill = None
-    return dict(
-        diaries=[dict(id=d['id'], label=d['label'], label_provenance=d['label_provenance'])
+    card = None
+    if stop['kind'] in ('diary_card', 'diary_requirements'):
+        from app import services
+        diary = diary_profile.get(state, stop['diary'])
+        stored = diary_profile.values(state, diary['id'])
+        hints = (saved.get('prefills') or {}).get(diary['id'], {})
+        fields = []
+        for key in diary_profile.FIELDS:
+            spec = contract.question(key)
+            hint = (hints.get(key) or {}).get('value')
+            if key == 'diary.example' and not hint:
+                hint = diary.get('example') or diary['seed'].get('service')
+            if key == 'diary.date_source' and not hint:
+                hint = diary['seed'].get('date_source')
+            fields.append(dict(key=key, label=spec['text'], kind=spec['kind'], choices=spec.get('choices'),
+                               value=stored[key], suggestion=hint if not diary_profile.answer(state, diary['id'], key) else None))
+        card = dict(fields=fields, takes_bookings=diary.get('takes_bookings'),
+                    services=services.names(context['cfg'].get('service_types')),
+                    selected_services=diary.get('services', [diary['seed'].get('service')]),
+                    requirements=diary.get('requirements', []),
+                    requirement_suggestions=(saved.get('requirement_suggestions') or {}).get(diary['id'],
+                        ['Customer name', 'Preferred date / time']))
+    return dict(card=card,
+        diaries=[dict(id=d['id'], label=d['label'], label_provenance=d['label_provenance'],
+                      takes_bookings=d.get('takes_bookings'))
                  for d in contract.active_diaries(state)],
         limit=contract.DIARY_LIMIT, suggestions=saved.get('suggestions', []),
         proposed_labels=saved.get('proposed_labels', []),

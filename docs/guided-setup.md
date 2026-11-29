@@ -204,35 +204,26 @@ Set up opens diary discovery. Not needed and Decide later both open Charges and
 payments and record the owner's choice for later review. Returning owners resume
 their saved question.
 
-The Diary settings page uses the assistant composer for custom diary names and
-free-text answers. Owners can select several suggested calendars and add their
-own names in the same step. Fixed answers, such as who confirms booking times,
-save with one tap. The assistant
-can use the owner's business brief, goals, saved services and record dates to
-explain each suggestion. Four kinds of stop precede the settings:
+The Diary guide stays on the settings page through three sections.
 
-1. **Your diaries.** The owner picks suggested diaries or names their own (up to
-   eight). The assistant shows section progress and the heading before each
-   Diary question. Replies scroll inside the conversation so the assistant header
-   and composer stay in place. The form and assistant share the selection. Add my own uses the
-   existing composer and saves a name on the picker. Next beside the composer
-   opens the first question once a diary is selected or named. Owners can ask for
-   help in the composer or defer the whole area at the Diary choice. Each suggestion shows the
-   fact it rests on; suggestions that cite no trusted fact are dropped, and a
-   fallback list uses saved services, record dates and an explicit booking goal
-   when the model is unavailable. A selected service can supply an example entry;
-   a selected record date can suggest how a diary starts. The owner can confirm
-   or change either suggestion.
-2. **Each diary.** A few short questions, skipped when an earlier answer makes
-   them irrelevant: an example, who starts it, the record date it follows, what
-   it takes up and how many at once, how its time is set and how long, whether
-   it repeats, and whether anyone outside the team must agree.
-3. **Hours.** The guide skips working and contact hours when every diary follows a record date.
-   For other uses it asks about hours in 15-minute steps. Overnight hours are refused with their reason.
-4. **Profile.** One plain line per diary with a code-owned support state: ready
-   to set up, shown from records, noted for later (with the reason), not
-   available on this account, or not decided yet. Confirming it replaces the
-   former "Do you need help arranging times?" gate.
+1. **Your diaries.** Select suggested diaries or add names in the assistant composer.
+   Next opens the first selected diary. Suggestions use the business brief, goals,
+   saved services, record dates and the owner's earlier answers.
+2. **Time and availability.** Each diary expands in selection order. Review the
+   suggested values, enter your own settings, or leave a detail for later. Choose
+   whether this diary takes customer bookings. A booking diary can cover several
+   saved services. Each service can be linked to one diary. Next saves the card.
+3. **Booking requirements.** Only diaries that take bookings open for review.
+   The others appear muted. Add a suggested detail or write a requirement on its
+   own line. Next saves requirements for that diary. An empty list is valid.
+   After the last applicable diary the guide continues to Charges.
+
+Named diary requirements are checked when the office assistant handles a booking
+and when a customer books through the portal. A linked service identifies the diary.
+For an unlinked booking the assistant identifies the diary from the conversation
+or asks for clarification. Existing business-wide requirements still apply.
+Accepting diary settings does not activate scheduling. Existing sessions already
+partway through the older question sequence can switch to the cards and keep their answers.
 
 Before asking, the guide reads one shared business picture
 (`src/app/setup_context.py`): confirmed answers, saved and current Knowledge
@@ -251,22 +242,10 @@ message stay a proposal to confirm, a different answer to an answered question
 is offered as a change, and a diary name the owner did not use is offered for
 them to add. Diary answers use their own `diary` scope.
 
-During discovery the form shows the owner's diaries and their answers. Relevant
-native settings open as the questions move on. All Diary settings exposes the
-full editor for the account. A request for a particular setting can open its
-native row with the original settings controls. Time and availability and Booking
-requirements expand inline. Both can be discussed in the current guided thread.
-The checklist saves answers and documents independently of scheduling activation.
-Closing the Diary assistant leaves the current question available on reopening.
-Bulk cancellation is available only outside onboarding.
-Diary descriptions are per diary. Booking settings can be shared across diaries.
-
-After the profile, customer-booking settings appear only for a bookable diary.
-A diary the business arranges gets hours, capacity, resources and slots. Diaries
-that need something not built yet, such as agreement from someone outside the
-team, combined resources, rule-based repeats or a records view of dates, get no
-settings and stay listed with their reason. The diary audit's engine extensions
-remain separate reviewed work.
+The full native settings editor remains available through All Diary settings.
+Shared working hours, resources, scheduling activation and the business-wide intake
+checklist can be configured there. Closing the assistant preserves the current
+saved diary and section.
 
 ## Local verification and release
 

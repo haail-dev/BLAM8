@@ -256,3 +256,49 @@ def profile(state, modules, date_sources=()):
         summary = 'These diaries follow dates in your records.'
     return dict(diaries=lines, hours=summary,
                 hours_state=found['state'] if found else OPEN)
+
+
+def save_card(state, diary, raw, actor, available_services, date_sources):
+    """Confirm the visible fields in dependency order, under the guide's revision check."""
+    from app.onboarding_state import _confirmed_answer
+    if not isinstance(raw, dict) or type(raw.get('takes_bookings')) is not bool:
+        raise ValueError('Choose whether this diary takes customer bookings.')
+    fields = raw.get('fields')
+    if not isinstance(fields, dict) or set(fields) - set(FIELDS):
+        raise ValueError('Review the settings on this diary.')
+    selected = raw.get('services', [])
+    if not isinstance(selected, list) or any(name not in available_services for name in selected):
+        raise ValueError('Choose one of your saved services.')
+    if not raw['takes_bookings'] and selected:
+        raise ValueError('Only a booking diary can be linked to a service.')
+    if any(set(selected).intersection(d.get('services', [])) for d in contract.active_diaries(state)
+           if d['id'] != diary['id']):
+        raise ValueError('One of these services already belongs to another diary.')
+    for key in FIELDS:
+        if key not in applicable(state, diary['id']):
+            continue
+        spec = contract.question(key)
+        value = fields.get(key)
+        if value is not None:
+            value = contract.answer_value(spec, value)
+            if spec['kind'] == 'choice' and value not in choices(state, diary['id'], key):
+                raise ValueError('Choose an available option for ' + spec['text'])
+            if key == 'diary.date_source' and value != 'not_recorded' and value not in [s['id'] for s in date_sources]:
+                raise ValueError('Choose a date from your records.')
+        _confirmed_answer(state, spec, 'diary', diary['id'], 'answered' if value is not None else 'deferred',
+                          value, actor)
+    if not raw['takes_bookings']:
+        diary.pop('requirements', None)
+    diary.update(takes_bookings=raw['takes_bookings'], services=list(dict.fromkeys(selected)))
+    _history(diary, actor, dict(change='review_settings'))
+
+
+def save_requirements(diary, labels, actor):
+    from app import intake
+    fields = intake.clean_fields([dict(label=contract.bounded(label, 60), required=True) for label in labels])
+    if any(intake._norm(f['label']) == intake._norm('_diary_id') for f in fields):
+        raise ValueError('Choose a customer detail instead of the internal diary ID.')
+    if len(fields) != len(labels):
+        raise ValueError('Give each requirement a distinct name.')
+    diary['requirements'] = [f['label'] for f in fields]
+    _history(diary, actor, dict(change='review_requirements'))

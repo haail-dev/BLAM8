@@ -217,3 +217,10 @@
 #diary-native-settings[data-focused] :is(details,section):not(.diary-focused):not(:has(.diary-focused)):not(.diary-focused *){display:none}
 
 [data-time-editor] #scheduling details.group\/row:not([data-time-row]):not(.diary-focused):not(:has(.diary-focused)){display:none}
+
+[data-diary-guide] [hidden]{display:none}
+.diary-summary.diary-muted{color:var(--guided-muted)}
+.diary-card-field,.diary-summary[open]>label,.diary-summary fieldset{display:grid;gap:.35rem;margin-block:.8rem}
+.diary-summary :is(select,textarea,input:not([type=checkbox])){max-width:100%;padding:.35rem .5rem;color:inherit;background:var(--guided-surface);border:1px solid var(--guided-border);border-radius:.4rem}
+.diary-summary textarea{width:100%}
+.diary-summary fieldset label{display:block}

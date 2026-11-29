@@ -23,7 +23,7 @@ VALUE_GUIDE = ('value_json is the JSON text of the value. choice: "we_arrange". 
                'never select one duration to represent them all. hours: {"working": {"mon": ["09:00", "16:00"]}, '
                '"contact_same": true}. short_text or reference: "words". Use "null" when state is not answered.')
 RULES = (
-    'DIARY DISCOVERY. You are learning how this business uses diaries and calendars. Do not propose settings. '
+    'DIARY DISCOVERY. You are learning how this business uses diaries and calendars. Never apply settings. '
     'Use only facts in DIARY CONTEXT and never infer anything from the business type or industry name. '
     'Ask nothing a confirmed fact already answers; offer it for confirmation instead. '
     'Return every answer the owner’s message contains, for any of their diaries, using only the listed question ids '
@@ -179,6 +179,15 @@ async def interpret(tenant_id, stop, text, history, pack, state, *, sections=())
                                                 + [dict(id='not_recorded', label='A date we don’t record yet')], ensure_ascii=False)
               + '\nDIARY CONTEXT: ' + json.dumps(setup_context.model_view(pack, 'diary'), ensure_ascii=False))
     schema = INTERPRET_SCHEMA
+    if stop['kind'] in ('diary_card', 'diary_requirements'):
+        system += ('\nOnly discuss the open diary. Supply suggestions for owner review. Never add a diary here. '
+                   'For a booking requirement, suggest short names for the details the business needs from its customer. '
+                   'Reuse the work described in the context and avoid facts already on file.')
+        if stop['kind'] == 'diary_requirements':
+            schema = dict(schema, required=[*schema['required'], 'requirements'], properties={
+                **schema['properties'], 'requirements': {'type': 'array', 'items': {'type': 'string'}}})
+    else:
+        system += '\nDo not propose settings during diary discovery.'
     if sections:
         schema = dict(schema, required=[*schema['required'], 'diary_sections'], properties={
             **schema['properties'], 'diary_sections': {'type': 'array', 'items': {'type': 'string', 'enum': list(sections)}}})
@@ -243,7 +252,7 @@ def apply(state, stop, data, owner_text, actor, date_sources):
             created.append(label)
         except ValueError as exc:
             problems.append(str(exc))
-    hints_only = stop['kind'] == 'diaries'
+    hints_only = stop['kind'] in ('diaries', 'diary_card')
     acknowledged = {}
     for item in data.get('answers') or []:
         question, status = item.get('question'), item.get('state')

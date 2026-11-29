@@ -34,7 +34,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app import crm, db, llm, portal_chat, portal_data, storage, trace, usage
+from app import crm, db, diary_booking, llm, portal_chat, portal_data, storage, trace, usage
 from app.config import settings
 from app import security as _security
 from app.security import _client_ip, rate_limit
@@ -494,7 +494,7 @@ async def choose_offer(slug: str, body: ChooseOfferRequest) -> dict:
     if "scheduling" not in db.visible_modules(t["id"]):
         return {"error": "unsupported", "message": "Please contact the business to choose a time."}
     session = portal_data.PortalSession(tenant_id=t["id"], business_name=t.get("name") or "",
-        contact=contact, scheduling_on=True,
+        contact=contact, scheduling_on=True, diary_rules=diary_booking.policies(cfg.get("onboarding_state")),
         confirmation_on=cfg.get("portal_booking_confirmation") is not False)
     return await portal_data.choose_held_time(session, body.booking_id)
 
@@ -903,7 +903,7 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
 
     session = portal_data.PortalSession(
         tenant_id=tenant_id, business_name=business_name,
-        scheduling_on=scheduling_on, show_prices=show_prices,
+        scheduling_on=scheduling_on, show_prices=show_prices, diary_rules=diary_booking.policies(cfg.get("onboarding_state")),
         reschedule_mode=reschedule_mode,
         # Absent column / NULL = default ON, same contract as show_prices.
         confirmation_on=(cfg.get("portal_booking_confirmation") is not False),

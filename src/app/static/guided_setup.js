@@ -251,7 +251,7 @@
     document.body.classList.toggle('guided-running',running && !diaryCollapsed);
     arrange();
     var diaryForm=window.Blam8DiaryForm;
-    if(diaryForm)diaryForm.render(running?state:null, running?target():null);
+    if(diaryForm)diaryForm.render(running?state:null, running?target():null, WORDS);
     if(!running)syncNextAvailability();
     if(!hasGuide)return;
     status=el('p',null,'guided-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -517,7 +517,7 @@
     });}
   }
   // ── Diary discovery: answers first, settings after ─────────────────────────
-  var DISCOVERY=['diaries','diary_fact','hours','profile'], suggesting=null, suggestRetried=null, drafting=null;
+  var DISCOVERY=['diaries','diary_fact','hours','profile','diary_card','diary_requirements'], suggesting=null, suggestRetried=null, drafting=null;
   // The first suggestion for a records or booking-requirements page, drafted once by the server
   // from the business's own facts. Its reply joins the conversation and the card loads beside it.
   function requestDraft(stop){
@@ -548,7 +548,7 @@
     try{
       // Suggestions save in the background; a stale revision reloads once and resends the same choice.
       try{state=await send();}catch(e){
-        if(e.status!==409)throw e;
+        if(e.status!==409 || operation==='save_card' || operation==='save_requirements')throw e;
         state=await request('/state');paint();
         if(state.stop.id!==stopId)throw Error('The question changed. Review it before continuing.');
         if(picked.length){
@@ -694,7 +694,7 @@
     var offers=form.offers();
     form.renderChoices(host, diaryAction);
     var next=button('Next',async function(){
-      if(form.ready())await diaryAction('choose',{suggestions:form.selected()});
+      if(form.ready())await diaryAction('choose',{suggestions:form.selected(),cards:true});
     },true);
     next.dataset.diaryNext='';
     placeNext(next,true);
@@ -714,6 +714,30 @@
   function discovery(stop,actions,secondary,placeNext){
     if(!state.discovery)return;
     if(stop.kind==='diaries')return diaries(placeNext);
+    if(state.discovery.card){
+      if(suggesting!==stop.id){
+        suggesting=stop.id;
+        request('/diary/suggest',{revision:state.revision,stop:stop.id,operation:'suggest'})
+          .then(next=>{
+            if(!busy && state.stop.id===stop.id && next.revision===state.revision &&
+               JSON.stringify(state.discovery.card)!==JSON.stringify(next.discovery.card)){
+              state.discovery.card=next.discovery.card;
+              window.Blam8DiaryForm.render(state,null,WORDS);
+            }
+          })
+          .catch(()=>{});
+      }
+      actions.appendChild(button('Review '+stop.title,function(){
+        document.body.classList.add('guided-page-expanded');sheet(null);fit();
+        const card=document.querySelector('[data-diary-list] details[open]');
+        if(card){card.querySelector('summary').focus();card.scrollIntoView({block:'nearest'});}
+      }));
+      placeNext(button('Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
+      return;
+    }
+    if(state.discovery.diaries.length){
+      actions.appendChild(button('Review one diary at a time',()=>diaryAction('review_cards')));
+    }
     if(stop.kind==='profile')return profile(actions,secondary);
     prefillBox(stop);currentAnswer(stop);
     if(state.discovery.prefill && state.discovery.prefill.value!=null)return;
