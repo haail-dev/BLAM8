@@ -358,11 +358,12 @@ until the owner saves. Accepting a proposal shows the saved items collapsed.
 
 The Diary handoff opens a choice in the assistant. On mobile the page stays
 visible above the conversation. Closing the assistant reveals the form controls.
-Set up opens Documents and responsibilities. Choose quotes, invoices or payment
+The three choices appear below the question in the conversation. After a choice is saved from chat or the form, its question and selected option appear in the conversation history.
+Set up in BLAM8 opens Documents and responsibilities. Choose quotes, invoices or payment
 tracking, then choose Track only or Draft for my approval. The page and chat
 share the selections and Next saves the business's live permission.
 
-Leave money out skips the three money sections and pauses customer-facing
+Handle outside BLAM8 skips the three money sections and pauses customer-facing
 financial drafting, automatic quotes, deposit and balance requests, and
 financial reminders. Decide later skips onboarding while preserving the current
 live choice. Existing financial records, issued documents and payment links

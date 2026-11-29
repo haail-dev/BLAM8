@@ -1294,6 +1294,10 @@ def apply_group_choice(context, state, stop, choice, user_id):
         state.setdefault('money_assistance', {})['mode'] = 'off'
     progress['decisions'][stop['id']] = choice
     _move(context, state, stop, 1, user_id)
+    if stop['id'] == guide.MONEY_CHOICE:
+        options = dict(stop['options'])
+        progress['money_selection'] = dict(revision=state['revision'] + 1, next_stop=progress['current'],
+            step=stop['id'], question=stop['question'], choices=list(options.values()), answer=options[choice])
 
 
 def apply_guide_choice(context, state, stop, choice, user_id):
@@ -1397,13 +1401,16 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
                           'Draft for my approval prepares messages for you to check before sending. Choose Next to save.')
     if stop['id'] == guide.MONEY_CHOICE:
         words = body.question.strip().rstrip('.!').strip().casefold()
-        choice = {'set up':'needed', 'yes':'needed', 'leave money out':'off', 'no':'off', 'decide later':'deferred'}.get(words)
+        choices = {label.casefold(): value for value, label in stop['options']}
+        choices.update({'set up': 'needed', 'yes': 'needed', 'leave money out': 'off', 'no': 'off'})
+        choice = choices.get(words)
         if choice:
             output = action(Action(revision=body.revision, stop=stop['id'], operation='relevance', choice=choice), request, ctx)
             return dict(**output, reply='Choice saved.', guide_advanced=True, fallback=False)
         return dict(**guide.describe(context), guide_advanced=False, fallback=False,
-                    reply='Set up lets you choose what BLAM8 tracks and drafts. Leave money out pauses financial '
-                          'messages and follow-ups. Decide later keeps your current settings.')
+                    reply='Set up in BLAM8 lets you choose what to track and which drafts to review. '
+                          'Handle outside BLAM8 leaves financial messages and follow-ups to you. '
+                          'Decide later keeps your current settings.')
     if stop['kind'] in ('relevance', 'need'):
         choice = {'yes': 'needed', 'needed': 'needed', 'no': 'off', 'not needed': 'off',
                   'decide later': 'deferred'}.get(body.question.strip().rstrip('.!').strip().casefold())

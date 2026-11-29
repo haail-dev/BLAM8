@@ -432,10 +432,17 @@
           native.requestSubmit();
         },true),true);
       }
+    }else if(stop.id==='orientation.money'){
+      const options=el('div',null,'guided-actions');
+      options.dataset.moneyOptions='';
+      stop.options.forEach(([value,label])=>{
+        options.appendChild(button(label,()=>action('relevance',value)));
+      });
+      host.appendChild(options);
     }else if(stop.options){
       stop.options.forEach(function(option){
         var setup = option[0] === 'needed';
-        actions.appendChild(button(setup && stop.id!=='orientation.money' ? 'Set up' : option[1],function(){action('relevance',option[0]);},setup));
+        actions.appendChild(button(setup ? 'Set up' : option[1],function(){action('relevance',option[0]);},setup));
       });
     }else if(progressView){
       progressPicker.mount(host);
@@ -964,10 +971,14 @@
       if(active() && state.stop)return state.stop.id;
       return document.querySelector('[data-guided-intro]') ? 'intro' : '';
     },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,scrollToReply:scrollToReply,followCurrentStop:navigate,pause:function(){return action('pause');},
-    attach:function(cards,open){panel=cards;opener=open;Promise.all([api.ready,
+    attach:function(cards,open,recordSelection){panel=cards;opener=open;Promise.all([api.ready,
       window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){
       if(window.Blam8DiaryForm && state?.guide?.status==='paused' && state.stop?.substep?.startsWith('diary.')){
         return action('resume');
+      }
+      const selection=state?.guide?.money_selection;
+      if(selection && selection.next_stop===state.stop.id && state.stop.href.split('#')[0]===location.pathname){
+        recordSelection(selection);
       }
       paint();cards.paint();resumeLocation();
     });},

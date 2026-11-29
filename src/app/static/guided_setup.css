@@ -233,7 +233,7 @@
 .diary-guide-action[data-requirement][aria-pressed=true]{background:#244fc9;border-color:#244fc9;color:white}
 .diary-guide-action[data-requirement][aria-pressed=true]::before{content:'✓ ';white-space:pre}
 @media(max-width:767px){
-  body.guided-running:has(#bc-panel:not(.hidden)):has(.guided-navigation button,.guided-question [data-money-fields]) :is([data-money-choice],[data-money-preferences]) form{display:none}
+  body.guided-running:has(#bc-panel:not(.hidden)):has(.guided-question [data-money-options] button,.guided-question [data-money-fields]) :is([data-money-choice],[data-money-preferences]) form{display:none}
 }
 .diary-chat-suggestions[hidden]{display:none}
 .diary-summary.diary-muted{color:var(--guided-muted)}
