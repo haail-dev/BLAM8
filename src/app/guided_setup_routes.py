@@ -296,14 +296,17 @@ def field_picker_context(ctx, body):
 
 @router.post('/field-options', dependencies=[Depends(require_csrf_header)])
 async def field_options(body: FieldPickerRequest, ctx: TenantCtx = Depends(require_onboarded)):
-    from app import record_field_picker, setup_draft, setup_forms
+    from app import record_field_picker, setup_draft, setup_forms, setup_field_suggestions
     context, current = field_picker_context(ctx, body)
     snapshot = setup_forms.load(ctx, 'crm_fields')
     existing = {entity: [f['label'] for f in snapshot['definitions'] if f['entity'] == entity]
                 for entity in record_field_picker.ENTITIES}
     existing['related'] = current['saved']
     pack = setup_context.build(_with_knowledge(ctx, context))
-    return dict(options=await setup_draft.record_field_options(ctx.tenant_id, pack, current, existing))
+    return dict(options=await setup_field_suggestions.options(
+        ctx.tenant_id, record_field_picker.STOP + ':' + current['group'],
+        setup_draft.field_options_identity(pack, current, existing),
+        lambda: setup_draft.record_field_options(ctx.tenant_id, pack, current, existing)))
 
 
 @router.post('/record-fields', dependencies=[Depends(require_csrf_header)])

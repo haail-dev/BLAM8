@@ -63,6 +63,40 @@ unchanged default privileges in disposable PostgreSQL.
 
 ## Local evidence
 
+### Durable field suggestions
+
+Apply `20261130172502_setup_field_suggestions.sql` before deploying the
+field-options reuse change. This additive migration creates a private,
+tenant-scoped suggestion store; it changes no answers, settings, cards or
+existing operation receipts. Its table has RLS and its SECURITY INVOKER functions
+and table privileges allow only service_role, including under direct browser-role
+default grants. No feature activation is required.
+
+Successful field options, including empty results, are reused for the same
+scoped question and relevant model input. The identity includes the record,
+trusted/truncated signals actually supplied to the model, existing fields,
+prompt, model and validation version. UI/workspace revisions are not inputs;
+their existing stale-request checks still run before reuse. Selecting, editing
+and accepting fields continue through their existing settings save.
+
+A unique database claim precedes generation across requests/processes. Another
+request sees an unavailable/still-preparing result while that claim is pending;
+after success it reuses the result. Failed or unconfirmed claims are not taken
+over automatically, so reload cannot repeat uncertain paid work. Manual field
+entry remains available. Do not delete a claim to retry an uncertain generation.
+A lost result-write response is checked against the original claim and exact
+result before returning success. Input changes create a different identity.
+
+Roll back application code before the paired rollback SQL. Removing this store
+discards suggestion reuse and may permit future regeneration, but preserves
+accepted fields and operation receipts. Results/claims remain until tenant
+deletion (cascade); there is no automatic expiry or retry.
+
+Local guards: `test_setup_field_suggestions.py` and the native field-picker
+reload/navigation/selection and empty/failure replays. Record-type and progress
+option routes still have document-local reuse only; they are outside this
+field-options fix. No live recovery or deployment is claimed here.
+
 Record types can be accepted with no details, matching the native record picker.
 Names, cardinality, stable identities and limits are still validated; existing
 fields are preserved and new details remain a separate review. A legacy pending

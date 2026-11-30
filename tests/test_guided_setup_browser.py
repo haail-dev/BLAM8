@@ -48,6 +48,11 @@ def test_progress_poll_during_save_does_not_start_next_question(guide_journey,mo
     run_browser(guide_journey,monkeypatch,tmp_path,940,844,'light','handoff_assistant',race=race)
 
 
+@pytest.mark.parametrize('area', ['field_empty', 'field_failure'])
+def test_field_suggestion_empty_and_failure_survive_reload(guide_journey,monkeypatch,tmp_path,area):
+    run_browser(guide_journey,monkeypatch,tmp_path,940,844,'light',area)
+
+
 @pytest.mark.parametrize('width,height', [(959,953),(390,844)])
 def test_two_diary_reply_keeps_dock_in_place(guide_journey,monkeypatch,tmp_path,width,height):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,'dark','two_diaries')
@@ -68,6 +73,7 @@ def test_recovery_first_paint_and_no_automatic_model_call(guide_journey,monkeypa
 
 def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
     progress_calls=[]
+    field_calls=[]
     if area.startswith('handoff'):
         from app import onboarding, onboarding_state, onboarding_routes
         from copy import deepcopy
@@ -222,6 +228,17 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             reminder=next(line for line in j.row('tenant_config',j.tenant)['setup_cards']['crm_settings']['lines'] if line['name']=='setting')
             accept_current(j,'crm_settings',[reminder['id']])
             assert j.state()['guide']['current']=='crm_settings/stage'
+    elif area in ('field_empty','field_failure'):
+        from app import setup_draft
+        j.move('relevance.records.information')
+        path='/app/crm/fields';view=dashboard.crm_fields_page
+        proposed=[]
+        async def fields(*args):
+            field_calls.append(area)
+            if area=='field_failure':
+                raise RuntimeError('synthetic suggestion failure')
+            return dict(contact=[],company=[],deal=[])
+        monkeypatch.setattr(setup_draft,'record_field_options',fields)
     elif area=='picker':
         from app import setup_draft
         monkeypatch.setattr(db, 'get_member', lambda *args: {'role': 'owner'})
@@ -230,6 +247,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             return [dict(label=label, reason='Keep details for each one.') for label in ('Site', 'Unit')]
         monkeypatch.setattr(setup_draft,'record_type_options',options)
         async def field_options(tenant, pack, current, existing):
+            field_calls.append(current['label'])
             label = {'Site': 'Access point', 'Equipment': 'Serial number'}[current['label']]
             return {'related': [dict(label=label, origin='inferred')],
                     'contact': [] if existing['contact'] else [dict(label='Phone number', origin='common')]}
@@ -300,7 +318,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
     monkeypatch.setattr(sync.settings,'device_sync_enabled',True)
     class Combined(Store):
         def rpc(self,name,args):
-            if name in ('save_onboarding_state','change_setup_card','read_setup_cards','read_onboarding_operation'):return j.rpc.rpc(name,args)
+            if name in ('save_onboarding_state','change_setup_card','read_setup_cards','read_onboarding_operation',
+                        'claim_setup_field_options','finish_setup_field_options'):return j.rpc.rpc(name,args)
             return super().rpc(name,args)
     monkeypatch.setattr(db,'db',lambda:Combined(((j.rpc.driver,j.rpc.dsn),j.tenant,user)))
     if area=='recovery_transcript':
@@ -477,12 +496,18 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             assert saved==[('Booked',),('Declined',),('New enquiry',),('Quote sent',)]
             assert j.state()['guide']['decisions']['crm_settings/stage']=='applied'
         elif area=='picker':
+            assert field_calls==['Site','Equipment']
             saved=j.query('select label from requirement_groups where tenant_id=%s order by display_order',j.tenant,all=True)
             assert saved==[('Site',),('Equipment',)]
             related=j.query('select label,fields from requirement_groups where tenant_id=%s order by display_order',j.tenant,all=True)
             assert [(name,[f['label'] for f in fields]) for name,fields in related]==[('Site',['Access point']),('Equipment',['Asset tag'])]
             assert j.query('select entity,label,probe_behaviour,required from crm_field_definitions where tenant_id=%s',j.tenant,all=True)==[('contact','Phone number','passive',False)]
             assert j.state()['guide']['current']=='relevance.records.progress'
+        elif area in ('field_empty','field_failure'):
+            assert field_calls==[area]
+            saved=j.query('select count(*) from crm_field_definitions where tenant_id=%s',j.tenant)
+            assert saved==(0,)
+            assert j.state()['guide']['current']=='relevance.records.information'
         elif area in ('records_empty','recovery_reload','recovery_transcript','recovery_loading_failure','recovery_draft_failure'):
             saved=j.query('select label,cardinality,fields from requirement_groups where tenant_id=%s order by label',j.tenant,all=True)
             if area in ('recovery_loading_failure','recovery_draft_failure'):
@@ -524,5 +549,6 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
         receipts=j.query('select id,channel,started_at,response is null,response->>\'status\' from device_sync_operations where tenant_id=%s order by started_at',j.tenant,all=True)
         (tmp_path/'operation-receipts.json').write_text(json.dumps(receipts,default=str,indent=2),encoding='utf-8')
         (tmp_path/'progress-model-calls.json').write_text(json.dumps(progress_calls,indent=2),encoding='utf-8')
+        (tmp_path/'field-model-calls.json').write_text(json.dumps(field_calls,indent=2),encoding='utf-8')
         server.shutdown();server.server_close();worker.join(timeout=5)
         for route in page_routes:app.router.routes.remove(route)

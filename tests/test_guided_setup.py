@@ -20,6 +20,7 @@ def seed_reviewed_voice(j):
 def guide_journey(journey, monkeypatch):
     j=journey
     j.execute((__import__('pathlib').Path(__file__).resolve().parents[1]/'db/migrations/20261023_guided_setup.sql').read_text())
+    j.execute((__import__('pathlib').Path(__file__).resolve().parents[1]/'db/migrations/20261130172502_setup_field_suggestions.sql').read_text())
     monkeypatch.setattr(routes,'require_manager',lambda ctx:None)
     monkeypatch.setattr(db,'get_tenant',lambda *a,**k:{'name':'Example business'})
     monkeypatch.setattr(db,'active_modules',lambda *a,**k:{'scheduling','crm'})
