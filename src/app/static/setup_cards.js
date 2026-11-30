@@ -226,6 +226,35 @@
     if (this.mode && !this.pending(this.mode).length) this.mode = null;
     this.tray.replaceChildren(); this.tray.hidden = !this.mode || this.waiting;
     if (this.mode) this.paintTray();
+    var progressForm=document.querySelector('#progress-picker[data-phase="review"] [data-progress-view]');
+    if(progressForm){
+      progressForm.replaceChildren();
+      const group=this.pending('suggested').filter(item=>item.card.page==='crm_settings');
+      const stages=this.data.views.crm_settings;
+      if(group.length && stages){
+        const first=group[0].line;
+        progressForm.appendChild(node('h2',first.name==='stage'?'Pipeline stages':'Follow-up reminders'));
+        const box=node('div',null,'record-options record-options-card');
+        group.forEach(function(item){
+          const field=item.line.fields;
+          const label=node('label');
+          const toggle=node('input');toggle.type='checkbox';toggle.checked=true;
+          toggle.disabled=true;
+          label.className='guided-proposed-row';
+          label.append(toggle,field.name || 'Flag after '+field.value+' days without activity');
+          box.appendChild(label);
+        });
+        progressForm.append(box,node('p','Proposed changes. Review them before saving.'));
+        const apply=this.tray.querySelector('.bc-setup-accept');
+        if(apply)progressForm.appendChild(button('Accept changes',()=>apply.click()));
+      }else{
+        const native=document.getElementById('native-crm-settings');
+        const quiet=window.Blam8GuidedSetup.currentStop().includes('quiet_days');
+        progressForm.appendChild(node('h2',quiet?'Follow-up reminders':'Pipeline stages'));
+        const values=quiet?[native.querySelector('[name=quiet_days]')?.value]:Array.from(native.querySelectorAll('[data-stage-row] [name=name]'),input=>input.value);
+        values.filter(Boolean).forEach(value=>progressForm.appendChild(node('p',quiet?'Flag after '+value+' days without activity':value)));
+      }
+    }
     pendingRows(this.data.cards, document.querySelector('[data-pending-contact-fields]'), 'crm_fields', ['contact_field'], 'Suggested contact fields', contactFieldSummary);
     pendingRows(this.data.cards, document.querySelector('[data-pending-stages]'), 'crm_settings', ['stage'], 'Suggested pipeline stages', function(fields){
       return [fields.name, fields.stage_type].filter(Boolean).join(' · ');
@@ -297,6 +326,22 @@
       if (canAccept) {
         const apply=button("Accept changes", function () { self.accept(card, visible, groupPreview); });
         apply.className='bc-setup-accept';
+        if(groupPreview.initial_invoice){
+          const first=groupPreview.initial_invoice;
+          const notes=node('div',null,'bc-setup-line');
+          notes.appendChild(node('strong','First invoice settings'));
+          notes.appendChild(node('p','These settings will be saved with your deposit choices.'));
+          const labels={default_quote_valid_days:'Quote validity (days)',payment_terms:'Payment terms',
+            show_business_details:'Show business details',show_payment_terms:'Show payment terms',
+            show_vat:'Show VAT',vat_rate:'VAT rate (%)'};
+          Object.entries(first).forEach(([key,value])=>notes.appendChild(node('p',labels[key]+': '+valueText(value))));
+          const label=node('label'), consent=node('input');
+          consent.type='checkbox';apply.disabled=true;
+          consent.onchange=()=>{apply.disabled=!consent.checked;};
+          label.append(consent,' Use these invoice settings');
+          notes.appendChild(label);
+          section.appendChild(notes);
+        }
         section.appendChild(apply);
       }
       self.tray.appendChild(section);
@@ -322,6 +367,13 @@
         detail.appendChild(node('p',line.display));
         row.appendChild(detail);
       }
+    }else if(card.page==='crm_settings' && document.querySelector('#progress-picker[data-phase="review"]')){
+      const fields=effective?.fields || line.fields;
+      const label=node('label'), check=node('input');
+      check.type='checkbox';check.checked=true;
+      check.disabled=true;
+      label.append(check,' '+(line.name==='stage'?fields.name:line.display));
+      row.appendChild(label);
     }else row.appendChild(node("p", effective ? effective.display : line.display));
     if (effective) (effective.notes || []).forEach(function (note) { row.appendChild(node("p", note)); });
     if (effective) {
@@ -361,7 +413,7 @@
     if (!this.onPage(card.page) && (this.mode === "held" || (preview && preview.error && !grouped))) {
       var link = node("a", "Open page"); link.href = view.href; actions.appendChild(link);
     }
-    if (!hasGroupAccept && this.mode === "suggested" && preview && !preview.error) actions.appendChild(button("Accept", function () { self.accept(card, [line.id], preview); }));
+    if (!hasGroupAccept && this.mode === "suggested" && preview && !preview.error && !preview.initial_invoice) actions.appendChild(button("Accept", function () { self.accept(card, [line.id], preview); }));
     row.appendChild(actions); return row;
   };
   Panel.prototype.mutate = async function (card, action, body) {
@@ -374,7 +426,9 @@
       if (action === "/accept") {
         var reloading = this.onPage(card.page);
         this.onApplied(result.card, reloading);
-        if (reloading) {
+        if (reloading && card.page==='crm_settings' && document.querySelector('#progress-picker[data-phase="review"]')){
+          await window.Blam8ProgressPicker.refreshSaved();
+        }else if (reloading) {
           window.location.reload();
           return;
         }
@@ -395,7 +449,7 @@
     } finally { this.busy = false; }
   };
   Panel.prototype.accept = function (card, ids, preview) {
-    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version });
+    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version, initial_invoice: preview.initial_invoice });
   };
   Panel.prototype.edit = function (row, card, line, effective) {
     if (this.editing || this.busy || this.stale) return;

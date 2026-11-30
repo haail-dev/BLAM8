@@ -49,7 +49,18 @@ def describe(fields):
     return SPECS[fields['key']]['label'] + ': ' + (text or 'Empty')
 
 
-def patch(card, ids, snapshot):
+def first_deposit_settings(card, ids, snapshot):
+    if card['page'] != 'invoice_settings' or snapshot:
+        return None
+    selected = [line for line in card['lines'] if line['id'] in ids]
+    if not selected or any(line['name'] != 'setting' or line['fields'].get('key') not in
+                           ('default_deposit_percent', 'deposit_on_confirm') for line in selected):
+        return None
+    from app import invoice_config
+    return {key: invoice_config.DEFAULTS[key] for key in sorted(REQUIRED_NEW)}
+
+
+def patch(card, ids, snapshot, *, initial=None):
     from app.setup_cards import Invalid, PENDING
     if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
         raise Invalid('Choose distinct pending lines.')
@@ -58,6 +69,12 @@ def patch(card, ids, snapshot):
         raise Invalid('A selected line is no longer pending.')
     before = {k: v for k, v in (snapshot or {}).items() if k != '_setup_scheduling'}
     result = deepcopy(before)
+    if initial is not None:
+        allowed = first_deposit_settings(card, ids, snapshot)
+        if allowed is None or initial != allowed or any(
+                isinstance(initial[k], bool) != isinstance(v, bool) for k, v in allowed.items()):
+            raise Invalid('Review the current invoice settings before accepting.')
+        result.update(allowed)
     changed, keys, receipts = set(), set(), []
     packages = [r for r in selected if r['name'] == 'package']
     if packages:
@@ -88,6 +105,9 @@ def patch(card, ids, snapshot):
         changed.add(path[0])
         receipts.append(dict(id=line['id'], name='setting', fields=fields,
                              before={'value': read(before, key)}, after={'value': value}))
+    if initial is not None:
+        changed.update(initial)
+        keys.update(initial)
     if not before and not REQUIRED_NEW <= keys:
         raise Invalid('First choose the required invoice settings: ' + ', '.join(sorted(REQUIRED_NEW - keys)) + '.')
     if result.get('show_vat') and keys & {'show_vat', 'vat_rate', 'prices_include_vat'}:

@@ -32,6 +32,7 @@ class Selection(BaseModel):
 
 
 class AcceptRequest(Selection):
+    initial_invoice: dict | None = None
     settings_version: str = Field(min_length=64, max_length=64)
 
 
@@ -131,12 +132,16 @@ def _snapshot(page, cfg, ctx, groups=None, card=None):
 
 
 def _preview(card, ids, cfg):
-    _, changes = cards.acceptance_patch(card, ids, cfg)
+    initial = setup_card_invoices.first_deposit_settings(card, ids, cfg)
+    if initial is None:
+        _, changes = cards.acceptance_patch(card, ids, cfg)
+    else:
+        _, changes = setup_card_invoices.patch(card, ids, cfg, initial=initial)
     for change in changes:
         if "fields" not in change:
             change["fields"] = setup_rows.parse(card["page"], change["name"], cards._named(change["name"], change["after"]))["fields"]
         change["display"] = setup_rows.describe(card["page"], change["name"], change["fields"])
-    return {"settings_version": _version(cfg), "changes": changes}
+    return {"settings_version": _version(cfg), "changes": changes, **({"initial_invoice": initial} if initial is not None else {})}
 
 
 @router.get("")
@@ -242,7 +247,7 @@ def accept_card(page: str, body: AcceptRequest, ctx: TenantCtx = Depends(require
         current, cfg = _selected(page, body, ctx)
         if _version(cfg) != body.settings_version:
             raise cards.Stale("Saved settings changed since the preview. Review the new changes first.")
-        card, patch = cards.accept(current, body.revision, str(uuid4()), body.ids, cfg, actor=ctx.user_id)
+        card, patch = cards.accept(current, body.revision, str(uuid4()), body.ids, cfg, actor=ctx.user_id, initial_invoice=body.initial_invoice)
         if page == 'dependants' and patch.get('definitions'):
             if 'crm' not in db.visible_modules(ctx.tenant_id, client=ctx.client):
                 raise HTTPException(404, 'CRM is not available for this account.')

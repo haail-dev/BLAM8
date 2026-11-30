@@ -3,7 +3,7 @@
   'use strict';
   const root = document.getElementById('progress-picker');
   if (!root) return;
-  const snapshot = JSON.parse(root.dataset.snapshot);
+  let snapshot = JSON.parse(root.dataset.snapshot);
   const form = root.querySelector('[data-progress-view]');
   let phase, revision, send, chat, rows, days, suggestion, message, ticket, busy = false;
   const views = () => [form, chat].filter(view => view?.isConnected);
@@ -16,7 +16,7 @@
   const secondaryLabel = () => phase === 'quiet' ? 'Keep current setting' : 'Not needed';
 
   function sync() {
-    if (!phase) return;
+    if (!phase || phase==='review') return;
     const chosen = selected();
     const ready = phase === 'quiet' ? /^\d+$/.test(days) && Number(days) >= 1 && Number(days) <= 365 :
       (snapshot.stages.length || chosen.length) && chosen.every(row => row.label.trim());
@@ -122,10 +122,17 @@
     revision = currentRevision;
     send = request;
     root.hidden = !value;
+    root.dataset.phase=value || '';
+    root.querySelector('.field-picker-actions').hidden=value==='review';
     if (value === phase) return;
     phase = value;
     ticket = {};
     if (!phase) return;
+    if (phase==='review') {
+      chat=null;
+      form.replaceChildren();
+      return;
+    }
     const current = ticket;
     days = snapshot.quiet_days == null ? '' : String(snapshot.quiet_days);
     rows = [];
@@ -175,7 +182,22 @@
   root.querySelectorAll('[data-progress-choice]').forEach(button => {
     button.onclick = () => submit(button.dataset.progressChoice);
   });
-  window.Blam8ProgressPicker = {show, sync, submit, secondaryLabel, mount(host) {
+  async function refreshSaved(){
+    // Refresh only the confirmed CRM settings and their concurrency snapshot.
+    const response=await fetch(location.pathname,{cache:'no-store'});
+    if(!response.ok)throw Error('Could not load the saved CRM settings.');
+    const doc=new DOMParser().parseFromString(await response.text(),'text/html');
+    const picker=doc.getElementById('progress-picker');
+    const native=doc.getElementById('native-crm-settings');
+    if(!picker || !native)throw Error('Reload to view the saved CRM settings.');
+    snapshot=JSON.parse(picker.dataset.snapshot);
+    root.dataset.snapshot=picker.dataset.snapshot;
+    root.dataset.defaultDays=picker.dataset.defaultDays;
+    document.getElementById('native-crm-settings').replaceWith(native);
+    document.dispatchEvent(new Event('live:swap'));
+    phase=null;
+  }
+  window.Blam8ProgressPicker = {show, sync, submit, secondaryLabel, refreshSaved, mount(host) {
     chat = node('div');
     chat.className = 'progress-picker-view';
     host.append(chat);

@@ -32,7 +32,7 @@ def test_real_diary_projections_edits_accept_and_device_restore(guide_journey,mo
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,'diary')
 
 
-@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records_resume',959,1039,'dark'),('records_incomplete',959,1039,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
+@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records_resume',959,1039,'dark'),('records_incomplete',959,1039,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('deposit_resume',959,1039,'dark'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
 def test_records_and_charges_real_native_decision_journeys(guide_journey,monkeypatch,tmp_path,area,width,height,theme):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,area)
 
@@ -175,6 +175,23 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         path='/app/crm/fields';view=dashboard.crm_fields_page
         proposed=change('crm_fields',0,[dict(name='contact_field',fields=dict(label='Phone number',
             required=False,probe_behaviour='passive',staff_can_see=False))])
+    elif area=='deposit_resume':
+        from tests.test_guided_setup import turn
+        from app import onboarding_state
+        from copy import deepcopy
+        path='/app/invoices/settings';view=dashboard.invoice_settings_view
+        stop='invoice_settings/default_deposit_percent'
+        j.move(stop)
+        proposed=change('invoice_settings',0,[dict(fields=dict(key='default_deposit_percent',value=None)),
+                                               dict(fields=dict(key='deposit_on_confirm',value=False))])
+        model(monkeypatch,proposed)
+        turn(j,'Leave the deposit percentage blank and switch off deposits on confirmation.')
+        j.move('explain.'+stop)
+        context=onboarding_state.load(j.ctx)
+        state=deepcopy(context['state'])
+        state['guide']['decisions'][stop]='deferred'
+        onboarding_state.save(j.ctx,context['state'],state)
+        proposed=[]
     elif area in ('pipeline','held_pipeline'):
         j.move('relevance.records.progress')
         path='/app/crm/settings';view=dashboard.crm_settings_page
@@ -413,6 +430,12 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         elif area=='records':
             saved=j.query('select to_jsonb(g) from requirement_groups g where tenant_id=%s',j.tenant,all=True)
             assert len(saved)==1 and saved[0][0]['fields'][0]['label']=='Owner reference'
+        elif area=='deposit_resume':
+            saved=j.row('invoice_settings',j.tenant)
+            assert saved['extras']['deposit_on_confirm'] is False
+            assert saved['default_deposit_percent'] is None
+            assert saved['show_vat'] is False and saved['payment_terms']==''
+            assert j.state()['guide']['decisions']['invoice_settings/default_deposit_percent']=='applied'
         elif area=='knowledge_conflict':
             saved=j.row('invoice_settings',j.tenant)
             assert saved['payment_terms']=='Before work begins'

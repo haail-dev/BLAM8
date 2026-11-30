@@ -58,7 +58,7 @@ EXPLANATIONS = {
     'field': 'This detail is collected by this editor. Its requirement and collection rules determine when it is requested; leaving a suggestion keeps the existing fields.',
     'group': 'This defines the kind of related record you track. Naming a kind does not make every person or booking require one.',
     'payment_terms': 'These terms appear on the documents you issue. They do not collect a payment or authorise a charge.',
-    'default_deposit_percent': 'This is the proposed deposit percentage. Its confirmation rule is reviewed separately; this walkthrough takes no payment.',
+    'default_deposit_percent': 'Review the deposit percentage and whether to request it on booking confirmation.',
 }
 
 
@@ -198,6 +198,8 @@ def registry():
         result['diary_settings/service'].update(substep='diary.activities', title='The activities you arrange',
             question='Which activities should the diary handle? We can review their duration, timing and resource needs together.')
     for stop in result.values():
+        if stop.get('need') == 'credit_cancellation':
+            stop['substep'] = 'charges.terms'
         if len(stop['catalogue']) == 1:
             stop['description'] = EXPLANATIONS.get(stop['id'].split('/', 1)[1])
         elif stop['why'] and not stop['why'].startswith('The owner '):
@@ -461,6 +463,8 @@ def steps(context):
         if state['capabilities'].get(sub['capability']) in ('off', 'deferred'):
             continue
         candidates = [deepcopy(s) for s in rows.values() if s['substep'] == sid]
+        if sid == 'charges.terms':
+            candidates.sort(key=lambda candidate: candidate.get('need') == 'credit_cancellation')
         if sid == 'records.progress' and guide.get('stages_first'):
             candidates.sort(key=lambda candidate: candidate['id'] != 'crm_settings/stage')
         question_specs = list(contract.QUESTIONS.values()) + [q for identity, q in state.get('routed_questions', {}).items()
@@ -487,9 +491,17 @@ def steps(context):
                 continue
             need=stop.get('need')
             if need:
+                # Credit rules are relevant once prepaid balances have been chosen.
+                if (need == 'credit_cancellation' and not (guide.get('needs', {}).get('packages')
+                        or state['needs'].get('packages') or ((context.get('invoice') or {}).get('extras') or {}).get('packages')
+                        or guide.get('needs', {}).get(need) or state['needs'].get(need))
+                        and guide['current'] not in ('need.' + need, stop['id'])
+                        and stop['id'] not in guide['pending']):
+                    continue
                 if need not in seen_needs:
                     filtered.append(dict(id='need.'+need,kind='need',need=need,substep=sid,title=sub['label'],
-                        question=OPTIONAL[need],href=stop['href'],anchor=None,required=True))
+                        question=OPTIONAL[need],href=ROUTES['invoice_settings'] if need=='credit_cancellation' else stop['href'],
+                        anchor=None,required=True))
                     seen_needs.add(need)
                 selected=state['needs'].get(need) if need in contract.NEEDS else guide.get('needs',{}).get(need)
                 if selected is not True:
@@ -518,7 +530,7 @@ def steps(context):
                     explanation_id='explain.'+(stop['id']+':'+key if identity!=stop['id'] and identity in rows else identity)
                     # A resolved card already shows its outcome. Preserve only an
                     # explanation the owner is currently reading so resume is stable.
-                    if stop['decision'] in ('applied', 'partial', 'cancelled') and guide['current'] != explanation_id:
+                    if stop['decision'] in ('applied', 'partial', 'cancelled', 'deferred', 'not_applicable') and guide['current'] != explanation_id:
                         continue
                     if entry['name'] == 'setting' and 'setting.'+entry['page']+'.'+key not in represented and guide['current']!=explanation_id:
                         continue
@@ -631,7 +643,7 @@ def progress_picker_phase(context):
         return None
     if stop == 'relevance.records.progress':
         return 'stages'
-    if progress.get('progress_picker'):
+    if progress.get('progress_picker') and progress['decisions'].get(stop) not in ('applied', 'partial', 'reviewed_unchanged'):
         return 'quiet'
 
 

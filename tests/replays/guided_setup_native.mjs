@@ -60,6 +60,17 @@ async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+ if(area==='deposit_resume'){
+   await until('document.querySelector(".bc-setup-tray .bc-setup-accept")?.checkVisibility()');
+   assert(await evaluate('document.querySelector(".bc-setup-accept").disabled'));
+   assert(await evaluate('document.querySelector("[name=deposit_on_confirm][data-proposed]")?.checked===false'));
+   await click('.bc-setup-tray label input[type=checkbox]');
+   await button('Accept changes');
+   await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("#bc-form .guided-composer-next[aria-disabled=false]") && !document.querySelector("[name=deposit_on_confirm]").checked');
+   await click('#bc-form .guided-composer-next');
+   await until('window.Blam8GuidedSetup?.currentStop() && !Blam8GuidedSetup.currentStop().includes("default_deposit_percent")');
+   return;
+ }
  if(area==='two_diaries'){
    await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-diary-offer]")');
    assert(await evaluate('!document.querySelector(".guided-navigation").checkVisibility()'));
@@ -543,17 +554,18 @@ try{
        (line.compareDocumentPosition(accept) & Node.DOCUMENT_POSITION_FOLLOWING) &&
        ['Edit','Leave'].every(text => [...line.querySelectorAll('button')].some(button => button.textContent===text)));
    })()`));
-   const summary=await evaluate('document.querySelector("[data-pending-stages]").innerText');
-   for(const label of ['New enquiry','Quote sent','Booked','Declined','Pending review'])assert(summary.includes(label));
+   const summary=await evaluate('document.querySelector("#progress-picker [data-progress-view]").innerText');
+   for(const label of ['New enquiry','Quote sent','Booked','Declined','Proposed changes'])assert(summary.includes(label),summary);
    assert(await evaluate('document.querySelectorAll("[data-stage-row]").length===0'));
    await button('Accept changes');
    await until('document.querySelectorAll("[data-stage-row]").length===4 && document.querySelector("[data-pending-stages]").hidden');
    assert.deepEqual((await evaluate('Array.from(document.querySelectorAll("[data-stage-row] [name=name]"),el=>el.value)')).sort(),['Booked','Declined','New enquiry','Quote sent']);
-   await button('Next');
    if(area==='pipeline'){
      await until('Blam8GuidedSetup.currentStop()==="crm_settings/quiet_days"');
-     await until('document.querySelector(".guided-context")?.innerText.includes("flags a contact")');
+     await until('document.querySelector("#progress-picker [data-days]")?.checkVisibility()');
    }else{
+     await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("#bc-form .guided-composer-next[aria-disabled=false]")');
+     await click('#bc-form .guided-composer-next');
      await until('Blam8GuidedSetup.currentStop()!=="crm_settings/stage"');
    }
  }else if(area==='contact_fields'){

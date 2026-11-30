@@ -119,7 +119,9 @@ historical proposals are never labelled as the current configuration.
 
 Related answered invoice choices are previewed together. Native first-save,
 tax and deposit dependencies still require explicit answers; the preview never
-supplies missing defaults. All displayed effects in one page proposal commit
+silently supplies missing defaults. A first deposit review shows the six initial invoice
+settings and requires the owner to confirm them before accepting. Deferring a deposit
+keeps its proposal and skips its related explanations. All displayed effects in one page proposal commit
 together, including their answer and action IDs.
 
 The HTTP API rejects unknown IDs/extra fields, checks settings permission and

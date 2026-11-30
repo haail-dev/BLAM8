@@ -667,7 +667,8 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
                         raise ValueError('Required decisions have no answer or explicit review yet. Review those questions, keep current settings explicitly, or defer this section.')
                     state['reviews'][stop['substep']] = dict(state='deferred' if status != 'reviewed' else status,
                         at=state_store.stamp(), by=ctx.user_id)
-                current['decisions'][stop['id']] = status
+                decision_id = stop.get('decision_id', stop['id'])
+                current['decisions'][decision_id] = status
                 _move(context, state, stop, 1, ctx.user_id)
             elif body.operation == 'finish':
                 if stop['kind'] != 'finished' or body.choice is not None:
@@ -1559,6 +1560,15 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
             if entry['page'] == 'diary_settings' and questions:
                 return finish_turn(_with_questions('', questions).strip())
             return finish_turn(_with_questions(result.reply, questions))
+        if (patches and stop.get('decision_id', stop['id']) == 'crm_settings/stage'
+                and state['guide']['decisions'].get('crm_settings/stage') in ('applied', 'partial')
+                and not pending_lines(guide.registry()['crm_settings/stage'], card)
+                and target['id'] == 'crm_settings/quiet_days'):
+            # An older session can still be on the saved stages when the owner
+            # answers the follow-up. Review that reply on the reminder itself.
+            _set_position(state['guide'], target)
+            state['guide']['progress_picker'] = True
+            held = False
         if patches and choice == 'needed' and stop['id'] == 'relevance.records.progress' and target['id'] == 'crm_settings/stage':
             state['guide']['stages_first'] = True
             state['guide']['current'] = target['id']
@@ -1817,6 +1827,13 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None):
             link_card(ctx, context, state, stop, None, card,preserve_knowledge=True)
     guide_state = state['guide']
     stage_link = guide_state['pending'].get('crm_settings/stage')
+    if (page == 'crm_settings' and snapshot is not None and stage_link
+            and guide_state['current'] in ('crm_settings/stage','explain.crm_settings/stage')
+            and guide_state.get('stages_first') and touched.intersection(stage_link['ids'])
+            and guide_state['decisions'].get('crm_settings/stage') in ('applied','partial')
+            and guide_state['decisions'].get('crm_settings/quiet_days') not in ('applied','reviewed_unchanged','deferred')):
+        guide_state['progress_picker'] = True
+        _set_position(guide_state, guide.registry()['crm_settings/quiet_days'])
     if (patch and 'crm_quiet_days' in patch and stage_link
             and guide_state['current'] in ('crm_settings/quiet_days', 'explain.crm_settings/quiet_days')
             and state['proposals'][stage_link['proposal']]['status'] == 'proposed'):

@@ -199,6 +199,9 @@ body:has(#bc-panel:not(.hidden) [data-finish-review]) [data-money-complete] form
 .field-picker-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .field-picker-actions button { padding: .4rem .65rem; border: 1px solid var(--guided-border); border-radius: .5rem; font-size: .875rem; }
 .field-picker-actions [data-field-choice="needed"] { margin-inline-start: auto; background: #2455df; color: white; }
+#progress-picker .field-picker-actions[hidden]{display:none}
+#progress-picker[data-phase="review"] [data-progress-view] label,.guided-running .bc-setup-line>label{display:flex;align-items:center;gap:.5rem}
+#progress-picker[data-phase="review"] [data-progress-view]>button{display:block;margin:.75rem 0 0 auto}
 #progress-picker:not([hidden]) ~ #native-crm-settings { display: none; }
 #progress-picker:not([hidden]), #progress-picker [data-progress-view], .progress-picker-view { display: grid; gap: .85rem; }
 #progress-picker h2 { font-weight: 650; }
@@ -250,3 +253,5 @@ body:has(#bc-panel:not(.hidden) [data-finish-review]) [data-money-complete] form
 .diary-summary :is(select,textarea,input:not([type=checkbox])){max-width:100%;padding:.35rem .5rem;color:inherit;background:var(--guided-surface);border:1px solid var(--guided-border);border-radius:.4rem}
 .diary-summary textarea{width:100%}
 .diary-summary fieldset label{display:block}
+
+.guided-running :is(.guided-proposed-row,[data-pending-rows]:not([hidden]),[data-pending-stages]:not([hidden]),[data-pending-contact-fields]:not([hidden])) { border-inline-start: 2px solid var(--color-brand, #3979dc); padding-inline-start: .5rem; }

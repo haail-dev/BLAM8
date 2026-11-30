@@ -927,6 +927,45 @@ def accept_current(j,page,ids=None):
     return response.json()['card']
 
 
+@pytest.mark.parametrize('defer', [False, True])
+def test_first_deposit_recovers_persisted_explanation_and_preserves_choices(guide_journey, monkeypatch, defer):
+    j = guide_journey
+    stop = 'invoice_settings/default_deposit_percent'
+    j.move(stop)
+    model(monkeypatch, change('invoice_settings', 0, [
+        dict(fields=dict(key='default_deposit_percent', value=None)),
+        dict(fields=dict(key='deposit_on_confirm', value=False))]))
+    turn(j, 'We do not take a booking deposit. Leave the percentage blank and turn off deposits on confirmation.')
+    card = j.row('tenant_config', j.tenant)['setup_cards']['invoice_settings']
+    ids = [line['id'] for line in card['lines']]
+    assert len(ids) == 2
+    j.move('explain.' + stop)
+    if defer:
+        j.guide_action('later')
+        current = j.http.get('/app/setup/guide/state').json()['stop']
+        assert current.get('decision_id', current['id']) != stop
+        assert j.row('invoice_settings', j.tenant) is None
+        assert j.row('tenant_config', j.tenant)['setup_cards']['invoice_settings'] == card
+        return
+    body = dict(revision=card['revision'], ids=ids)
+    api = '/concierge/setup-cards/invoice_settings'
+    preview = j.http.post(api+'/preview', json=body)
+    assert preview.status_code == 200, preview.text
+    first = preview.json()['initial_invoice']
+    body['settings_version'] = preview.json()['settings_version']
+    assert j.http.post(api+'/accept', json=body).status_code == 422
+    assert j.http.post(api+'/accept', json=body | {'initial_invoice': first | {'show_vat': True}}).status_code == 422
+    assert j.row('invoice_settings', j.tenant) is None
+    saved = j.http.post(api+'/accept', json=body | {'initial_invoice': first})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()['card']['last_action']['initial_invoice'] == first
+    row = j.row('invoice_settings', j.tenant)
+    assert row['default_deposit_percent'] is None and row['extras']['deposit_on_confirm'] is False
+    assert row['show_vat'] is False and row['payment_terms'] == ''
+    j.guide_action('next')
+    assert j.state()['guide']['current'] != 'explain.' + stop
+
+
 def test_records_kind_and_first_detail_use_one_native_dependency_acceptance(guide_journey,monkeypatch,tmp_path):
     j=guide_journey;j.move('dependants/field')
     model(monkeypatch,change('dependants',0,[dict(name='group',fields={'label':'Item','plural':'Items','cardinality':'many'}),
@@ -1006,6 +1045,35 @@ def test_customer_field_gets_its_demanded_choices_as_usual_settings_and_saves(gu
     line=j.row('tenant_config',j.tenant)['setup_cards']['crm_fields']['lines'][0]
     assert line['fields']['durability']=='once' and line['fields']['staff_can_see'] is True
     assert line['sources']['probe_behaviour']['reference']=='Usual setting'
+
+
+def test_followup_answer_from_saved_stages_is_ready_immediately(guide_journey, monkeypatch):
+    j = guide_journey
+    j.move('crm_settings/stage')
+    model(monkeypatch, change('crm_settings', 0, [dict(name='stage', fields=dict(name='Reported'))]))
+    turn(j, 'Track Reported.')
+    accept_current(j, 'crm_settings')
+    j.move('crm_settings/stage')
+    revision = j.row('tenant_config', j.tenant)['setup_cards']['crm_settings']['revision']
+    model(monkeypatch, change('crm_settings', revision, [dict(fields=dict(key='quiet_days', value=7))]))
+    result = turn(j, 'Seven days.').json()
+    assert result['stop']['id'] == 'crm_settings/quiet_days'
+    card = j.row('tenant_config', j.tenant)['setup_cards']['crm_settings']
+    assert card['lines'][-1]['status'] == 'proposed'
+    assert j.row('tenant_config', j.tenant).get('crm_quiet_days') != 7
+    accept_current(j, 'crm_settings')
+    assert j.row('tenant_config', j.tenant)['crm_quiet_days'] == 7
+
+
+def test_credit_rules_follow_prepaid_choice(guide_journey):
+    j = guide_journey
+    j.move('need.packages')
+    context = onboarding_state.load(j.ctx)
+    ids = lambda: [stop['id'] for stop in guided_setup.steps(context)]
+    assert 'need.credit_cancellation' not in ids()
+    j.guide_action('need', 'needed')
+    context = onboarding_state.load(j.ctx)
+    assert ids().index('need.packages') < ids().index('need.credit_cancellation')
 
 
 @pytest.mark.parametrize('already_on_explanation',[False,True])

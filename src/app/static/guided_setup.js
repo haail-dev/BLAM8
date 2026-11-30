@@ -243,7 +243,10 @@
     if(picker)picker.show(Boolean(onRecords),state && state.revision,request);
     var progressPicker=window.Blam8ProgressPicker;
     var progressView=progressPicker && state && state.progress_picker;
-    if(progressPicker)progressPicker.show(progressView,state && state.revision,request);
+    const progressDecision=state?.stop?.decision_id || state?.stop?.id;
+    const progressReview=progressPicker && !progressView && active() &&
+      ['crm_settings/stage','crm_settings/quiet_days'].includes(progressDecision);
+    if(progressPicker)progressPicker.show(progressView || (progressReview?'review':null),state && state.revision,request);
     var fieldPicker=window.Blam8FieldPicker;
     var fieldView=fieldPicker && state && state.field_picker;
     if(fieldPicker)fieldPicker.show(fieldView,state && state.revision,request);
@@ -273,7 +276,7 @@
     if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
     var fieldSnapshot=state.field_review && document.getElementById('saved-record-field-review');
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
-    if(!stop.saved_choice)host.appendChild(el('p',savedRecordTypes()?'Record types saved':progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
+    if(!stop.saved_choice)host.appendChild(el('p',savedRecordTypes()?'Record types saved':progressView==='quiet'?'Follow-up reminders':progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
     var contextText=stop.description || (['relevance','fact'].includes(stop.kind) && sectionContext[stop.substep]);
     if(progressView){
       var records=(state.scopes||[]).filter(function(s){return s.type==='record_group';}).map(function(s){return s.label;});
@@ -491,7 +494,7 @@
       else host.appendChild(el('p','Some decisions are still open. Revisit them or defer this section to continue.','guided-why'));
       actions.appendChild(button('Defer this section',function(){action('later');},state.review_blocked));
     }else if(state.finish_progress){
-      if(state.draft&&drafting!==stop.id&&!busy)requestDraft(stop);
+      if(state.draft)secondary.appendChild(button('Suggest separate record stages',()=>requestDraft(stop)));
       const destination=state.guide.charges_before_diary?'Charges and payments':'Diary';
       actions.appendChild(button('Continue to '+destination,function(){
         if(confirmDiscard('Continuing to '+destination))action('finish_progress');
@@ -534,14 +537,14 @@
       }else{
         placeNext(button(nextLabel,advance,!pending),true);
       }
-      if(stop.kind==='decision'||stop.kind==='fact'){
-        secondary.appendChild(button('Decide later',function(){action('later');}));
+      if(stop.kind==='decision'||stop.kind==='fact'||(stop.kind==='explanation' && pending)){
+        secondary.appendChild(button(pending?'Keep draft for later':'Decide later',function(){action('later');}));
         secondary.appendChild(button('Not needed',function(){action('not_needed');}));
         if(stop.kind==='decision'&&!pending&&decision!=='applied'){
           var keepLabel=stop.current_setting?'Keep “'+stop.current_setting+'”':'Keep current settings';
           actions.appendChild(button(keepLabel,function(){action('keep_current');}));
         }
-        if(state.draft&&!pending&&drafting!==stop.id&&!busy)requestDraft(stop);
+        if(state.draft&&!pending&&drafting!==stop.id&&!busy && !(stop.page==='crm_settings' && ['applied','partial','cancelled'].includes(decision)))requestDraft(stop);
       }
     }
     if(state.guide.knowledge_unavailable){
