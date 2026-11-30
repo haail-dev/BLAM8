@@ -1,4 +1,4 @@
-// Inspecting a lane never submits a form or moves the saved guide cursor.
+// Step previews share the working column with the original live form.
 (function () {
   'use strict';
   const template = document.getElementById('onboarding-story');
@@ -8,7 +8,10 @@
   const steps = Array.from(column.querySelectorAll('[data-step-name-toggle]'));
   const story = template.content.firstElementChild.cloneNode(true);
   const track = story.querySelector('#story-track');
-  const path = track.querySelector('.story-path');
+  const activeHost = track.querySelector('[data-story-active]');
+  const preview = track.querySelector('.story-preview');
+  const future = track.querySelector('.story-future');
+  const past = track.querySelector('.story-past');
   const slots = Array.from(track.querySelectorAll('[data-story-slot]'));
   if (steps.length !== slots.length) return;
   const notice = story.querySelector('[data-story-notice]');
@@ -19,21 +22,24 @@
   let wide = false, entries = [], savedBrief = brief?.defaultValue.trim() || '';
   let noteSignature = '', lastRevision;
 
-  function centre() {
-    if (!wide || !viewed) return;
-    const lane = viewed.parentElement;
-    path.style.transform = 'translateX(' + ((track.clientWidth - lane.offsetWidth) / 2 - lane.offsetLeft) + 'px)';
-    track.style.height = (lane.offsetHeight + 6) + 'px';
+  function showExcerpt(slot) {
+    const excerpt = slot.querySelector('.story-excerpt').cloneNode(true);
+    preview.querySelector('.story-excerpt')?.remove();
+    preview.insertBefore(excerpt, back);
   }
   function inspect(slot) {
     viewed = slot;
-    for (const item of slots) item.toggleAttribute('data-inspected', item === viewed);
-    back.hidden = viewed === current;
+    const peeking = viewed !== current;
+    activeHost.hidden = peeking;
+    preview.hidden = !peeking;
+    for (const item of slots) {
+      item.querySelector('.story-toggle').setAttribute('aria-expanded', String(item === viewed));
+    }
     back.textContent = 'Return to ' + current.querySelector('[data-story-label]').textContent;
-    notice.hidden = !notice.textContent || viewed === knowledge;
-    // The off-screen live form cannot receive focus while a preview is being read.
-    card.inert = viewed !== current;
-    centre();
+    if (peeking) {
+      preview.querySelector('h3').textContent = slot.querySelector('[data-story-label]').textContent + ' · Preview';
+      showExcerpt(slot);
+    }
   }
   function renderNotes() {
     if (!wide || !current || current === knowledge) return;
@@ -54,11 +60,11 @@
       row.append(label, text);
       notes.append(row);
     }
-    notice.textContent = items.length ? 'Knowledge · ' + items.length + (items.length === 1 ? ' item to review' : ' items to review') : '';
-    notice.hidden = !items.length || viewed === knowledge;
+    notice.textContent = items.length ? items.length + (items.length === 1 ? ' item to review' : ' items to review') : '';
+    notice.hidden = !items.length;
     notice.classList.remove('story-pulse');
     if (!notice.hidden) { void notice.offsetWidth; notice.classList.add('story-pulse'); }
-    centre();
+    if (viewed === knowledge) showExcerpt(knowledge);
   }
   async function refreshNotes() {
     if (!wide || !current || current === knowledge) return;
@@ -82,10 +88,12 @@
     const keyed = steps[index].parentElement.dataset.tuningStep;
     const next = keyed ? slots.find(slot => slot.dataset.storySlot === keyed) : slots[index];
     if (!next) return;
+    const ordered = [];
     for (const [i, button] of steps.entries()) {
       const key = button.parentElement.dataset.tuningStep;
       const slot = key ? slots.find(item => item.dataset.storySlot === key) : slots[i];
       if (!slot) continue;
+      ordered.push(slot);
       slot.querySelector('[data-story-label]').textContent = document.getElementById(button.getAttribute('aria-controls')).textContent;
       slot.querySelector('.story-number').textContent = String(i + 1).padStart(2, '0');
       slot.classList.toggle('story-done', button.parentElement.dataset.storyCompleted === 'yes' && i !== index);
@@ -93,6 +101,13 @@
     if (current !== next) {
       if (current) current.removeAttribute('aria-current');
       current = next;
+      for (const [i, slot] of ordered.entries()) {
+        const host = i === index ? activeHost : (i < index ? past : future).lastElementChild;
+        host.appendChild(slot);
+        slot.querySelector('.story-toggle').setAttribute('aria-controls', i === index ? slot.querySelector('.story-detail').id : preview.id);
+      }
+      past.hidden = index === 0;
+      future.hidden = index === ordered.length - 1;
       current.setAttribute('aria-current', 'step');
       current.querySelector('.story-detail').appendChild(card);
       story.querySelector('[data-story-position]').textContent = 'Step ' + (index + 1) + ' of ' + slots.length;
@@ -104,7 +119,7 @@
   }
   function layout() {
     const next = window.innerWidth >= Math.max(1152, window.screen.availWidth * 0.75);
-    if (next === wide) { centre(); return; }
+    if (next === wide) return;
     wide = next;
     document.body.toggleAttribute('data-wide-story', wide);
     if (wide) {
@@ -122,13 +137,11 @@
   }
   story.addEventListener('click', event => {
     const toggle = event.target.closest('.story-toggle');
-    if (toggle) inspect(toggle.closest('.story-slot'));
+    if (toggle) {
+      inspect(toggle.closest('.story-slot'));
+      if (viewed !== current) preview.querySelector('h3').focus({preventScroll:true});
+    }
   });
-  story.addEventListener('focusin', event => {
-    const toggle = event.target.closest('.story-toggle');
-    if (wide && toggle) inspect(toggle.closest('.story-slot'));
-  });
-  notice.onclick = () => { inspect(knowledge); back.focus({preventScroll:true}); };
   back.onclick = () => { inspect(current); current.querySelector('.story-toggle').focus({preventScroll:true}); };
   story.addEventListener('keydown', event => { if (event.key === 'Escape' && current !== viewed) back.click(); });
   function returnToForm(event) {
@@ -137,10 +150,7 @@
   document.addEventListener('click', returnToForm, true);
   document.addEventListener('submit', returnToForm, true);
   brief?.addEventListener('change', renderNotes);
-  if (window.ResizeObserver) {
-    const observer = new ResizeObserver(centre);
-    [track, ...path.children].forEach(node => observer.observe(node));
-  }
+  brief?.addEventListener('input', renderNotes);
   window.addEventListener('resize', layout);
   document.addEventListener('onboarding:progress', syncStep);
   layout();

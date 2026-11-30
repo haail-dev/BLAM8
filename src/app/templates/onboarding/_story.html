@@ -1,12 +1,21 @@
-{# Each lane is one desktop position. Only the current step hosts a live form. #}
+{# Only the current step hosts a live form. The stepper supplies the saved order. #}
 <template id="onboarding-story">
   <section class="setup-story" aria-label="Business setup">
     <div class="story-toolbar">
       <div><h2 class="text-xl font-bold text-navy">Business setup</h2><p data-story-position class="text-sm text-slate-500"></p></div>
-      <button type="button" data-story-notice hidden aria-controls="story-detail-knowledge"></button>
     </div>
     <div id="story-track" role="region" aria-label="Onboarding steps">
-      <div class="story-path">
+      <div class="story-working">
+        <div data-story-active></div>
+        <section class="story-slot story-preview" id="story-step-preview" aria-labelledby="story-preview-heading" hidden>
+          <h3 class="story-preview-heading" id="story-preview-heading" tabindex="-1"></h3>
+          <button type="button" data-story-return></button>
+        </section>
+      </div>
+      <div class="story-lists">
+        <nav class="story-list story-future" aria-label="Coming up"><h3>Coming up</h3><div></div></nav>
+        <nav class="story-list story-past" aria-label="Previous"><h3>Previous</h3><div></div></nav>
+      </div>
       {% set saved = story_cfg or cfg or {} %}
       {% set guide = guided_setup_meta or (saved.onboarding_state.guide if saved.onboarding_state else {}) or {} %}
       {% set decisions = guide.decisions or {} %}
@@ -23,13 +32,10 @@
         'knowledge': ['Business notes and a practice reply']
       } %}
       {% set defaults = {'interview':'Business details and website','mailbox':'Connect your customer inbox','voice':'Reply style and sign-off'} %}
-      {% set legacy = (onboarding_progress or guide) and not guide.charges_before_diary %}
-      {% set lanes = [('interview',), ('mailbox','voice'), ('records',), ('diary',), ('charges',), ('knowledge',)] if legacy else
-                     [('interview',), ('mailbox','voice'), ('records','charges'), ('diary',), ('knowledge',)] %}
-      {% for lane in lanes %}<div class="story-lane">
-        {% for key in lane %}<section class="story-slot" data-story-slot="{{ key }}">
+      {% for key in ['interview','mailbox','voice','records','charges','diary','knowledge'] %}<section class="story-slot" data-story-slot="{{ key }}">
           <h3><button type="button" class="story-toggle" aria-controls="story-detail-{{ key }}">
             <span class="story-number"></span><span data-story-label></span>
+            {% if key == 'knowledge' %}<small data-story-notice hidden></small>{% endif %}
           </button></h3>
           <div class="story-detail" id="story-detail-{{ key }}">
             <div class="story-excerpt">
@@ -42,10 +48,7 @@
               {% if key == 'knowledge' %}<div data-story-notes aria-live="polite"></div>{% endif %}
             </div>
           </div>
-        </section>{% endfor %}
-      </div>{% endfor %}
-      </div>
+      </section>{% endfor %}
     </div>
-    <button type="button" data-story-return hidden></button>
   </section>
 </template>
