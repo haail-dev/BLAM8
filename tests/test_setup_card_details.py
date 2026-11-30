@@ -83,8 +83,12 @@ def test_new_kind_and_field_are_order_independent_with_stable_preview_id():
     assert accepted["status"] == "applied"
     group_review = next(c for c in accepted["last_action"]["changes"] if c["name"] == "group")
     assert set(group_review["review_after"]) == {"label", "plural", "cardinality"}
-    with pytest.raises(cards.Invalid, match="together|one to ten"):
-        cards.accept(card, 1, "accept", [card["lines"][1]["id"]], snapshot)
+    accepted_group, group_patch = cards.accept(card, 1, "accept", [card["lines"][1]["id"]], snapshot)
+    assert group_patch['groups'][0]['fields'] == []
+    assert accepted_group['lines'][0]['status'] == 'proposed'
+    # A detail still cannot be saved without its owning record type.
+    with pytest.raises(cards.Invalid, match='together'):
+        cards.accept(card, 1, 'accept', [card['lines'][0]['id']], snapshot)
 
 
 def test_subject_correction_preserves_keys_ladders_proof_and_unmentioned_fields():

@@ -14,10 +14,11 @@ def render(path, done=(), status=None, dismissed=False, template='shell-test.htm
     groups=onboarding_contract.group_steps({'scheduling','crm'})
     for group in groups:group['done']=group['key'] in done
     request=SimpleNamespace(url=SimpleNamespace(path=path),state=SimpleNamespace(user_email='owner@example.test',tenant_id='offline'),cookies={},query_params={})
+    guide=context.pop('guided_setup_meta',dict(status=status) if status else None)
     return env.get_template(template).render(request=request,asset_rev='test',**context,
         onboarding_identity=lambda _:dict(mailbox='owner@example.test',same=True),
         device_sync_enabled=lambda:False,csrf_token=lambda _:'test',
-        guided_setup_meta=dict(status=status) if status else None,
+        guided_setup_meta=guide,
         setup_strip_raw=dict(steps=groups,dismissed_at='dismissed' if dismissed else None),
         setup_strip_fn=setup_handoff.strip,setup_prefill={'page':'test'})
 
@@ -82,3 +83,16 @@ def test_pause_and_completed_review_keep_the_setup_shell():
     buttons=[a for _,a in Tags(html).tags if 'data-step-name-toggle' in a]
     assert all('completed' in b['aria-label'] for b in buttons[:5])
     assert buttons[5]['aria-current'] == 'step' and 'upcoming' in buttons[6]['aria-label']
+
+
+def test_setup_boot_only_hides_forms_with_a_guide_controller():
+    guide=dict(status='active',intro_ack=True,current='dependants/group')
+    active=render('/app/diary/dependants',guided_setup_meta=guide)
+    assert any('data-guide-boot' in a for tag,a in Tags(active).tags if tag=='html')
+    assert 'BLAM8 assistant — Setup</p>' in active
+    # Revisiting an early wizard page can carry a later guide in its metadata,
+    # but that page has no guided_setup.js controller to release a boot screen.
+    early=render('/onboarding/interview',template='onboarding/base.html',guided_setup_meta=guide,
+                 onboarding_progress=None,step_count=3,step=1)
+    assert not any('data-guide-boot' in a for tag,a in Tags(early).tags if tag=='html')
+    assert '/static/guided_setup.js?' not in early

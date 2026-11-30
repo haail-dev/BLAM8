@@ -38,7 +38,7 @@
       {# One line only (Kris 2026-08-31): the subtitle went — the bar is thinner
          and the caveat line inside the history carries the honesty instead. #}
       <div class="min-w-0">
-        <p id="bc-title" class="text-sm font-semibold leading-tight">BLAM8 assistant</p>
+        <p id="bc-title" class="text-sm font-semibold leading-tight">BLAM8 assistant{% if concierge_in_app and guided_setup_meta and guided_setup_meta.status == 'active' and guided_setup_meta.intro_ack %} — Setup{% endif %}</p>
       </div>
       <div class="ml-auto -mr-1 flex items-center gap-0.5">
         {% if not concierge_onboarding_step and not setup_strip %}

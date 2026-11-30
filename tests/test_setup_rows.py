@@ -126,7 +126,9 @@ def test_new_rows_cannot_overflow_a_saved_list_and_disappear_on_save():
 
 def test_subject_kind_cannot_disappear_because_it_has_no_details():
     card = [{"name": "group", "value": "Item | Items | several"}]
-    assert rows.prepare("dependants", card, saved={})[0]["problems"]
+    prepared = rows.prepare("dependants", card, saved={})
+    assert len(prepared) == 1 and not prepared[0]['problems']
+    assert prepared[0]['fields']['label'] == 'Item'
 
 
 def test_omitted_optional_parts_are_distinct_from_explicit_clears():

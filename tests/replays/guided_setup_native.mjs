@@ -1,7 +1,7 @@
 // Trusted native input; only disposable loopback HTTP and DevTools endpoints.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const [debugPort,appPort,widthText,heightText,output,theme,area]=process.argv.slice(2);
+const [debugPort,appPort,widthText,heightText,output,theme,area,race]=process.argv.slice(2);
 for(const p of [debugPort,appPort])assert(+p>0&&+p<65536);
 const targets=await(await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
 const target=targets.find(t=>t.type==='page');
@@ -41,7 +41,7 @@ async function shot(name){
  })()`);
  assert(geometry.fits&&geometry.separate&&geometry.navClear&&geometry.singleScroll&&geometry.greetingHidden&&geometry.shell&&geometry.noOverflow&&geometry.chromeVisible,JSON.stringify(geometry));
  assert(geometry.title.includes('Setup'));
- const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
+ const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||area.startsWith('recovery_')||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
  assert.equal(await evaluate('document.querySelector("[data-current-step]").closest("[data-tuning-step]").dataset.tuningStep'),expectedGroup);
  }
 async function reviewBookingDiary(label, bookable){
@@ -60,6 +60,69 @@ async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+ if(race?.startsWith('progress-race'))await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const interval=window.setInterval;
+   window.setInterval=function(work,delay,...args){
+     if(delay!==2500)return interval(work,delay,...args);
+     return interval(async function(){try{await work(...args);}finally{
+       if(window.progressRace)progressRace.polls.push({at:Date.now(),stop:Blam8GuidedSetup.currentStop()});
+     }},delay);
+   };`});
+ if(area.startsWith('recovery_')){
+   await until('document.readyState==="complete" && !!window.Blam8GuidedSetup');
+   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+     localStorage.setItem('blam8-theme',${JSON.stringify(theme)});
+     window.recoveryFrames=[];
+     function sample(){
+       const title=document.querySelector('#bc-title'), form=document.querySelector('#dep-form');
+       if(title)recoveryFrames.push({title:title.textContent,boot:document.documentElement.hasAttribute('data-guide-boot'),theme:document.documentElement.dataset.theme,
+         clearVisible:!!document.querySelector('#bc-clear')?.checkVisibility(),
+         nativeVisible:!!form?.checkVisibility(),loading:!!document.querySelector('[data-guide-loading-note]')?.checkVisibility(),
+         composer:document.querySelector('#bc-send')?.getAttribute('aria-label')});
+       if(recoveryFrames.length<500)requestAnimationFrame(sample);
+     }requestAnimationFrame(sample);`});
+   await cdp('Page.reload',{ignoreCache:true});
+   if(area==='recovery_loading_failure'){
+     await until('document.querySelector("[data-guide-loading-note]")?.textContent.includes("could not be loaded")');
+   }else{
+     await until('window.Blam8GuidedSetup?.active() && !document.documentElement.hasAttribute("data-guide-boot")');
+   }
+   const frames=await evaluate('recoveryFrames');
+   fs.writeFileSync(output+'/first-paint-frames.json',JSON.stringify(frames,null,2));
+   assert(frames.some(f=>f.boot && f.loading),'Loading state was never observed');
+   assert(frames.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(frames));
+   assert(frames.every(f=>f.theme===theme),JSON.stringify(frames));
+   assert(frames.filter(f=>f.boot).every(f=>!f.nativeVisible && !f.clearVisible),JSON.stringify(frames));
+   if(area==='recovery_loading_failure'){
+     const image=await cdp('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(output+'/00-loading-failure.png',Buffer.from(image.data,'base64'));
+     return;
+   }
+   await shot('00-recovered-first-paint');
+   if(area==='recovery_draft_failure'){
+     await until('document.querySelector(".guided-status")?.textContent.includes("saved conversation could not be checked")');
+     assert(!await evaluate('document.querySelector(".guided-suggestions-loading")'));
+     await shot('01-visible-draft-failure');
+     return;
+   }
+   assert(!await evaluate('document.querySelector(".bc-setup-accept")'));
+   await type('#bc-input','Keep many Property, Resident and Contractor records per customer.');
+   assert.equal(await evaluate('document.querySelector("#bc-send").getAttribute("aria-label")'),'Next');
+   await click('#bc-send');
+   await until('document.querySelector(".bc-setup-accept")?.checkVisibility()');
+   await shot('01-group-only-proposal');
+   const submitted=await evaluate('recoveryFrames');
+   assert(submitted.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(submitted));
+   fs.writeFileSync(output+'/submit-frames.json',JSON.stringify(submitted,null,2));
+   await button('Accept changes');
+   await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
+   await until('!document.documentElement.hasAttribute("data-guide-boot")');
+   await shot('02-group-only-saved');
+   const accepted=await evaluate('recoveryFrames');
+   assert(accepted.length && accepted.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(accepted));
+   fs.writeFileSync(output+'/accept-frames.json',JSON.stringify(accepted,null,2));
+   return;
+ }
  if(area==='deposit_resume'){
    await until('document.querySelector(".bc-setup-tray .bc-setup-accept")?.checkVisibility()');
    assert(await evaluate('document.querySelector(".bc-setup-accept").disabled'));
@@ -195,11 +258,13 @@ try{
    await until('!location.pathname.endsWith("/preferences")');
    return;
  }
- if(area==='records_incomplete'){
+ if(area==='records_empty'){
    const text='document.querySelector(".bc-setup-tray")?.innerText';
-   await until(text+'?.includes("Choose up to three record types") && !'+text+'.includes("Updating")');
-   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-tray .bc-setup-problem").length'),1);
-   assert(!await evaluate(text+'.includes("Open page") || '+text+'.includes("Accept changes") || '+text+'.includes("Review current difference")'));
+   await until(text+'?.includes("Accept changes") && !'+text+'.includes("Updating")');
+   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-tray .bc-setup-problem").length'),0);
+   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-record").length'),3);
+   await button('Accept changes');
+   await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
    return;
  }
  if(area==='records_resume'){
@@ -365,7 +430,57 @@ try{
        assert(!await evaluate('document.querySelector("[href*=\'/crm/export\']") || document.body.innerText.includes("Review record fields again")'));
        await click('.guided-question [aria-label="Keep Request received"]');
        assert(await evaluate('document.querySelector("#progress-picker input[type=checkbox]").checked'));
+       if(race?.startsWith('progress-race'))await evaluate(`(()=>{
+         window.progressRace={queued:[],polls:[],reads:[],autosaves:[],started:Date.now(),stop:Blam8GuidedSetup.currentStop()};
+         const request=Blam8DeviceSync.request.bind(Blam8DeviceSync),original=window.fetch;
+         Blam8DeviceSync.request=function(url,options){
+           if(url.endsWith('/progress-options'))progressRace.queued.push({at:Date.now(),body:JSON.parse(options.body)});
+           return request(url,options);
+         };
+         window.fetch=async function(url,options){
+           if(${race==='progress-race-inflight'} && String(url).endsWith('/app/setup/guide/state') && !progressRace.pollHeld){
+             progressRace.pollHeld=Date.now();await new Promise(resolve=>{window.releaseProgressPoll=resolve;});
+           }
+           if(String(url)==='/device-sync/flow' && options?.method==='POST' && progressRace.committed)
+             progressRace.autosaves.push({at:Date.now(),body:JSON.parse(options.body)});
+           const response=await original(url,options);
+           if(String(url).endsWith('/app/setup/guide/state')){
+             const read=await response.clone().json();progressRace.reads.push({at:Date.now(),revision:read.revision,stop:read.stop.id});
+           }
+           if(String(url).endsWith('/progress-choice') && JSON.parse(options.body).phase==='stages'){
+             Object.assign(progressRace,{committed:Date.now(),operation:options.headers['X-Blam8-Operation'],
+               expectedWorkspace:options.headers['X-Blam8-Revision'],expectedGuide:JSON.parse(options.body).revision,
+               committedWorkspace:response.headers.get('X-Blam8-Revision'),response:await response.clone().json()});
+             window.replayProgressSave=async()=>{const replay=await original(url,options);
+               progressRace.replay={status:replay.status,revision:replay.headers.get('X-Blam8-Revision'),body:await replay.json()};};
+             await new Promise(resolve=>{window.releaseProgressSave=resolve;});
+           }
+           return response;
+         };
+       })()`);
+       if(race==='progress-race-inflight'){
+         // The real poll deliberately pauses while an input is focused.
+         await click('.guided-title');
+         await until('!!window.releaseProgressPoll');
+       }
        await click('#progress-picker [data-progress-choice=needed]');
+       if(race==='progress-race-inflight'){
+         await until('!!window.releaseProgressSave');
+         await evaluate('releaseProgressPoll();true');
+       }
+       if(race?.startsWith('progress-race')){
+         await until('!!window.releaseProgressSave && progressRace.polls.some(p=>p.at>progressRace.committed)');
+         await evaluate('replayProgressSave()');
+         const observed=await evaluate('progressRace');
+         fs.writeFileSync(output+'/progress-race.json',JSON.stringify(observed,null,2));
+         assert.equal(observed.queued.length,0,'Polling must not start the next options request while this page is saving/navigating');
+         assert.equal(observed.autosaves.length,0);
+         assert(observed.polls.every(p=>p.stop===observed.stop));
+         assert.equal(observed.replay.status,200);
+         assert.equal(observed.replay.revision,observed.committedWorkspace);
+         assert.deepEqual(observed.replay.body,observed.response);
+         await evaluate('releaseProgressSave();true');
+       }
        await until('document.querySelector("#progress-picker [data-suggest-days]")?.checkVisibility()');
        await checkRecordsSection(4);
        await click('#progress-picker [data-suggest-days]');
@@ -377,8 +492,13 @@ try{
      }
      await until('location.pathname==='+JSON.stringify(next)+' && document.querySelector(".guided-title")');
    }
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   if(race?.startsWith('progress-race')){
+     await cdp('Page.reload');
+     await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
+     assert.equal(await evaluate('location.pathname'),'/app/setup/charges');
+   }
    if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
    await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
@@ -407,6 +527,9 @@ try{
    }
    await checkDiaryQuestionOrder();
    await shot('00-diary-handoff');
+   // Test resume navigation after the arrival operation has settled; aborting
+   // that request tests uncertain transport, not the handoff destination.
+   await until('document.querySelector("[data-diary-list] [data-diary-offer]") && !document.querySelector(".guided-suggestions-loading")');
    await click('#bc-close');
    await until('Blam8GuidedSetup.active() && !document.querySelector("#bc-panel").checkVisibility()');
    await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});
@@ -480,11 +603,15 @@ try{
    await type('[data-diary-list] textarea','Access document');
    assert(await evaluate('document.querySelector(".guided-ask").textContent.includes("1 booking requirement")'));
    await evaluate(`(async()=>{
+     await window.Blam8DeviceSync.flush();
      const state=await (await fetch('/device-sync/flow')).json();
      const result=await fetch('/device-sync/flow',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'test-csrf'},
        body:JSON.stringify({operation:crypto.randomUUID(),revision:state.revision,patch:{path:'/app/setup/charges'}})});
      if(!result.ok)throw Error('Could not seed the earlier Charges checkpoint');
    })()`);
+   // The synthetic external checkpoint has its own workspace revision. Read it
+   // through the real sync controller before the next ordinary form save.
+   await until('(async()=>{await Blam8DeviceSync.refresh();return Blam8DeviceSync.state().payload.path==="/app/setup/charges";})()');
    await until('document.querySelector("[data-requirements-next]")?.disabled===false');
    await button('Submit requirements');
    await until('location.pathname==="/onboarding/knowledge"');
@@ -496,6 +623,10 @@ try{
    await evaluate('Promise.resolve(window.Blam8DeviceSync?.flush()).then(()=>true)');
    await cdp('Page.reload');
    await until(selected);
+   await until('window.Blam8DeviceSync?.isReady()');
+   assert.equal(await evaluate('location.pathname'),'/onboarding/knowledge');
+   assert.equal(await evaluate('Blam8DeviceSync.state().payload.path'),'/onboarding/knowledge');
+   assert.equal(await evaluate('Blam8DeviceSync.state().payload.complete'),false);
    assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(savedChoice)+').length'),1);
    return;
  }

@@ -166,11 +166,16 @@
     } catch (e) {}
   }
   function modeLabel() {
+    if (document.documentElement.hasAttribute('data-guide-boot')) return "Setup";
     if (document.querySelector('[data-guided-intro]') || window.Blam8GuidedSetup && window.Blam8GuidedSetup.active()) return "Setup";
     if (ONB_MODE) return "Onboard";
     return HELP_MODE ? "Help" : "Ask";
   }
   function refreshTitle() {
+    if (document.documentElement.hasAttribute('data-guide-boot')) {
+      if (titleEl) titleEl.textContent = "BLAM8 assistant — Setup";
+      return;
+    }
     if (titleEl) titleEl.textContent = FIX_LOG_ID
       ? "BLAM8 assistant — Fix a draft"
       : ((log.length || document.querySelector('[data-guided-intro]') || window.Blam8GuidedSetup && window.Blam8GuidedSetup.active()) ? "BLAM8 assistant — " + modeLabel() : "BLAM8 assistant");
@@ -271,6 +276,10 @@
     catch (e) { /* private mode / quota — in-memory only */ }
   }
   var log = loadLog();
+  window.blam8ConciergeHasOwnerTurn = function (stop, page, pageDraft) {
+    return log.some(function (m) { return m.role === 'user' && String(m.content || '').trim() &&
+      (m.guide_stop === stop || (pageDraft && String(m.guide_stop || '').startsWith(page + '/'))); });
+  };
   var selectedSubject = null;
   var subjectDrafts = {};
   var generalChatDraft = '';

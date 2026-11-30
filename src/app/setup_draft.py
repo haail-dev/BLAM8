@@ -41,10 +41,30 @@ def draft_key(state, stop):
     return stop.get('page')
 
 
-def draftable(state, stop):
-    """True when this stop's page can still get its one draft (cards are checked by the route)."""
-    return (stop.get('kind') == 'decision' and stop.get('page') in PAGES
-            and draft_key(state, stop) not in (state.get('guide') or {}).get('drafts', {}))
+def draftable(state, stop, cards=None):
+    """Only untouched questions get an automatic first draft, including after recovery."""
+    key = draft_key(state, stop)
+    guide = state.get('guide') or {}
+    if (stop.get('kind') != 'decision' or stop.get('page') not in PAGES
+            or key in guide.get('drafts', {})):
+        return False
+    # An empty history anchor is prior work, not a newly opened page. A later
+    # independently reviewed field/progress question still has its own draft.
+    if key == stop.get('page') and (cards or {}).get(key, {}).get('revision', 0) > 0:
+        return False
+    questions = {'setting.' + item.replace('/', '.') for item in stop.get('catalogue', [])}
+    return not any(a.get('question') in questions and a.get('state') != 'unanswered'
+                   for a in state.get('answers', {}).values())
+
+
+def has_owner_turn(messages, state, stop):
+    """A scoped question/answer in the restored transcript also counts as prior work."""
+    key = draft_key(state, stop)
+    ids = {stop['id'], stop.get('decision_id', stop['id'])}
+    return any(m.get('role') == 'user' and str(m.get('content') or '').strip()
+               and (m.get('guide_stop') in ids or (key == stop.get('page')
+                    and str(m.get('guide_stop') or '').startswith(key + '/')))
+               for m in messages if isinstance(m, dict))
 
 
 async def draft(tenant_id, page, cards, path, cfg, pack, *, focus=None):

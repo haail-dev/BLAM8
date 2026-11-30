@@ -1029,11 +1029,22 @@ async def draft(body: Action, ctx: TenantCtx = Depends(require_onboarded)):
     cards = setup_card_store.load_all(ctx.tenant_id, client=ctx.client)
     page = stop.get('page')
     card = cards.get(page)
-    if not setup_draft.draftable(context['state'], stop) or any(
+    if not setup_draft.draftable(context['state'], stop, cards) or any(
             l['status'] in setup_cards.PENDING for l in (card or {}).get('lines', [])):
         return dict(**guide.describe(context), reply='', fallback=False)
     if page in ('crm_fields', 'crm_settings') and 'crm' not in context['modules']:
         return dict(**guide.describe(context), reply='', fallback=False)
+    # A failed first save may have no card/answer receipt at all. Its owner turn
+    # is still durable in the scoped flow transcript; never replace it with an
+    # automatic draft. An unavailable workspace fails closed before model work.
+    from app import device_sync
+    if device_sync.settings.device_sync_enabled:
+        try:
+            messages = device_sync.read(ctx, 'flow')['payload'].get('messages', [])
+        except Exception:
+            raise HTTPException(503, 'The saved conversation could not be checked. Reload before requesting suggestions.') from None
+        if setup_draft.has_owner_turn(messages, context['state'], stop):
+            return {**guide.describe(context), 'draft': False, 'reply': '', 'fallback': False}
     pack = setup_context.build(context)
     draft_key = setup_draft.draft_key(context['state'], stop)
     try:

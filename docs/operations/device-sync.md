@@ -17,6 +17,22 @@ requirements, Dependants, CRM settings and Getting paid. Once the walkthrough
 is complete, navigation is independent. Visiting another ordinary application
 page does not opt that page into forced setup navigation.
 
+Finishing a guide that hands off to Knowledge records `/onboarding/knowledge`
+in the same durable workspace receipt as the successful guide response. This
+overrides an older settings checkpoint, including a completed Charges review;
+the workspace remains incomplete until Knowledge itself is completed. Replaying
+the original operation returns its receipt without rerunning the settings save.
+Local SQL/HTTP and native handoff tests cover restoration and reload; this does
+not claim the behavior has been deployed or verified on a live tenant.
+
+The guide poll defers its refresh while the native progress picker is saving,
+including a read already in flight when the save starts. The successful save's
+response/navigation owns the next question. A held-response native regression
+checks that polling cannot queue the following suggestions or autosaves, that
+the original operation replays without another settings/model write, and that
+release and reload retain the saved question. Receipt matching, revision checks
+and the bounded transport-recovery policy are unchanged.
+
 Knowledge decisions, working wording, active batch, assistant messages and
 the current guide focus are checkpoints, not approved Knowledge. Only the
 existing final Save admits Knowledge. A changed stored review version prevents

@@ -73,12 +73,14 @@ def patch(card, ids, snapshot):
         progress, changes = setup_card_ladders.patch(ladder_lines, snapshot, list(combined.values()))
         writes = {g['id']: g for g in ordinary['groups']}
         writes.update({g['id']: g for g in progress['groups']})
-        if any(not 1 <= len(g['fields']) <= groups.MAX_FIELDS for g in writes.values()):
-            raise Invalid('Each subject kind needs one to ten fields.')
+        if any(len(g['fields']) > groups.MAX_FIELDS for g in writes.values()):
+            raise Invalid('Each record type can have up to ten details.')
         for receipt in receipts:
             if receipt['name'] == 'group': receipt['after'] = deepcopy(writes[receipt['after']['id']])
         return {'groups': list(writes.values()), 'definitions': progress['definitions']}, receipts + changes
-    return _groups(selected, snapshot)
+    # Record types are independently saved before their optional detail review,
+    # just as in the native record picker. Existing fields remain untouched.
+    return _groups(selected, snapshot, allow_empty=True)
 
 
 def _intake(selected, snapshot):
