@@ -13,7 +13,7 @@ from tests.test_onboarding_app_shell import render
 STATIC = Path(__file__).resolve().parents[1] / 'src/app/static'
 
 
-@pytest.mark.parametrize('step', ['interview', 'charges', 'knowledge'])
+@pytest.mark.parametrize('step', ['interview', 'mailbox', 'charges', 'knowledge'])
 def test_wide_story(tmp_path, step):
     if step == 'charges':
         page = render('/app/setup/charges', done=('records', 'diary'), template='app/crm_setup_choice.html',
@@ -41,7 +41,7 @@ def test_wide_story(tmp_path, step):
         try {
           const w=frame.contentWindow,d=w.document;
           async function size(px) {frame.width=px; await wait(); w.dispatchEvent(new Event('resize')); await wait();}
-          const card=d.querySelector('[data-onboarding-card]'), native=card.querySelector('form');
+          const card=d.querySelector('[data-onboarding-card]'), native=card.querySelector('form,fieldset');
           const field=card.querySelector('textarea,input:not([type=hidden])');
           if(field)field.value='Keep this draft';
           check(!d.querySelector('.setup-story'),'half-screen stays compact');
@@ -50,30 +50,35 @@ def test_wide_story(tmp_path, step):
           let track=d.querySelector('#story-track'), panel=d.querySelector('#bc-panel');
           let slot=d.querySelector('.story-slot[aria-current=step]');
           check(slot && slot.dataset.storySlot==='STEP' && slot.contains(native),'original form in the correct step');
-          check(track.querySelectorAll('.story-slot').length===7 && w.document.documentElement.scrollWidth<=w.innerWidth+1,'no document overflow');
+          check(track.querySelectorAll('[data-story-slot]').length===7 && w.document.documentElement.scrollWidth<=w.innerWidth+1,'no document overflow');
           check(!panel.classList.contains('hidden') && track.getBoundingClientRect().right <= panel.getBoundingClientRect().left+1,
                 'assistant dock fit '+[panel.classList.contains('hidden'),track.getBoundingClientRect().right,panel.getBoundingClientRect().left,w.pageError]);
-          const centred=()=>{const lane=track.querySelector('[data-inspected]').parentElement.getBoundingClientRect(),box=track.getBoundingClientRect();
-            return Math.abs(lane.left+lane.right-box.left-box.right)<3;};
-          check(centred(),'current lane centred');
-          const getSlot=key=>track.querySelector('[data-story-slot="'+key+'"]');
-          check(getSlot('mailbox').parentElement===getSlot('voice').parentElement,'stacked inbox and voice');
-          if('STEP'!=='charges'){
-            check(getSlot('records').parentElement===getSlot('charges').parentElement && getSlot('diary').parentElement.children.length===1,'stacked records and charges with separate diary');
+          const past=track.querySelector('.story-past'),future=track.querySelector('.story-future');
+          const previous=past.querySelectorAll('.story-toggle').length,upcoming=future.querySelectorAll('.story-toggle').length;
+          check(previous+upcoming===6 && past.hidden===!previous && future.hidden===!upcoming,'all inactive steps are listed exactly once');
+          if('STEP'==='mailbox')check(previous===1 && upcoming===5,'only About you precedes inbox');
+          for(const width of [1920,1728,1536]){
+            await size(width);
+            const form=slot.getBoundingClientRect(),p=past.getBoundingClientRect(),f=future.getBoundingClientRect();
+            if(upcoming)check(f.left>=form.right-1,'coming up on the right at '+width);
+            if(previous && width===1920)check(p.right<=form.left+1,'previous on the left at full width');
+            if(previous && width<1920)check(p.left>=form.right-1 && (!upcoming || p.top>=f.bottom-1),'previous below coming up at '+width);
+            if(!previous)check(Math.abs(form.left-track.getBoundingClientRect().left)<2,'first form starts on left');
+            check(w.document.documentElement.scrollWidth<=w.innerWidth+1,'fits at '+width);
           }
           if('STEP'==='interview'){
             const intro=d.querySelector('[data-bc-greeting]'), question=d.querySelector('[data-field-guide]');
             check(intro && question && (intro.compareDocumentPosition(question)&4),'assistant introduces itself before the question');
             const brief=card.querySelector('[name=business_brief]');brief.value='We handle enquiries on weekdays.';brief.dispatchEvent(new Event('change'));
             const notice=d.querySelector('[data-story-notice]');check(!notice.hidden,'future Knowledge cue');notice.click();
-            check(getSlot('knowledge').textContent.includes(brief.value)&&centred()&&slot.contains(native),'peek shows actual draft and preserves current form');
+            check(track.querySelector('.story-preview').innerText.includes(brief.value)&&slot.contains(native)&&!card.getClientRects().length,'peek shows actual draft and preserves current form');
             d.querySelector('[data-story-return]').click();
           }
           Object.defineProperty(w.screen,'availWidth',{value:1536,configurable:true});await size(1152);
-          for(const toggle of track.querySelectorAll('.story-toggle')){
-            toggle.click();check(centred() && slot.contains(native),'inspecting a step centres its lane without moving the form');
+          for(const toggle of track.querySelectorAll('.story-list .story-toggle')){
+            toggle.click();check(!track.querySelector('.story-preview').hidden && slot.contains(native),'peek preserves live form');
           }
-          slot.querySelector('.story-toggle').click();
+          track.querySelector('[data-story-return]').click();
           check(!card.inert && card.getClientRects().length && (!field||field.value==='Keep this draft'),'return restores active form');
           d.querySelector('#bc-close').click(); await wait();
           check(panel.classList.contains('hidden') && !d.querySelector('#bc-bubble').classList.contains('hidden'),'close exposes B launcher');

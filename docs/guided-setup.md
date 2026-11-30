@@ -356,11 +356,12 @@ and can try another enquiry.
 ## Wide onboarding layout
 
 The desktop story opens when the viewport is at least 1,152 CSS pixels wide and
-occupies at least three quarters of the available screen. On new onboarding runs
-the centred columns are About you, Customer inbox with Voice, Records and workflows
-with Charges and payments, Diary, then Knowledge. Each decision gate precedes
-its settings. Existing guides finish in their saved order. Inspecting a neighbouring
-card or a Knowledge suggestion keeps the current form and assistant conversation
+occupies at least three quarters of the available screen. About you opens on the
+left with Coming up on the right. From Customer inbox onwards, Previous sits to
+the left of the active form. At workspace widths of 1,370 CSS pixels or less,
+Previous moves below Coming up on the right. Each decision gate precedes its
+settings. Existing guides finish in their saved order. Inspecting a collapsed
+step or a Knowledge suggestion keeps the current form and assistant conversation
 in place. Only the normal form and guide actions advance setup.
 
 The assistant opens in its right-hand panel by default. Closing it leaves the
