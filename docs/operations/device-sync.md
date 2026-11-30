@@ -17,6 +17,14 @@ requirements, Dependants, CRM settings and Getting paid. Once the walkthrough
 is complete, navigation is independent. Visiting another ordinary application
 page does not opt that page into forced setup navigation.
 
+Finishing a guide that hands off to Knowledge records `/onboarding/knowledge`
+in the same durable workspace receipt as the successful guide response. This
+overrides an older settings checkpoint, including a completed Charges review;
+the workspace remains incomplete until Knowledge itself is completed. Replaying
+the original operation returns its receipt without rerunning the settings save.
+Local SQL/HTTP and native handoff tests cover restoration and reload; this does
+not claim the behavior has been deployed or verified on a live tenant.
+
 Knowledge decisions, working wording, active batch, assistant messages and
 the current guide focus are checkpoints, not approved Knowledge. Only the
 existing final Save admits Knowledge. A changed stored review version prevents

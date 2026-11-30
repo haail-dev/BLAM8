@@ -572,6 +572,15 @@ class SyncRoute(APIRoute):
                 ) and hasattr(result, "body"):
                     answer = json.loads(result.body)
                     body = json.loads(raw) if form is None else {}
+                    if (channel == "flow"
+                            and request.url.path.startswith("/app/setup/guide/")
+                            and (answer.get("guide") or {}).get("status") == "finished"
+                            and (answer.get("guide") or {}).get("final_knowledge") is True
+                            and (answer.get("stop") or {}).get("href") == "/onboarding/knowledge"):
+                        # The saved guide's handoff owns the destination, even
+                        # when the workspace still points at an earlier review.
+                        # Finishing settings does not finish Knowledge.
+                        patch.update(path="/onboarding/knowledge", complete=False, form={}, guide={})
                     if answer.get("reply") and (
                         request.url.path in ("/concierge/help", "/concierge/onboard")
                         or request.url.path.endswith("/guide")

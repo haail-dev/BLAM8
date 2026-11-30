@@ -218,7 +218,7 @@ try{
    await click(venue+' button:last-child');
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
    await button('Next');
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
    await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
@@ -557,6 +557,10 @@ try{
    await evaluate('Promise.resolve(window.Blam8DeviceSync?.flush()).then(()=>true)');
    await cdp('Page.reload');
    await until(selected);
+   await until('window.Blam8DeviceSync?.isReady()');
+   assert.equal(await evaluate('location.pathname'),'/onboarding/knowledge');
+   assert.equal(await evaluate('Blam8DeviceSync.state().payload.path'),'/onboarding/knowledge');
+   assert.equal(await evaluate('Blam8DeviceSync.state().payload.complete'),false);
    assert.equal(await evaluate('document.querySelectorAll('+JSON.stringify(savedChoice)+').length'),1);
    return;
  }
