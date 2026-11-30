@@ -426,6 +426,11 @@
       if (action === "/accept") {
         var reloading = this.onPage(card.page);
         this.onApplied(result.card, reloading);
+        if (result.next_href && result.next_href.split('#')[0] !== location.pathname) {
+          if (window.Blam8DeviceSync) await window.Blam8DeviceSync.flush();
+          location.assign(result.next_href);
+          return;
+        }
         if (reloading && card.page==='crm_settings' && document.querySelector('#progress-picker[data-phase="review"]')){
           await window.Blam8ProgressPicker.refreshSaved();
         }else if (reloading) {
@@ -449,7 +454,8 @@
     } finally { this.busy = false; }
   };
   Panel.prototype.accept = function (card, ids, preview) {
-    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version, initial_invoice: preview.initial_invoice });
+    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version, initial_invoice: preview.initial_invoice,
+      continue_from: window.Blam8GuidedSetup?.active() ? window.Blam8GuidedSetup.currentStop() : undefined });
   };
   Panel.prototype.edit = function (row, card, line, effective) {
     if (this.editing || this.busy || this.stale) return;

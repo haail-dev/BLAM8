@@ -1169,6 +1169,41 @@ def test_charges_explicit_required_batch_saves_empty_false_values_without_paymen
     assert j.guide_action('next').json()['stop']['kind'] != 'explanation'
 
 
+def test_guided_accept_continues_only_after_final_line_and_only_once(guide_journey, monkeypatch):
+    j = guide_journey
+    stop = 'diary_settings/min_notice_hours'
+    j.move(stop)
+    model(monkeypatch, change('diary_settings', 0, [
+        dict(fields=dict(key='min_notice_hours', value=24)),
+        dict(fields=dict(key='horizon_days', value=60))]))
+    turn(j, 'Require 24 hours notice and allow bookings 60 days ahead.')
+    api = '/concierge/setup-cards/diary_settings'
+
+    def selection():
+        card = j.row('tenant_config', j.tenant)['setup_cards']['diary_settings']
+        line = next(line for line in card['lines'] if line['status'] == 'proposed')
+        body = dict(revision=card['revision'], ids=[line['id']])
+        preview = j.http.post(api+'/preview', json=body)
+        assert preview.status_code == 200, preview.text
+        return dict(body, settings_version=preview.json()['settings_version'], continue_from=stop)
+
+    first = selection()
+    assert j.http.post(api+'/accept', json=first | {'continue_from': 'invoice_settings/footer_note'}).status_code == 409
+    assert j.row('scheduling_config', j.tenant) is None
+    response = j.http.post(api+'/accept', json=first)
+    assert response.status_code == 200 and 'next_href' not in response.json()
+    assert j.state()['guide']['current'] == stop
+    j.guide_action('refresh_preview')
+    last = selection()
+    saved = j.http.post(api+'/accept', json=last)
+    assert saved.status_code == 200, saved.text
+    following = j.http.get('/app/setup/guide/state').json()['stop']
+    assert following.get('decision_id', following['id']) != stop
+    assert saved.json()['next_href'] == following['href']
+    assert j.http.post(api+'/accept', json=last).status_code == 409
+    assert j.state()['guide']['current'] == following['id']
+
+
 def test_partial_accept_then_leave_retains_saved_line_and_receipt(guide_journey,monkeypatch):
     j=guide_journey;j.move('diary_settings/min_notice_hours')
     model(monkeypatch,change('diary_settings',0,[dict(fields={'key':'min_notice_hours','value':24}),dict(fields={'key':'horizon_days','value':60})]))
@@ -1592,3 +1627,17 @@ def test_any_move_onto_the_diaries_question_reads_its_context_first(guide_journe
     j.guide_action('relevance','needed')
     assert j.state()['guide']['current']==guided_setup.DIARIES_STOP
     assert 'context_revision' in j.state()['guide']['diary']
+
+
+def test_knowledge_entry_and_stale_submit_resume_without_raw_errors(guide_journey):
+    j = guide_journey
+    j.move('dependants/group')
+    before = j.state()
+    opened = j.http.get('/app/setup/guide/knowledge', follow_redirects=False)
+    assert opened.status_code == 303
+    assert opened.headers['location'] == '/onboarding/knowledge'
+    stale = j.http.post('/app/setup/guide/knowledge', data={'revision': before['revision'] - 1},
+                        follow_redirects=False)
+    assert stale.status_code == 303
+    assert stale.headers['location'].startswith('/app/')
+    assert j.state() == before

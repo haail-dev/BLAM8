@@ -31,7 +31,7 @@ async function shot(name){
      singleScroll:getComputedStyle(messages).overflowY==='visible'&&getComputedStyle(tray).overflowY==='visible',
      title:document.querySelector('#bc-title').textContent,
      shell:document.querySelectorAll('[data-onboarding-shell]').length===1&&document.querySelectorAll('main').length===1&&
-       document.querySelectorAll('[data-step-name-toggle]').length===7&&document.querySelectorAll('[aria-current="step"]').length===1&&
+       document.querySelectorAll('[data-step-name-toggle]').length===7&&document.querySelectorAll('[data-step-name-toggle][aria-current="step"]').length===1&&
        !document.querySelector('[data-setup-strip],main.app-sky')&&!!document.querySelector('[data-onboarding-card]')&&
        document.querySelector('[data-onboarding-brand]').textContent==='BLAM8Automate'&&
        !!document.querySelector('header[data-bc-full-width] img[src*="blam8-assistant-glass"]'),
@@ -41,8 +41,8 @@ async function shot(name){
  })()`);
  assert(geometry.fits&&geometry.separate&&geometry.navClear&&geometry.singleScroll&&geometry.greetingHidden&&geometry.shell&&geometry.noOverflow&&geometry.chromeVisible,JSON.stringify(geometry));
  assert(geometry.title.includes('Setup'));
- const expectedStep=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?4:['charges','knowledge_conflict'].includes(area)?6:5;
- assert((await evaluate('document.querySelector("[data-current-step]").getAttribute("aria-label")')).startsWith('Step '+expectedStep+':'));
+ const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
+ assert.equal(await evaluate('document.querySelector("[data-current-step]").closest("[data-tuning-step]").dataset.tuningStep'),expectedGroup);
  }
 async function reviewBookingDiary(label, bookable){
  const root='[data-diary-list] details[open]';
@@ -66,9 +66,7 @@ try{
    assert(await evaluate('document.querySelector("[name=deposit_on_confirm][data-proposed]")?.checked===false'));
    await click('.bc-setup-tray label input[type=checkbox]');
    await button('Accept changes');
-   await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("#bc-form .guided-composer-next[aria-disabled=false]") && !document.querySelector("[name=deposit_on_confirm]").checked');
-   await click('#bc-form .guided-composer-next');
-   await until('window.Blam8GuidedSetup?.currentStop() && !Blam8GuidedSetup.currentStop().includes("default_deposit_percent")');
+   await until('document.querySelector(".guided-title")?.textContent==="Document choices" && !document.querySelector("[name=deposit_on_confirm]").checked');
    return;
  }
  if(area==='two_diaries'){
@@ -164,7 +162,7 @@ try{
    await type(venue+' input','Venue');
    await click(venue+' button:last-child');
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
-   await button('Continue to Charges');
+   await button('Next');
    await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
    await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
@@ -230,12 +228,6 @@ try{
    })()`);
    await until(tray+'.querySelectorAll("[data-line-id]").length===6 && '+tray+'.innerText.includes("Accept changes")');
    await button('Accept changes');
-   await until('document.querySelector(".guided-title")?.textContent==="Record types saved"');
-   assert(await evaluate('document.querySelector(".guided-question").innerText.includes("Select Next")'));
-   assert.deepEqual(await evaluate('[...document.querySelectorAll(".dep-saved-record")].map(d=>[d.open,d.querySelector("strong").textContent])'),[[false,'Property'],[false,'Resident'],[false,'Contractor']]);
-   await click('.dep-saved-record summary',true);
-   assert(await evaluate('document.querySelector(".dep-saved-record [name=f_label]").checkVisibility()'));
-   await button('Next');
    await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
    return;
  }
@@ -404,6 +396,7 @@ try{
    else await click('.guided-navigation .guided-actions button');
    // Once opted in, discovery starts on the real settings page.
    await until('location.pathname==="/app/diary/settings" && document.querySelector(".guided-title")?.textContent==="Your diaries"');
+   assert.equal(await evaluate('window.initialDiaryHidden'),true,'Native settings visible during diary startup');
    async function checkDiaryQuestionOrder() {
      const rows = await evaluate(`['.guided-progress', '.guided-section', '.guided-title', '.guided-ask'].map(selector => {
        const row = document.querySelector('.guided-question ' + selector);
@@ -450,6 +443,7 @@ try{
    await type('#bc-input','How do I set a guest limit across two rooms?');await key('Enter','Enter',13);
    await until('document.querySelector(".guided-question .diary-setting-links")?.innerText.includes("Party size")');
    await until('document.querySelector("#bc-messages [data-bc-role=assistant]:last-child")?.textContent.includes("guest limit") && !document.querySelector("#bc-send").disabled');
+   await until(`(()=>{const reply=document.querySelector('#bc-messages [data-bc-role=assistant]:last-child').getBoundingClientRect(),stream=document.querySelector('.guided-stream').getBoundingClientRect();return reply.top>=stream.top-2&&reply.bottom<=stream.bottom+2})()`);
    const replyLayout=await evaluate(`(async()=>{
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      const panel=document.querySelector('#bc-panel'), stream=panel.querySelector('.guided-stream');
@@ -480,10 +474,22 @@ try{
    await checkDiaryQuestionOrder();
    await reviewBookingDiary('Inspections', true);
    await until('document.querySelector("[data-diary-list] textarea")');
+   await until('document.querySelector("[data-submit-requirements]")?.disabled && document.querySelector("[data-requirements-next]")?.disabled');
+   await button('No requirements');
+   assert(await evaluate('!document.querySelector("[data-requirements-next]").disabled'));
    await type('[data-diary-list] textarea','Access document');
-   await button('Continue to Knowledge');
+   assert(await evaluate('document.querySelector(".guided-ask").textContent.includes("1 booking requirement")'));
+   await evaluate(`(async()=>{
+     const state=await (await fetch('/device-sync/flow')).json();
+     const result=await fetch('/device-sync/flow',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'test-csrf'},
+       body:JSON.stringify({operation:crypto.randomUUID(),revision:state.revision,patch:{path:'/app/setup/charges'}})});
+     if(!result.ok)throw Error('Could not seed the earlier Charges checkpoint');
+   })()`);
+   await until('document.querySelector("[data-requirements-next]")?.disabled===false');
+   await button('Submit requirements');
    await until('location.pathname==="/onboarding/knowledge"');
-   await until('document.querySelector("#knowledge-money-selection")');
+   await until('window.Blam8DeviceSync?.isReady()');
+   assert.equal(await evaluate("(async()=>(await (await fetch('/device-sync/flow')).json()).payload.path)()"),'/onboarding/knowledge');
    const savedChoice='[data-guide-stop="orientation.money"] .field-guide-selected';
    const selected='document.querySelector('+JSON.stringify(savedChoice)+')?.textContent?.includes('+JSON.stringify(choice)+')';
    await until(selected);
@@ -558,15 +564,13 @@ try{
    for(const label of ['New enquiry','Quote sent','Booked','Declined','Proposed changes'])assert(summary.includes(label),summary);
    assert(await evaluate('document.querySelectorAll("[data-stage-row]").length===0'));
    await button('Accept changes');
-   await until('document.querySelectorAll("[data-stage-row]").length===4 && document.querySelector("[data-pending-stages]").hidden');
-   assert.deepEqual((await evaluate('Array.from(document.querySelectorAll("[data-stage-row] [name=name]"),el=>el.value)')).sort(),['Booked','Declined','New enquiry','Quote sent']);
    if(area==='pipeline'){
+     await until('document.querySelectorAll("[data-stage-row]").length===4 && document.querySelector("[data-pending-stages]").hidden');
+     assert.deepEqual((await evaluate('Array.from(document.querySelectorAll("[data-stage-row] [name=name]"),el=>el.value)')).sort(),['Booked','Declined','New enquiry','Quote sent']);
      await until('Blam8GuidedSetup.currentStop()==="crm_settings/quiet_days"');
      await until('document.querySelector("#progress-picker [data-days]")?.checkVisibility()');
    }else{
-     await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("#bc-form .guided-composer-next[aria-disabled=false]")');
-     await click('#bc-form .guided-composer-next');
-     await until('Blam8GuidedSetup.currentStop()!=="crm_settings/stage"');
+     await until('window.Blam8GuidedSetup?.currentStop()==="dependants/ladder"');
    }
  }else if(area==='contact_fields'){
    await type('#bc-input',"Yes. I'd like to keep a phone number. It's optional and only I should see it.");
@@ -600,7 +604,7 @@ try{
    await evaluate(watchWarnings);
    await evaluate('window.beforeContactSave=true');
    await button('Accept changes');
-   await until('!window.beforeContactSave && document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("[data-pending-contact-fields]").hidden');
+   await until('!window.beforeContactSave && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="crm_fields/contact_field" && document.querySelector("[data-pending-contact-fields]").hidden');
    assert.equal(await evaluate('sessionStorage.getItem("testSawReloadWarning")'),null);
    assert(!await evaluate('!!document.querySelector("[data-setup-reload]")'));
    await until('sessionStorage.getItem("testSawReloadWarning")==="yes" || [...document.querySelectorAll("input[name=label]")].some(e=>e.value==="Phone number")',peer);
@@ -629,7 +633,6 @@ try{
    assert.deepEqual(visibility,{textOnly:true,dropdown:true,date:true,expires:true});
    await evaluate(`document.querySelector('.add-field input[value=company]').closest('.field-panel').scrollIntoView({block:'start'})`);
    await shot('05-companies-and-deals');
-   await button('Next');
    await until('Blam8GuidedSetup.currentStop()==="need.company_fields" && document.querySelector(".guided-target")?.dataset.recordEntity==="company"');
    assert.equal(await evaluate('location.pathname'),'/app/crm/fields');
    await click('#bc-close');await until('!document.body.classList.contains("guided-running") && document.querySelector("#bc-panel").classList.contains("hidden")');
@@ -651,8 +654,8 @@ try{
    await until('(()=>{const r=document.querySelector("[name=payment_terms]").getBoundingClientRect();return r.top>=0&&r.bottom<=document.querySelector("#bc-panel").getBoundingClientRect().top})()');
    assert(await evaluate('!document.querySelector("[data-guided-refresh]")'));
    await shot('03-resolved-proposal');
-   await button('Accept changes');
-   await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelector("[name=payment_terms]")?.value==="Before work begins"');
+   await evaluate('window.beforeKnowledgeAccept=true');await button('Accept changes');
+   await until('!window.beforeKnowledgeAccept && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="invoice_settings/default_quote_valid_days" && document.querySelector("[name=payment_terms]")?.value==="Before work begins"');
    await shot('04-resolved-saved');
  }else if(area==='hours'){
    const original=await evaluate('Array.from(Blam8ProposalForms.data(document.querySelector("#scheduling")).getAll("working_days"))');
@@ -665,7 +668,7 @@ try{
    await button('Accept changes');
    // The saved receipt and the native form refresh arrive independently.
    // Wait for both; keep the exact UI and durable SQL assertions below.
-   await until('document.querySelector(".guided-question")?.innerText.includes("were saved") && document.querySelectorAll("[data-proposed]").length===0 && [...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value).join(",")==="mon,wed"');
+   await until('window.Blam8GuidedSetup?.currentStop()!=="diary_settings/working_days" && document.querySelectorAll("[data-proposed]").length===0 && [...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value).join(",")==="mon,wed"');
    assert.deepEqual(await evaluate('[...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value)'),['mon','wed']);
    await shot('04-weekdays-saved');
  }else if(area!=='diary'){
@@ -711,16 +714,11 @@ try{
      await until('document.querySelector(".bc-setup-tray").innerText.includes("After completion")');
    }
    await shot('03-edited');
+   const acceptedStop=await evaluate('Blam8GuidedSetup.currentStop()');
    await evaluate("window.nativeBeforeAccept='old-document'");await button('Accept changes');
-   await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question")?.innerText.includes("were saved")');
+   await until(`window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!==${JSON.stringify(acceptedStop)}`);
    await shot('04-saved');
    assert(await evaluate('document.documentElement.scrollWidth<=innerWidth+1 && document.getElementById("bc-input").getBoundingClientRect().bottom<=innerHeight+1'));
-   if(area==='records'){
-     const saveRow = "document.querySelector('#dep-form [type=submit]')";
-     await until(saveRow+'.getClientRects().length===0');
-     await evaluate("document.querySelector('.remove-group').click()");
-     await until(saveRow+'.getClientRects().length===1');
-   }
    console.log('Native '+area+' question, existing card edit, exact Accept and saved receipt passed');
  }else{
  const composerNext='document.querySelector("#bc-form .guided-composer-next")?.checkVisibility()';
@@ -789,12 +787,12 @@ try{
  const trusted=await evaluate('window.trustedEvents.length>=7 && window.trustedEvents.every(Boolean)');assert(trusted);
  await evaluate("window.nativeBeforeAccept='old-document'");
  await button('Accept changes');
- await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question")?.innerText.includes("were saved")');
+ await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"');
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelector("[name=min_notice_hours]").value==="24"'));
  await shot('04-saved');
  await until('window.Blam8DeviceSync?.isReady()',follower);
  await evaluate('window.Blam8DeviceSync?.refresh()',follower);
- await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question")?.innerText.includes("were saved")',follower);
+ await until('window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"',follower);
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelectorAll("[data-proposed]").length===0',follower));
  await cdp('Target.closeTarget',{targetId:other.targetId});
  const measured=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth+1,composer:document.getElementById("bc-input").getBoundingClientRect().toJSON(),viewport:{width:innerWidth,height:innerHeight}})');
@@ -808,8 +806,12 @@ try{
  const beforeProgress=await evaluate('location.href');
  await evaluate(`document.dispatchEvent(new CustomEvent('onboarding:progress',{detail:{current:'charges',groups:[{key:'diary',done:true},{key:'records',done:false},{key:'charges',done:false}]}}))`);
  assert(await evaluate(`document.querySelector('[data-current-step]').getAttribute('aria-label')==='Step 6: Charges and payments, current step' && document.querySelector('[data-tuning-step="diary"] .onboarding-step-toggle').getAttribute('aria-label').endsWith(', completed') && !document.querySelector('[data-tuning-step="records"] .onboarding-step-toggle').getAttribute('aria-label').includes('completed')`));
- await click('[data-tuning-step="diary"] [data-step-name-toggle]');
+ if(await evaluate('document.body.hasAttribute("data-wide-story")')){
+   await click('[data-story-slot="diary"] .story-toggle');
+ }else{
+   await click('[data-tuning-step="diary"] [data-step-name-toggle]');
  assert(await evaluate(`document.querySelector('[data-tuning-step="diary"] [data-step-name-toggle]').getAttribute('aria-expanded')==='true' && document.querySelectorAll('[data-current-step]').length===1`));
+ }
  assert.equal(await evaluate('location.href'),beforeProgress);
 }catch(e){try{await shot('failure');fs.writeFileSync(output+'/failure-geometry.json',JSON.stringify(await evaluate('({main:document.querySelector("main")?.getBoundingClientRect().toJSON(),panel:document.getElementById("bc-panel")?.getBoundingClientRect().toJSON(),height:innerHeight,width:innerWidth})'),null,2));}catch(_){}throw e;}finally{socket.close();}
 }

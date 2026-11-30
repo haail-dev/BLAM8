@@ -32,6 +32,7 @@ class Selection(BaseModel):
 
 
 class AcceptRequest(Selection):
+    continue_from: str | None = Field(default=None, min_length=1, max_length=200)
     initial_invoice: dict | None = None
     settings_version: str = Field(min_length=64, max_length=64)
 
@@ -213,7 +214,7 @@ def change_card(page: str, body: ChangeRequest, ctx: TenantCtx = Depends(require
         card = cards.change(page, current, body.revision, str(uuid4()), body.changes)
         from app.guided_setup_routes import commit_linked_card
         linked = commit_linked_card(ctx, page, body.revision, card)
-        return {"card": linked or store.save(ctx.tenant_id, page, body.revision, card, client=ctx.client)}
+        return {"card": linked[0] if linked else store.save(ctx.tenant_id, page, body.revision, card, client=ctx.client)}
     except Exception as exc:
         _error(exc)
 
@@ -259,8 +260,11 @@ def accept_card(page: str, body: AcceptRequest, ctx: TenantCtx = Depends(require
             patch, tokens = asyncio.run(setup_card_knowledge.prepare(patch))
             usage.record_voyage(ctx.tenant_id, settings.voyage_model, tokens, operation='embed_ingest')
         from app.guided_setup_routes import commit_linked_card
-        linked = commit_linked_card(ctx, page, body.revision, card, snapshot=cfg, patch=patch)
-        return {"card": linked or store.save(ctx.tenant_id, page, body.revision, card,
+        linked = commit_linked_card(ctx, page, body.revision, card, snapshot=cfg, patch=patch, continue_from=body.continue_from)
+        if linked:
+            saved, next_href = linked
+            return {"card": saved, **({"next_href": next_href} if next_href else {})}
+        return {"card": store.save(ctx.tenant_id, page, body.revision, card,
                                   expected_settings=cfg if cfg is not None else {}, settings_patch=patch, client=ctx.client)}
     except Exception as exc:
         _error(exc)
