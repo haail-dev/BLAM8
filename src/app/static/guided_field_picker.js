@@ -37,7 +37,10 @@
           node.setAttribute('aria-label', 'Keep ' + (choice.label || 'custom field'));
         } else if (node.value !== choice.label) node.value = choice.label;
       }
-      view.querySelector('[role="status"]').textContent = message;
+      const status=view.querySelector('[role="status"]');
+      const text=message || (pending?'Loading field suggestions…':'');
+      if(status.textContent!==text)status.textContent=text;
+      status.hidden=!text;
     }
   }
 
@@ -106,6 +109,9 @@
   function render(view) {
     view.classList.add('field-picker-view');
     view.replaceChildren();
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    view.append(status);
     const other = element('details');
     const summary = element('summary', 'Other record fields');
     summary.append(element('small', 'Companies and deals'));
@@ -120,9 +126,7 @@
       const parent = ['deal', 'company'].includes(record.scope) ? other : view;
       parent.append(renderCard(view, record));
     }
-    const status = element('p');
-    status.setAttribute('role', 'status');
-    view.append(other, status);
+    view.append(other);
   }
 
   function redraw() { views().forEach(render); sync(); }
@@ -161,18 +165,20 @@
     root.querySelector('[data-field-intro]').textContent = layout.group ?
       'You chose ' + layout.label + ' in section 1.' + (layout.total > 1 ? ' Record ' + layout.number + ' of ' + layout.total + '.' : '') :
       'Choose what to keep on each customer record.';
-    message = 'Checking your setup for field suggestions…';
+    message = '';
     opened = false;
-    redraw();
     const ticket = {};
     pending = ticket;
+    redraw();
     send('/field-options', {revision, group: layout.group, version: layout.version}).then(result => {
       if (pending !== ticket) return;
-      message = '';
+      pending = null;
+      if(!busy)message = '';
       addOptions(result.options);
     }).catch(() => {
       if (pending !== ticket) return;
-      message = 'Suggestions are unavailable. You can still add your own fields.';
+      pending = null;
+      if(!busy)message = 'Suggestions are unavailable. You can still add your own fields.';
       sync();
     });
   }

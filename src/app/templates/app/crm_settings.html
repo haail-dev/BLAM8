@@ -24,6 +24,9 @@
   {% if err %}<div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">{{ err }}</div>{% endif %}
 
   {% if onboarding_progress %}
+  {% if (guided_setup_meta|default({}, true)).get('current') in ('relevance.records.progress','crm_settings/quiet_days') %}
+  <p class="guided-form-loading" role="status" hidden>Opening progress and follow-up…</p>
+  {% endif %}
   <section id="progress-picker" hidden data-default-days="{{ quiet_days }}" data-snapshot="{{ settings_snapshot|tojson|forceescape }}">
     <div data-progress-view></div>
     <div class="field-picker-actions">

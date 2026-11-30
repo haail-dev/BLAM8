@@ -150,6 +150,28 @@
   Panel.prototype.disable = function () {
     this.tray.querySelectorAll("button,input,select,textarea").forEach(function (el) { el.disabled = true; });
   };
+  function recordGroups(lines) {
+    const records=new Map();
+    lines.forEach(function(line){
+      const isType=line.name==='group';
+      const label=(isType?line.fields.label:line.fields.kind) || 'Unnamed record type';
+      const key=label.trim().toLowerCase();
+      if(!records.has(key))records.set(key,{label:label,types:[],details:[]});
+      const record=records.get(key);
+      if(isType){record.label=label;record.types.push(line);}
+      else record.details.push(line);
+    });
+    return records;
+  }
+  function recordCount(fields) {
+    if(fields.cardinality==='one')return 'one per customer';
+    if(fields.cardinality==='many' || fields.cardinality==='several')return 'several per customer';
+    return '';
+  }
+  function fieldRequirement(fields) {
+    return typeof fields.required==='boolean'?(fields.required?'required':'optional'):'';
+  }
+  function suffix(text) { return text?' ('+text+')':''; }
   function pendingRows(cards, box, page, kinds, heading, describe) {
     if (!box) return;
     var card = cards.find(function (item) { return item.page === page; });
@@ -161,22 +183,13 @@
     if (!lines.length) return;
     box.appendChild(node('strong', heading));
     if(page==='dependants' && kinds.includes('group')){
-      const records=new Map();
-      lines.forEach(function(line){
-        const label=(line.name==='group'?line.fields.label:line.fields.kind) || 'Unnamed record type';
-        const key=label.trim().toLowerCase();
-        if(!records.has(key))records.set(key,{label:label,details:[]});
-        const record=records.get(key);
-        if(line.name==='group')record.type=line;
-        else record.details.push(line);
-      });
-      records.forEach(function(record){
+      recordGroups(lines).forEach(function(record){
         const section=node('div',null,'mt-2');
-        section.appendChild(node('strong',record.type?record.type.fields.label:record.label));
-        if(record.type)section.appendChild(node('span',record.type.fields.cardinality==='one'?' (one per customer)':' (several per customer)'));
+        section.appendChild(node('strong',record.label));
+        if(record.types.length)section.appendChild(node('span', suffix(recordCount(record.types[0].fields))));
         const list=node('ul',null,'list-disc pl-5');
         record.details.forEach(function(line){
-          list.appendChild(node('li',line.fields.label+(line.fields.required===true?' (required)':line.fields.required===false?' (optional)':'')));
+          list.appendChild(node('li',line.fields.label+suffix(fieldRequirement(line.fields))));
         });
         section.appendChild(list);
         box.appendChild(section);
@@ -268,18 +281,48 @@
       if(sharedError)title.appendChild(node('p',sharedError,'bc-setup-problem'));
       section.appendChild(title);
       var canAccept = !syncing && !needsReview && self.mode === "suggested" && groupPreview;
-      group.forEach(function (item) { section.appendChild(self.paintLine(item, view, guided || !!canAccept, groupPreview, sharedError)); });
-      if (canAccept) section.appendChild(button("Accept changes", function () { self.accept(card, visible, groupPreview); }));
+      function paintRow(line, record){
+        return self.paintLine({card:card,line:line}, view, guided || !!canAccept, groupPreview, sharedError, record);
+      }
+      const recordBatch=guided && page==='dependants' && group.every(item=>['group','field'].includes(item.line.name));
+      if(recordBatch){
+        recordGroups(group.map(item=>item.line)).forEach(function(record){
+          const block=node('section',null,'bc-setup-record');
+          block.setAttribute('aria-label',record.label);
+          if(!record.types.length)block.appendChild(node('strong',record.label));
+          record.types.concat(record.details).forEach(line=>block.appendChild(paintRow(line,true)));
+          section.appendChild(block);
+        });
+      }else group.forEach(item=>section.appendChild(paintRow(item.line,false)));
+      if (canAccept) {
+        const apply=button("Accept changes", function () { self.accept(card, visible, groupPreview); });
+        apply.className='bc-setup-accept';
+        section.appendChild(apply);
+      }
       self.tray.appendChild(section);
     });
   };
-  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview, sharedError) {
+  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview, sharedError, record) {
     var self = this, line = item.line, card = item.card, row = node("article", null, "bc-setup-line");
     row.dataset.lineId = line.id;
     var preview = view.rows[line.id], effective = preview && !preview.error ? preview.changes[0] : null;
     if(groupPreview)effective=groupPreview.changes.find(function(v){return v.id===line.id;})||effective;
     if (!effective && view.all && !view.all.error) effective = view.all.changes.find(function (v) { return v.id === line.id; });
-    row.appendChild(node("p", effective ? effective.display : line.display));
+    if(record){
+      const fields=effective?effective.fields:line.fields;
+      const isType=line.name==='group';
+      row.classList.add(isType?'bc-setup-type':'bc-setup-field');
+      const title=node('p');
+      title.appendChild(node('strong',fields.label || (isType?'Unnamed record type':'Unnamed field')));
+      title.appendChild(node('span',suffix(isType?recordCount(fields):fieldRequirement(fields))));
+      row.appendChild(title);
+      if(!effective){
+        const detail=node('details');
+        detail.appendChild(node('summary','Proposed settings'));
+        detail.appendChild(node('p',line.display));
+        row.appendChild(detail);
+      }
+    }else row.appendChild(node("p", effective ? effective.display : line.display));
     if (effective) (effective.notes || []).forEach(function (note) { row.appendChild(node("p", note)); });
     if (effective) {
       var changes = node("details"); changes.appendChild(node("summary", "Changes")); diff(changes, effective, false); row.appendChild(changes);

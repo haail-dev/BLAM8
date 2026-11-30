@@ -200,14 +200,30 @@ try{
    assert(!await evaluate(tray+'.innerText.includes("Open page") || '+tray+'.innerText.includes("Review current difference")'));
    const summary=await evaluate('[...document.querySelectorAll("[data-pending-rows~=group] ul")].map(row=>row.innerText)');
    assert.deepEqual(summary.map(row=>row.split('\n').length),[1,2,1]);
+   const layout=await evaluate(`(() => {
+     const tray=document.querySelector('.bc-setup-tray');
+     const blocks=[...tray.querySelectorAll('.bc-setup-record')];
+     const accept=tray.querySelector('.bc-setup-accept');
+     const rect=accept.getBoundingClientRect(), last=blocks.at(-1).getBoundingClientRect();
+     return {titles:blocks.map(block=>[...block.querySelectorAll('article > p:first-child strong')].map(el=>el.textContent)),
+       aligned:Math.abs(last.right-rect.right)<2 && rect.top-last.bottom>=10,
+       dividers:[...tray.querySelectorAll('.bc-setup-line+.bc-setup-line,.bc-setup-record+.bc-setup-record')]
+          .every(el=>parseFloat(getComputedStyle(el).borderTopWidth)>=1)};
+   })()`);
+   assert.deepEqual(layout.titles,[['Property','Address'],['Resident','Visit preference','Property'],['Contractor','Trade']]);
+   assert(layout.aligned && layout.dividers,JSON.stringify(layout));
    await evaluate(`(() => {
-     const row=[...document.querySelectorAll('.bc-setup-tray article')].find(el=>
-       el.firstChild.textContent.startsWith('Property') && el.firstChild.textContent.includes('Resident'));
+     const resident=document.querySelector('.bc-setup-record[aria-label="Resident"]');
+     const row=[...resident.querySelectorAll('article')].find(el=>el.querySelector('strong').textContent==='Property');
      [...row.querySelectorAll('button')].find(button=>button.textContent==='Leave').click();
    })()`);
    await until(tray+'.querySelectorAll("[data-line-id]").length===6 && '+tray+'.innerText.includes("Accept changes")');
    await button('Accept changes');
-   await until('document.querySelectorAll(".remove-group").length===3 && !document.querySelector(".bc-setup-tray")?.innerText.includes("Accept changes")');
+   await until('document.querySelector(".guided-title")?.textContent==="Record types saved"');
+   assert(await evaluate('document.querySelector(".guided-question").innerText.includes("Select Next")'));
+   assert.deepEqual(await evaluate('[...document.querySelectorAll(".dep-saved-record")].map(d=>[d.open,d.querySelector("strong").textContent])'),[[false,'Property'],[false,'Resident'],[false,'Contractor']]);
+   await click('.dep-saved-record summary',true);
+   assert(await evaluate('document.querySelector(".dep-saved-record [name=f_label]").checkVisibility()'));
    await button('Next');
    await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
    return;
@@ -244,9 +260,30 @@ try{
    assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.record-options input[type=text][data-record-index="2"]'),
      input=>input.value)`), ['Equipment','Equipment']);
    await click(chat+' input[type=checkbox][data-record-index="2"]');
+   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+     const originalFetch=window.fetch;
+     window.fetch=async function(url,...args){
+       const response=await originalFetch.call(this,url,...args);
+       if(String(url).endsWith('/app/setup/guide/state') && !sessionStorage.getItem('checkedOpening') && location.pathname==='/app/crm/fields'){
+         await new Promise(resolve=>{window.releaseFieldGuide=resolve;});
+       }
+       if(String(url).endsWith('/field-options') && !sessionStorage.getItem('checkedFieldLoading')){
+         await new Promise(resolve=>{window.releaseFieldOptions=resolve;});
+       }
+       return response;
+     };`});
    await click('#bc-form .guided-composer-next');
+   await until('window.releaseFieldGuide && document.querySelector("[data-guide-loading]")');
+   assert(await evaluate('document.querySelector(".guided-form-loading").checkVisibility() && !document.querySelector("#native-record-fields").checkVisibility()'));
+   await evaluate("sessionStorage.setItem('checkedOpening','1');window.releaseFieldGuide();");
    await until('location.pathname==="/app/crm/fields" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.information"');
    const fieldForm='#field-picker', fieldChat='.guided-question .field-picker-view';
+   await until('window.releaseFieldOptions && document.querySelector(".guided-question .field-picker-view [role=status]")');
+   for(const selector of ['#field-picker .field-picker-view','.guided-question .field-picker-view']){
+     assert(await evaluate(`(()=>{const view=document.querySelector(${JSON.stringify(selector)});
+       return view.firstElementChild.checkVisibility() && view.firstElementChild.textContent.includes('Loading field suggestions');})()`));
+   }
+   await evaluate("sessionStorage.setItem('checkedFieldLoading','1');window.releaseFieldOptions();");
    await until(`document.querySelector('#field-picker [aria-label="Keep Access point"]')`);
    assert(await evaluate('!document.querySelector("#native-record-fields").checkVisibility() && !document.querySelector("#field-picker details").open'));
    await click(fieldChat+' [aria-label="Keep Access point"]');
@@ -258,6 +295,7 @@ try{
    await type(fieldChat+' [data-scope=related] input[type=text]', 'Asset tag');
    await click(fieldForm+' [data-field-choice=needed]');
    await until('location.pathname==="/app/crm/settings" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.progress"');
+   await until('document.querySelector("#progress-picker.guided-target") && document.querySelector(".guided-ask")?.textContent.includes("stages")');
    return;
  }else if(area.startsWith('handoff')){
    await until('document.querySelector("[data-onb-continue]") && window.Blam8DeviceSync?.isReady() && window.Blam8OnboardingJourney?.read(0).ready');

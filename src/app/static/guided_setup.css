@@ -45,6 +45,9 @@
 .guided-running .bc-setup-heading{gap:.6rem}
 .guided-running .bc-setup-heading>strong{font-size:.85rem}
 .guided-running .bc-setup-actions{justify-content:flex-start}
+.guided-running .bc-setup-line+.bc-setup-line,.guided-running .bc-setup-record+.bc-setup-record{border-top:1px solid var(--guided-border);margin-top:.75rem;padding-top:.75rem}
+.guided-running .bc-setup-record .bc-setup-field{margin-inline-start:.75rem}
+.guided-running .bc-setup-tray .bc-setup-accept{display:block;margin:1rem 0 .15rem auto;padding:.5rem .85rem}
 .guided-direct-answer{display:block;width:100%;border:1px solid var(--guided-border);border-radius:.5rem;padding:.6rem;margin:.5rem 0;color:inherit;background:var(--guided-surface)}
 .guided-actions{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
 .guided-actions button,.guided-proposed-note button{border:1px solid var(--guided-border,#94a3b8);border-radius:.5rem;padding:.5rem .75rem;font-size:.8rem}
@@ -52,7 +55,12 @@
 .guided-actions button:disabled{opacity:.5;cursor:wait}
 .guided-more{margin-top:.5rem}
 .guided-owning-link{display:inline-block;color:#2563eb;text-decoration:underline;margin-top:.5rem}
+@media (scripting: enabled) {
+  body:has([data-guide-loading]) .guided-form-loading{display:block}
+  body:has([data-guide-loading]) .guided-form-loading~:is(#native-record-fields,#native-crm-settings,#field-picker,#progress-picker){display:none}
+}
 .guided-target{scroll-margin-block:1rem}
+.guided-running :is(#progress,#progress-picker,[data-guided-editor="crm_settings"]).guided-target{outline:2px solid #638de9;outline-offset:-2px;border-radius:.6rem;padding:.75rem}
 [data-guided-decision="diary_settings/stay_mode"].guided-target{border-inline-start:2px solid #638de9;padding-inline-start:.625rem}
 .guided-proposed-note{display:block;font-size:.75rem;color:#1d4ed8;margin:.35rem 0}
 .guided-proposed-note button{font:inherit;padding:.15rem .4rem}
