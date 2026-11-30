@@ -159,6 +159,8 @@ def read_cards(ctx: TenantCtx = Depends(require_onboarded)):
                     "stay": intake.stay_mode(cfg)}
             pending = [v for v in card["lines"] if v["status"] in cards.PENDING]
             snapshot = _snapshot(page, cfg, ctx, groups, card) if pending else None
+            if page == "dependants" and pending:
+                view["settings_version"] = _version(snapshot)
             if page == "diary_settings" and snapshot and "_setup_stages" in snapshot:
                 for key in setup_card_scalars.STAGE_KEYS:
                     scalar_specs[key] = {**scalar_specs[key], "type": "choice",

@@ -878,9 +878,17 @@
     var p=t;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement;}
     if(highlight&&highlight!==t)highlight.classList.remove('guided-target');highlight=t;t.classList.add('guided-target');
   }
+  var failedAssociation=null;
+  function recordReviewChanged(card,version){
+    const pending=state && state.pending;
+    if(!pending || pending.card_id!==card.id || pending.settings_version!==version ||
+       (state.stop.decision_id || state.stop.id)!=='dependants/group')return false;
+    const ids=selection(card);
+    return failedAssociation!==state.revision && ids.length>0 && (pending.revision!==card.revision || ids.some(id=>!pending.ids.includes(id)));
+  }
   function outdated(card, version){
     var pending=state && state.pending;
-    return !!(pending && pending.card_id===card.id && (pending.revision!==card.revision ||
+    return !!(pending && pending.card_id===card.id && (pending.revision!==card.revision || failedAssociation===state.revision ||
       (version && pending.settings_version!==version)));
   }
   function project(data){
@@ -898,7 +906,17 @@
     }
     if(['applied','cancelled','partial'].indexOf(state.guide.decisions[state.stop.decision_id||state.stop.id])!==-1)return;
     if(state.pending){var v=data.views[state.pending.page],c=(data.cards||[]).find(function(c){return c.id===state.pending.card_id;});
-      var snapshot=v&&v.all&&!v.all.error?v.all.settings_version:null;
+      var snapshot=v && (v.settings_version || (v.all && v.all.settings_version));
+      if(c && recordReviewChanged(c,snapshot)){
+        const key='records:'+c.id+':'+c.revision+':'+state.revision;
+        if(!associating[key]){
+          associating[key]=true;
+          request('/action',{revision:state.revision,stop:state.stop.id,operation:'associate'})
+            .then(function(next){if(next.revision>=state.revision){state=next;paint();if(panel)panel.paint();}})
+            .catch(function(e){failedAssociation=state.revision;if(panel)panel.paint();note(e.message);});
+        }
+        return;
+      }
       if(c&&outdated(c,snapshot)){
         note('The card or saved settings changed. Your suggestion is kept; review the current difference before accepting.');
         return;
@@ -987,7 +1005,7 @@
       }
       paint();cards.paint();resumeLocation();
     });},
-    selection:selection,matches:matches,project:project,outdated:outdated,
+    selection:selection,matches:matches,project:project,outdated:outdated,recordReviewChanged:recordReviewChanged,
     reviewDifference:function(){return action('refresh_preview');},
     beforeApply:function(){if((state.knowledge_conflicts||[]).length){note('Resolve the changed Knowledge answer before accepting.');return false;}return confirmDiscard('Accepting this suggestion');},
     changed:async function(){try{await refresh();}catch(e){clear();note(e.message);}},

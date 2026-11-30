@@ -208,7 +208,7 @@ def _groups(selected, snapshot, allow_empty=False):
             touched.add(group["id"])
             changes.append(_receipt(line, before, after, named("dependants", name, after, group["label"]), "dependants"))
     if len(rows) > groups.MAX_GROUPS or any(not (0 if allow_empty else 1) <= len(g["fields"]) <= groups.MAX_FIELDS for g in rows):
-        raise Invalid("Use at most three subject kinds, each with one to ten details. Accept a new kind with its details.")
+        raise Invalid("Choose up to three record types and add one to ten details for each. Accept each new type with its details.")
     for change in changes:
         if change["name"] == "group":
             change["after"] = deepcopy(next(g for g in rows if g["id"] == change["after"]["id"]))
