@@ -5,6 +5,34 @@
   var previews=window.Blam8ProposalForms;
   var associating={};
   var revealed=null;
+  var acceptanceNotice=null, handledAcceptances=new Set();
+  function questionKey(){
+    if(!state || !state.stop)return '';
+    return state.stop.id+(state.field_picker?':'+(state.field_picker.group || 'customer'):'');
+  }
+  function fieldAcceptance(card){
+    const changes=card?.last_action?.changes;
+    if(card?.page!=='dependants' || !card.id || !Number.isInteger(card.revision) ||
+       card.last_action?.kind!=='accept' || !changes?.length)return null;
+    if(!changes.every(change=>change.name==='field' && change.after?.label && change.fields?.kind &&
+      card.lines?.some(line=>line.id===change.id && line.status==='applied')))return null;
+    const groups=[...new Set(changes.map(change=>change.fields.kind))];
+    if(groups.length!==1)return null;
+    return {key:card.id+':'+card.revision,
+      text:'Saved '+changes.map(change=>change.after.label).join(' and ')+' for '+groups[0]+'.'};
+  }
+  function showFieldAcceptance(data){
+    const receipt=state.field_picker && (data.cards || []).map(fieldAcceptance).find(Boolean);
+    if(!receipt){if(acceptanceNotice)acceptanceNotice.remove();acceptanceNotice=null;return;}
+    if(!acceptanceNotice || acceptanceNotice.dataset.guideAcceptance!==receipt.key){
+      if(acceptanceNotice)acceptanceNotice.remove();
+      acceptanceNotice=el('p',receipt.text,'guided-acceptance');
+      acceptanceNotice.dataset.guideAcceptance=receipt.key;
+      acceptanceNotice.setAttribute('role','status');
+    }
+    // Restore the same receipt on read; never append a new transcript/save/model turn.
+    if(acceptanceNotice.parentNode!==host)host.prepend(acceptanceNotice);
+  }
   var sectionContext={
     'diary.activities':'Choose which activities the assistant can help arrange, and which you will arrange yourself.',
     'diary.time':'Set the times and capacity available for bookings. These rules apply only when booking is enabled.',
@@ -210,7 +238,12 @@
   function resumeLocation(){
     if(active()&&state.stop.href.split('#')[0]!==location.pathname&&(!previews||!previews.anyDirty()))navigate();
   }
-  async function refresh(){var next=await request('/state');state=next;paint();if(panel)panel.paint();return next;}
+  async function refresh(accepted){var next=await request('/state');state=next;
+    const receipt=fieldAcceptance(accepted);
+    if(receipt && !handledAcceptances.has(receipt.key)){
+      handledAcceptances.add(receipt.key);revealed=null;
+    }
+    paint();if(panel)panel.paint();return next;}
   async function action(operation,choice){
     if(busy)return;
     busy=true;
@@ -239,6 +272,13 @@
   function moneyPage(){return !!document.querySelector('[data-money-choice],[data-money-preferences],[data-money-complete]');}
   var diaryCollapsed=false;
   function paint(){
+    // Rebuilding the question can temporarily shrink the stream and clamp its
+    // scrollTop. Keep the visible history item anchored unless this action
+    // explicitly reveals a new question.
+    const historyItem=stream && !followingQuestion &&
+      Array.from(document.getElementById('bc-messages').children).find(item=>
+        item.getBoundingClientRect().bottom>stream.getBoundingClientRect().top);
+    const historyPosition=historyItem && {item:historyItem,top:historyItem.getBoundingClientRect().top};
     var section=state && state.section;
     var sectionText=section ? section.group+(section.number?' · Section '+section.number+' of '+section.total:'') : 'Guided setup';
     var formSection=document.querySelector('[data-records-section]');
@@ -589,13 +629,18 @@
     }
     if(diaryForm)diaryForm.renderLinks(host);
     if(panel)project(panel.data);
-    if(stream&&revealed!==stop.id){
+    const questionIdentity=questionKey();
+    if(stream&&revealed!==questionIdentity && (revealed===null || followingQuestion || !fieldView)){
       scrollToQuestion();
     }
     fit();
-    if(panel&&revealed!==stop.id){revealed=stop.id;if(highlight)requestAnimationFrame(function(){
+    if(panel&&revealed!==questionIdentity){revealed=questionIdentity;if(highlight)requestAnimationFrame(function(){
       if(highlight&&(stop.id==='diary_settings/stay_mode'||!document.activeElement||!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)))highlight.scrollIntoView({block:'start',behavior:'instant'});
     });}
+    if(historyPosition && !followingQuestion && historyPosition.item.isConnected){
+      stream.scrollTop+=historyPosition.item.getBoundingClientRect().top-historyPosition.top;
+      updateHistoryShortcut();
+    }
   }
   // ── Diary discovery: answers first, settings after ─────────────────────────
   var DISCOVERY=['diaries','diary_fact','hours','profile','diary_card','diary_requirements'], suggesting=null, suggestRetried=null, drafting=null;
@@ -966,6 +1011,7 @@
   }
   function project(data){
     if(!active()||state.stop.href.split('#')[0]!==location.pathname)return;
+    showFieldAcceptance(data);
     syncNextAvailability();
     clear();var t=target();if(t)reveal(t);else if(state.stop.anchor)note('This control is unavailable here. Use its owning page or defer this decision; it remains unresolved.');
     if((state.knowledge_conflicts||[]).length){note('Knowledge changed. Resolve the earlier answer before accepting or displaying it as a current proposal.');return;}
@@ -1086,7 +1132,7 @@
     selection:selection,matches:matches,project:project,outdated:outdated,recordReviewChanged:recordReviewChanged,
     reviewDifference:function(){return action('refresh_preview');},
     beforeApply:function(){if((state.knowledge_conflicts||[]).length){note('Resolve the changed Knowledge answer before accepting.');return false;}return confirmDiscard('Accepting this suggestion');},
-    changed:async function(){try{await refresh();}catch(e){clear();note(e.message);}},
+    changed:async function(accepted){try{await refresh(accepted);}catch(e){clear();note(e.message);}},
     turn:async function(question,history){
       if(busy)throw Error('Wait for the current guide action.');
       var form=window.Blam8DiaryForm;

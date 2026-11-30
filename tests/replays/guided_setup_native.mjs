@@ -733,6 +733,7 @@ try{
      window.fetch=async function(url,options){
        const result=await original.call(this,url,options);
        if(options?.method==='POST' && ['/concierge/setup-cards/dependants/accept','/app/setup/guide/turn'].some(path=>String(url).endsWith(path))){
+         if(String(url).endsWith('/accept'))window.acceptedFieldCard=(await result.clone().json()).card;
          const replay=await original.call(this,url,options);
          window.fieldReplay={status:replay.status,same:JSON.stringify(await replay.json())===JSON.stringify(await result.clone().json())};
        }
@@ -761,7 +762,36 @@ try{
    await button('Accept changes');
    await until('document.querySelector("#field-picker [data-field-intro]")?.textContent.includes("Supplier") && document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
    assert(await evaluate('fieldReplay.status===200 && fieldReplay.same'));
+   const feedbackVisible=`(() => {
+     const message=document.querySelector('[data-guide-acceptance]'), question=document.querySelector('.guided-question');
+     const stream=document.querySelector('.guided-stream').getBoundingClientRect();
+     const rect=message?.getBoundingClientRect();
+     return document.querySelectorAll('[data-guide-acceptance]').length===1 &&
+       message.textContent==='Saved Contact phone and Access instructions for Occupant.' &&
+       rect.top>=stream.top-1 && rect.bottom<=stream.bottom+1 && question.innerText.includes('Supplier');
+   })()`;
+   await until(feedbackVisible);
    await shot('field-review-accepted');
+   await click('.guided-history');
+   const historyTop=await evaluate('document.querySelector(".bc-setup-applied").getBoundingClientRect().top');
+   const historyGeometry=()=>evaluate(`(() => {
+     const s=document.querySelector('.guided-stream'), q=document.querySelector('.guided-question');
+     return {scroll:s.scrollTop,height:s.scrollHeight,viewport:s.clientHeight,question:q.getBoundingClientRect().height,
+       anchor:document.querySelector('.bc-setup-applied').getBoundingClientRect().top,
+       history:document.querySelector('.guided-history').dataset.readingHistory};})()`);
+   const historyTrace=[await historyGeometry()];
+   assert(await evaluate('document.querySelector(".guided-history").dataset.readingHistory==="true"'));
+   // An unchanged refresh and duplicate verified response must not pull a
+   // reader away from history or append another acknowledgement.
+   await evaluate('Blam8GuidedSetup.changed()');
+   historyTrace.push(await historyGeometry());
+   await evaluate('Blam8GuidedSetup.changed(window.acceptedFieldCard)');
+   historyTrace.push(await historyGeometry());
+   fs.writeFileSync(output+'/history-geometry.json',JSON.stringify(historyTrace,null,2));
+   assert(Math.abs(historyTrace.at(-1).anchor-historyTop)<=1,JSON.stringify(historyTrace));
+   assert.equal(await evaluate('document.querySelectorAll("[data-guide-acceptance]").length'),1);
+   await click('.guided-history');
+   await until(feedbackVisible);
    const frames=await evaluate('fieldFrames');
    assert(frames.length>0 && frames.every(f=>!f.legacy && (f.title==="BLAM8 assistant — Setup" || (f.boot && !f.title)) && (f.boot || f.picker)),JSON.stringify(frames.filter(f=>f.legacy || (!f.boot && !f.picker))));
    fs.writeFileSync(output+'/field-review-transitions.json',JSON.stringify(frames,null,2));
@@ -769,6 +799,7 @@ try{
    await cdp('Page.reload');
    await until('!window.beforeFieldRestore && window.Blam8DeviceSync?.isReady() && document.querySelector("#field-picker [data-field-intro]")?.textContent.includes("Supplier") && document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
    assert(!await evaluate('document.querySelector(".bc-setup-tray")?.innerText.includes("Accept changes")'));
+   await until(feedbackVisible);
    await shot('field-review-restored');
    return;
  }else if(area==='field_empty'||area==='field_failure'){

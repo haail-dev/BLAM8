@@ -345,6 +345,13 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
                   j.tenant,user,'flow',json.dumps(dict(path='/app/diary/dependants',messages=[
                     dict(role='user',content='Keep the three related record types.',guide_stop='dependants/group'),
                     dict(role='assistant',content='The save could not be confirmed. Reload to check before retrying.',guide_stop='dependants/group')])))
+    if area.startswith('field_review_'):
+        j.execute('insert into device_sync(tenant_id,user_id,channel,revision,payload) values(%s,%s,%s,1,%s::jsonb)',
+                  j.tenant,user,'flow',json.dumps(dict(path='/app/crm/fields',messages=[
+                    dict(role='assistant',content='Earlier discussion about optional details. '*12,
+                         guide_stop='relevance.records.information') for _ in range(4)] + [
+                    dict(role='assistant',content='Kept that suggestion for Occupant; no settings were changed.',
+                         guide_stop='relevance.records.information')])))
     monkeypatch.setattr(db,'calendar_connected',lambda *a,**k:False)
     monkeypatch.setattr(db,'list_mailboxes',lambda *a,**k:[dict(tenant_id=j.tenant,address='owner@example.test')])
     monkeypatch.setattr(db,'setup_has_booking_history',lambda *a,**k:False)
