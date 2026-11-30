@@ -716,6 +716,61 @@ try{
    }else{
      await until('window.Blam8GuidedSetup?.currentStop()==="dependants/ladder"');
    }
+ }else if(area.startsWith('field_review_')){
+   await until('window.Blam8DeviceSync?.isReady() && document.querySelector("#field-picker")?.checkVisibility()');
+   if(area==='field_review_chat')await until('document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
+   await evaluate('Blam8DeviceSync.flush()');
+   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+     window.fieldFrames=[];
+     function sampleFields(){
+       const picker=document.querySelector('#field-picker'), legacy=document.querySelector('#native-record-fields');
+       if(picker)fieldFrames.push({at:Date.now(),boot:document.documentElement.hasAttribute('data-guide-boot'),
+         picker:picker.checkVisibility(),legacy:legacy.checkVisibility(),title:document.querySelector('#bc-title')?.textContent,
+         record:picker.querySelector('[data-field-intro]')?.textContent});
+       if(fieldFrames.length<2000)requestAnimationFrame(sampleFields);
+     }requestAnimationFrame(sampleFields);
+     const original=window.fetch;
+     window.fetch=async function(url,options){
+       const result=await original.call(this,url,options);
+       if(options?.method==='POST' && ['/concierge/setup-cards/dependants/accept','/app/setup/guide/turn'].some(path=>String(url).endsWith(path))){
+         const replay=await original.call(this,url,options);
+         window.fieldReplay={status:replay.status,same:JSON.stringify(await replay.json())===JSON.stringify(await result.clone().json())};
+       }
+       return result;
+     };`});
+   await evaluate('window.beforeFieldRestore=true');
+   await cdp('Page.reload');
+   await until('!window.beforeFieldRestore && window.Blam8DeviceSync?.isReady() && document.querySelector("#field-picker")?.checkVisibility()');
+   if(area==='field_review_chat'){
+     await until('document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
+     await shot('field-review-before-chat');
+     await type('#bc-input','Keep optional phone and access instructions from explicitly supplied emails. Booking requirements are separate.');
+     await key('Enter','Enter',13);
+   }
+   await until('document.querySelector(".bc-setup-tray")?.innerText.includes("Accept changes")');
+   assert(await evaluate('document.querySelector("#field-picker [data-field-intro]").textContent.includes("Occupant") && !document.querySelector("#native-record-fields").checkVisibility()'));
+   assert(await evaluate('!document.querySelector(".bc-setup-tray .bc-setup-problem") && [...document.querySelectorAll("button")].some(b=>b.textContent==="Decide later")'));
+   assert(await evaluate('!document.querySelector("#field-picker [data-add-field]") && !document.querySelector("#field-picker [data-field-choice=needed]").checkVisibility()'));
+   assert(await evaluate('document.querySelector("#bc-form [data-field-picker-next]").disabled'));
+   await shot('field-review-pending');
+   await button('Edit');
+   await type('[data-field=label]','Contact phone');
+   await button('Keep changes');
+   await until('document.querySelector(".bc-setup-tray")?.innerText.includes("Contact phone") && !document.querySelector(".bc-setup-editor")');
+   await shot('field-review-edited');
+   await button('Accept changes');
+   await until('document.querySelector("#field-picker [data-field-intro]")?.textContent.includes("Supplier") && document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
+   assert(await evaluate('fieldReplay.status===200 && fieldReplay.same'));
+   await shot('field-review-accepted');
+   const frames=await evaluate('fieldFrames');
+   assert(frames.length>0 && frames.every(f=>!f.legacy && (f.title==="BLAM8 assistant — Setup" || (f.boot && !f.title)) && (f.boot || f.picker)),JSON.stringify(frames.filter(f=>f.legacy || (!f.boot && !f.picker))));
+   fs.writeFileSync(output+'/field-review-transitions.json',JSON.stringify(frames,null,2));
+   await evaluate('window.beforeFieldRestore=true');
+   await cdp('Page.reload');
+   await until('!window.beforeFieldRestore && window.Blam8DeviceSync?.isReady() && document.querySelector("#field-picker [data-field-intro]")?.textContent.includes("Supplier") && document.querySelector("#field-picker [data-scope=related] input[type=checkbox]")');
+   assert(!await evaluate('document.querySelector(".bc-setup-tray")?.innerText.includes("Accept changes")'));
+   await shot('field-review-restored');
+   return;
  }else if(area==='field_empty'||area==='field_failure'){
    const settled=area==='field_failure'?
      'document.querySelector("#field-picker [role=status]")?.textContent.includes("unavailable")':

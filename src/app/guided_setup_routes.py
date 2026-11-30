@@ -105,6 +105,9 @@ def context_for(ctx, revision=None, *, legacy_review=False):
 def save(ctx, context, state, card_write=None):
     state['last_action'] = dict(id=str(uuid4()), operation='guide', at=state_store.stamp(), by=ctx.user_id)
     saved = state_store.save(ctx, context['state'], state, card_write=card_write)
+    if card_write:
+        context = {**context, 'config': {**context['config'], 'setup_cards': {
+            **(context['config'].get('setup_cards') or {}), card_write['page']: card_write['card']}}}
     return guide.describe({**context, 'state': saved})
 
 
@@ -298,6 +301,8 @@ def field_picker_context(ctx, body):
 async def field_options(body: FieldPickerRequest, ctx: TenantCtx = Depends(require_onboarded)):
     from app import record_field_picker, setup_draft, setup_forms, setup_field_suggestions
     context, current = field_picker_context(ctx, body)
+    if current.get('review'):
+        raise HTTPException(409, 'Review the proposed fields before requesting more suggestions.')
     snapshot = setup_forms.load(ctx, 'crm_fields')
     existing = {entity: [f['label'] for f in snapshot['definitions'] if f['entity'] == entity]
                 for entity in record_field_picker.ENTITIES}
@@ -313,6 +318,8 @@ async def field_options(body: FieldPickerRequest, ctx: TenantCtx = Depends(requi
 def save_record_fields(body: FieldPickerSave, ctx: TenantCtx = Depends(require_onboarded)):
     from app import dashboard, record_field_picker as picker, setup_forms
     context, current = field_picker_context(ctx, body)
+    if current.get('review') and body.choice != 'deferred':
+        raise HTTPException(409, 'Accept or leave the proposed fields before saving other selections.')
     dashboard.require_crm_write(ctx)
     page = 'dependants' if current['group'] else 'crm_fields'
     original = setup_forms.parse(body.settings_snapshot, 'crm_fields')
@@ -336,18 +343,32 @@ def save_record_fields(body: FieldPickerSave, ctx: TenantCtx = Depends(require_o
     if operations:
         setup_forms.save(ctx, page, snapshot, operations)
     state = deepcopy(context['state'])
+    _finish_field_round(ctx, context, state, current, body.choice, snapshot['definitions'], body.fields)
+    try:
+        result = save(ctx, context, state)
+    except HTTPException as exc:
+        if operations and exc.status_code in (409, 503):
+            raise HTTPException(exc.status_code, 'Fields saved. Reload to resume your current question.') from None
+        raise
+    return dict(href=result['stop']['href'])
+
+
+def _finish_field_round(ctx, context, state, current, choice, definitions, fields=None):
+    """Advance one record in the same metadata commit as its confirmed save."""
+    from app import record_field_picker as picker
+    fields = fields or {}
     progress = state['guide']
     rounds = progress.setdefault('field_picker_round', {})
-    rounds[current['group'] or 'contact'] = body.choice
+    rounds[current['group'] or 'contact'] = choice
     remaining = [g for g in picker.related_groups(context) if str(g['id']) not in rounds]
     if remaining:
         progress['question_revision'] += 1
     else:
-        existing = snapshot['definitions']
+        existing = definitions
         entities = {f['entity'] for f in existing}
-        entities.update(entity for entity in picker.ENTITIES if body.fields.get(entity))
+        entities.update(entity for entity in picker.ENTITIES if fields.get(entity))
         has_saved = bool(entities or any(g.get('fields') for g in picker.related_groups(context)))
-        deferred = 'deferred' in rounds.values()
+        deferred = 'deferred' in rounds.values() or bool(guide.review_blocker(state, picker.SECTION))
         choice = 'needed' if has_saved or 'needed' in rounds.values() else 'deferred' if deferred else 'off'
         state['capabilities']['record_information'] = choice
         progress['decisions'][picker.STOP] = choice
@@ -364,13 +385,6 @@ def save_record_fields(body: FieldPickerSave, ctx: TenantCtx = Depends(require_o
         position = next(i for i, row in enumerate(sequence) if row['id'] == picker.STOP)
         following = next(row for row in sequence[position + 1:] if row.get('substep') != picker.SECTION)
         _set_position(progress, following)
-    try:
-        result = save(ctx, context, state)
-    except HTTPException as exc:
-        if operations and exc.status_code in (409, 503):
-            raise HTTPException(exc.status_code, 'Fields saved. Reload to resume your current question.') from None
-        raise
-    return dict(href=result['stop']['href'])
 
 
 class ProgressPickerRequest(RecordOptionsRequest):
@@ -597,6 +611,10 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
             elif body.operation in ('knowledge_use_updated','knowledge_keep_earlier'):
                 card_write = resolve_knowledge_choice(ctx,context,state,stop,body)
             elif body.operation in ('associate','refresh_preview'):
+                from app import record_field_picker
+                fields = record_field_picker.view(context)
+                if fields and fields.get('review'):
+                    stop = guide.registry()[fields['review']['decision']]
                 if stop['kind'] not in ('decision','explanation') or body.choice is not None:
                     raise ValueError('Choose a current settings decision.')
                 stop=guide.registry()[stop.get('decision_id',stop['id'])]
@@ -1520,7 +1538,11 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
                     choice = 'off'
         state = deepcopy(context['state'])
 
-        advanced = choice not in (None, 'unanswered')
+        from app import record_field_picker
+        fields = record_field_picker.view(context)
+        # A relevance classification cannot skip the current record's explicit
+        # field review when the same turn supplies a settings proposal.
+        advanced = choice not in (None, 'unanswered') and not (fields and fields['group'] and result.setup_changes)
         if stop['id'] in guide.GROUP_CHOICES.values():
             if advanced:
                 output = action(Action(revision=body.revision, stop=stop['id'], operation='relevance', choice=choice), request, ctx)
@@ -1604,12 +1626,22 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
         # No later provider result can overwrite a newer owner or device turn.
         context_for(ctx, body.revision)
         changed = setup_cards.change(entry['page'], card, entry['revision'], str(uuid4()), patches, considered)
+        if entry['page'] == 'dependants':
+            changed = setup_cards.refresh(changed, saved={
+                'group': [group['label'] for group in context['groups']],
+                'group_fields': {group['label']: [f['label'] for f in group.get('fields') or []]
+                                 for group in context['groups']}})
         link_card(ctx, context, state, target, card, changed)
         card_write = dict(page=entry['page'], revision=entry['revision'], card=changed,
                           expected_settings=None, settings_patch=None)
+        from app import record_field_picker
+        current_fields = record_field_picker.view({**context, 'state': state, 'config': {
+            **context['config'], 'setup_cards': {**cards, entry['page']: changed}}})
         if not patches:
             # Notes only (for example "leave this as it is"): the assistant's reply stands.
             reply = result.reply
+        elif current_fields and current_fields.get('review'):
+            reply = 'Your proposed fields for ' + current_fields['label'] + ' are ready to review. No settings were changed.'
         elif held:
             reply = 'Kept that suggestion for '+target['title']+'. Your current question stays here; no settings were changed.'
         else:
@@ -1792,15 +1824,23 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None, 
     context = context_for(ctx)
     state = deepcopy(context['state'])
     focus = None
+    field_focus = None
     if continue_from:
         current = state['guide']
         if current['status'] != 'active' or current['current'] != continue_from:
             raise setup_cards.Stale('The guide has moved. Review the current question before saving.')
         focus = next((s for s in guide.steps(context) if s['id'] == continue_from), None)
-        if not focus or focus.get('page') != page or focus['kind'] not in ('decision', 'explanation'):
+        from app import record_field_picker
+        if continue_from == record_field_picker.STOP and page == 'dependants':
+            field_focus = record_field_picker.view(context)
+            if not field_focus or not field_focus.get('review') or field_focus['review']['card_id'] != card['id']:
+                raise setup_cards.Stale('The displayed fields no longer match this record.')
+        elif not focus or focus.get('page') != page or focus['kind'] not in ('decision', 'explanation'):
             raise setup_cards.Stale('The displayed changes belong to a different question.')
     last=card.get('last_action') or {}
     touched=set(last.get('ids') or [c['id'] for c in last.get('changes',[])])
+    if field_focus and (not touched or not touched <= set(field_focus['review']['ids'])):
+        raise setup_cards.Stale('Accept only the fields displayed for the current record.')
     for stop_id, pending in list(current['pending'].items()):
         if pending['card_id'] != card['id']:
             continue
@@ -1876,7 +1916,15 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None, 
         guide_state['current'] = 'crm_settings/stage'
         guide_state['question_revision'] += 1
     next_href = None
-    if focus:
+    if field_focus:
+        selected = [line for line in card['lines'] if line['id'] in field_focus['review']['ids']]
+        if all(line['status'] in ('applied', 'left') for line in selected):
+            from app import setup_forms
+            definitions = setup_forms.load(ctx, 'crm_fields')['definitions']
+            _finish_field_round(ctx, context, state, field_focus, 'needed', definitions)
+            next_href = next(s['href'] for s in guide.steps({**context, 'state': state})
+                             if s['id'] == guide_state['current'])
+    elif focus:
         decision_id = focus.get('decision_id', focus['id'])
         link = current['pending'].get(decision_id)
         if not link or link['card_id'] != card['id'] or not touched.intersection(link['ids']):

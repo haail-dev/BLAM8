@@ -127,7 +127,7 @@
       card.lines.forEach(function (line) {
         if (line.status !== "proposed" && line.status !== "held") return;
         if(window.Blam8GuidedSetup && window.Blam8GuidedSetup.active() && !window.Blam8GuidedSetup.matches(card,line))return;
-        var here = self.onPage(card.page);
+        var here = self.onPage(card.page) || (window.Blam8GuidedSetup?.active() && window.Blam8GuidedSetup.matches(card,line));
         var held = line.status === "held" && !here;
         if ((mode === "held") === held) result.push({ card: card, line: line });
       });

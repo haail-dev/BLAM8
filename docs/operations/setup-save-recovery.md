@@ -129,3 +129,19 @@ form and sync controllers. Its Diary journey drops a completed response, checks
 the replay identity and model-call count, samples assistant rendering on animation
 frames, checks compact Next and pending-proposal readiness, and accepts the saved
 settings. Models are synthetic; production is never contacted by these tests.
+
+
+## Current record field review
+
+A conversational field card can be linked to dependants/field while the guide
+remains on the information picker. That link is now projected onto the current
+verified saved record, including historical held cards. The card preview and
+acceptance still validate saved groups and exact settings/card/answer revisions.
+Read recovery changes neither card status nor settings. Pending review suppresses
+field-option generation and competing picker saves; explicit deferral retains
+the card. Acceptance and record-round advancement share the existing atomic writer.
+No migration, feature activation or production repair is required. Verify the
+preserved proposal after application deployment before further live answers.
+Local SQL and browser coverage is in tests/test_guided_field_review.py and the
+field_review cases of tests/test_guided_setup_browser.py. Synthetic tests do not
+establish live model wording or real-device keyboard behavior.

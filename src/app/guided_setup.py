@@ -680,13 +680,16 @@ def describe(context):
     unresolved=unresolved_required(context,stop['substep']) if reviewing else []
     field_review = stop['id'] == 'review.records.information' and 'crm' in context['modules']
     from app import record_field_picker
+    field_picker = record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None
+    if field_picker and field_picker.get('review'):
+        decision_id = field_picker['review']['decision']
     picker_phase = progress_picker_phase(context)
     goal = context['config'].get('goals') if picker_phase == 'stages' else None
     summary = None
     if stop['kind'] not in DISCOVERY and (stop.get('substep') or '').startswith('diary.'):
         from app import diary_profile
         summary = diary_profile.profile(context['state'], context['modules'], (guide.get('diary') or {}).get('date_sources', []))
-    return dict(section=section, diary_summary=summary, progress_picker=picker_phase, progress_goal=goal if isinstance(goal, str) else None, field_picker=record_field_picker.view(context) if stop['id'] == record_field_picker.STOP else None,
+    return dict(section=section, diary_summary=summary, progress_picker=picker_phase, progress_goal=goal if isinstance(goal, str) else None, field_picker=field_picker,
         field_review=field_review, finish_progress=can_finish_progress(context,stop,sequence[index+1:]), progress=[dict(key=g['key'], done=g['done']) for g in groups],
         unresolved=[dict(id=s['id'],title=s['question'] if s['kind'] in ('fact', 'need', 'relevance') else s['title'])
                     for s in sequence if s['id'] in unresolved],

@@ -53,6 +53,11 @@ def test_field_suggestion_empty_and_failure_survive_reload(guide_journey,monkeyp
     run_browser(guide_journey,monkeypatch,tmp_path,940,844,'light',area)
 
 
+@pytest.mark.parametrize('area,width', [('field_review_chat',940),('field_review_held',940),('field_review_held',390)])
+def test_current_record_conversation_review_and_recovery(guide_journey,monkeypatch,tmp_path,area,width):
+    run_browser(guide_journey,monkeypatch,tmp_path,width,844,'light',area)
+
+
 @pytest.mark.parametrize('width,height', [(959,953),(390,844)])
 def test_two_diary_reply_keeps_dock_in_place(guide_journey,monkeypatch,tmp_path,width,height):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,'dark','two_diaries')
@@ -228,6 +233,19 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             reminder=next(line for line in j.row('tenant_config',j.tenant)['setup_cards']['crm_settings']['lines'] if line['name']=='setting')
             accept_current(j,'crm_settings',[reminder['id']])
             assert j.state()['guide']['current']=='crm_settings/stage'
+    elif area.startswith('field_review_'):
+        from app import setup_draft
+        from tests.test_guided_field_review import seed_fields, proposed_fields, historic_proposal, groups
+        seed_fields(j)
+        field_baseline = groups(j)
+        if area == 'field_review_held':
+            historic_proposal(j, monkeypatch)
+        path='/app/crm/fields';view=dashboard.crm_fields_page
+        proposed=proposed_fields()
+        async def fields(tenant, pack, current, existing):
+            field_calls.append(current['label'])
+            return dict(related=[dict(label='Reference', origin='inferred')], contact=[],company=[],deal=[])
+        monkeypatch.setattr(setup_draft,'record_field_options',fields)
     elif area in ('field_empty','field_failure'):
         from app import setup_draft
         j.move('relevance.records.information')
@@ -503,6 +521,19 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             assert [(name,[f['label'] for f in fields]) for name,fields in related]==[('Site',['Access point']),('Equipment',['Asset tag'])]
             assert j.query('select entity,label,probe_behaviour,required from crm_field_definitions where tenant_id=%s',j.tenant,all=True)==[('contact','Phone number','passive',False)]
             assert j.state()['guide']['current']=='relevance.records.progress'
+        elif area.startswith('field_review_'):
+            from tests.test_guided_field_review import groups
+            saved = groups(j)
+            assert saved[0] == field_baseline[0] and saved[2] == field_baseline[2]
+            assert [f['label'] for f in saved[1][2]] == ['Contact phone','Access instructions']
+            assert j.http.get('/app/setup/guide/state').json()['field_picker']['label'] == 'Supplier'
+            assert len(model_calls) == int(area == 'field_review_chat')
+            assert field_calls == (['Occupant','Supplier'] if area == 'field_review_chat' else ['Supplier'])
+            assert not any(r['status'] >= 400 for r in requests)
+            accepts = [r for r in requests if r['path']=='/concierge/setup-cards/dependants/accept']
+            assert len(accepts) == 2 and accepts[0]['operation'] == accepts[1]['operation']
+            assert accepts[0]['response_revision'] == accepts[1]['response_revision']
+            saved = [(str(identity), label, fields) for identity, label, fields in saved]
         elif area in ('field_empty','field_failure'):
             assert field_calls==[area]
             saved=j.query('select count(*) from crm_field_definitions where tenant_id=%s',j.tenant)
