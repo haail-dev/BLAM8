@@ -221,7 +221,7 @@
     }
     if(state&&state.stop&&state.stop.substep&&state.progress){
       document.dispatchEvent(new CustomEvent('onboarding:progress',{detail:{
-        current:state.stop.substep.split('.')[0],groups:state.progress}}));
+        current:state.stop.substep.split('.')[0],groups:state.progress,revision:state.revision}}));
     }
     var recordChoice=document.querySelector('[data-record-type-choice]');
     if(recordChoice && state){
@@ -486,8 +486,9 @@
       actions.appendChild(button('Defer this section',function(){action('later');},state.review_blocked));
     }else if(state.finish_progress){
       if(state.draft&&drafting!==stop.id&&!busy)requestDraft(stop);
-      actions.appendChild(button('Continue to Diary',function(){
-        if(confirmDiscard('Continuing to Diary'))action('finish_progress');
+      const destination=state.guide.charges_before_diary?'Charges and payments':'Diary';
+      actions.appendChild(button('Continue to '+destination,function(){
+        if(confirmDiscard('Continuing to '+destination))action('finish_progress');
       },true));
       host.appendChild(el('p','Continuing keeps your current progress settings and completes Records and workflows.','guided-why'));
     }else if(stop.kind==='finished' && stop.saved_choice){
@@ -832,13 +833,13 @@
       summary.dataset.diarySuggestions='';
       host.appendChild(summary);
       window.Blam8DiaryForm.showSuggestions(summary);
-      const last=state.discovery.card.continues_to_charges;
+      const last=state.discovery.card.continues_to_charges || state.discovery.card.continues_to_knowledge;
       if(last){
         const skipped=state.discovery.diaries.filter(d=>d.takes_bookings===false).map(d=>d.label);
         if(skipped.length)host.appendChild(el('p','Skipping '+new Intl.ListFormat('en-GB').format(skipped)+
           ' because '+(skipped.length===1?'this diary takes':'these diaries take')+' no customer bookings.','guided-why'));
       }
-      placeNext(button(last?'Continue to Charges':'Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
+      placeNext(button(state.discovery.card.continues_to_knowledge?'Continue to Knowledge':last?'Continue to Charges':'Next',function(){window.Blam8DiaryForm.submitCard(diaryAction,note);},true),true);
       return;
     }
     if(state.discovery.diaries.length){

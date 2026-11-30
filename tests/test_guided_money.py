@@ -30,3 +30,31 @@ def test_finished_guide_opens_home_after_final_review():
     assert guided_setup.steps(context)[-1]['href'] == '/app/setup/charges'
     state['guide']['status'] = 'finished'
     assert guided_setup.steps(context)[-1]['href'] == '/app/'
+
+
+def test_new_onboarding_visits_money_before_diary_and_skips_to_knowledge():
+    from app import guided_setup_routes as routes
+    state = onboarding_contract.neutral_state()
+    state['guide'] = {**guided_setup.neutral(), 'charges_before_diary': True, 'final_knowledge': True,
+                      'intro_ack': True, 'current': guided_setup.CRM_CHOICE}
+    ctx = dict(state=state, modules={'crm', 'scheduling'}, cfg={}, groups=[], invoice={}, config={})
+    for stop_id, decision, next_id in ((guided_setup.CRM_CHOICE, 'off', guided_setup.MONEY_CHOICE),
+                                       (guided_setup.MONEY_CHOICE, 'deferred', guided_setup.DIARY_CHOICE),
+                                       (guided_setup.DIARY_CHOICE, 'off', 'finished')):
+        stop = next(s for s in guided_setup.steps(ctx) if s['id'] == stop_id)
+        routes.apply_group_choice(ctx, state, stop, decision, 'owner')
+        assert state['guide']['current'] == next_id
+    assert state['guide']['status'] == 'finished'
+    assert guided_setup.describe(ctx)['stop']['href'] == '/onboarding/knowledge'
+    assert state['guide']['decisions'][guided_setup.MONEY_CHOICE] == 'deferred'
+
+
+def test_new_onboarding_money_opt_in_opens_preferences_before_diary():
+    from app import guided_setup_routes as routes
+    state = onboarding_contract.neutral_state()
+    state['guide'] = {**guided_setup.neutral(), 'charges_before_diary': True, 'final_knowledge': True,
+                      'intro_ack': True, 'current': guided_setup.MONEY_CHOICE}
+    ctx = dict(state=state, modules={'crm', 'scheduling'}, cfg={}, groups=[], invoice={}, config={})
+    routes.apply_group_choice(ctx, state, guided_setup.money_choice_stop(), 'needed', 'owner')
+    assert state['guide']['current'] == guided_setup.MONEY_PREFERENCES
+    assert guided_setup.describe(ctx)['stop']['href'] == '/app/setup/charges/preferences'

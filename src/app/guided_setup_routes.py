@@ -126,6 +126,8 @@ def start_guide(ctx, context, *, final_knowledge=False):
     state = deepcopy(context['state'])
     if not state.get('guide'):
         state['guide'] = guide.neutral()
+        if final_knowledge:
+            state['guide']['charges_before_diary'] = True
     if final_knowledge:
         state['guide']['final_knowledge'] = True
     reuse_confirmed_answers(ctx, context, state)
@@ -641,7 +643,7 @@ def action(body: Action, request: Request, ctx: TenantCtx = Depends(require_onbo
                 sequence = guide.steps(context)
                 index = next(i for i,s in enumerate(sequence) if s['id'] == stop['id'])
                 if body.choice is not None or not guide.can_finish_progress(context, stop, sequence[index+1:]):
-                    raise ValueError('Review the remaining progress choices before continuing to Diary.')
+                    raise ValueError('Review the remaining progress choices before continuing.')
                 current['decisions'].setdefault(stop['id'], 'reviewed_unchanged')
                 current['decisions']['review.records.progress'] = 'reviewed'
                 state['reviews']['records.progress'] = dict(state='reviewed', at=state_store.stamp(), by=ctx.user_id)
@@ -897,13 +899,15 @@ def diary_action(body: DiaryAction, ctx: TenantCtx = Depends(require_onboarded))
                 if not target:
                     raise ValueError('Choose a diary from your list.')
                 state['guide']['current'] = 'diary.settings.' + target['id']
-            if saved.get('cards') and state['guide']['current'] == 'orientation.money':
+            if saved.get('cards') and state['guide']['current'] in (guide.MONEY_CHOICE, 'finished'):
                 _confirm_profile(ctx, context, state, 'answered')
                 # Only the diary cards were reviewed. Shared operating settings retain
                 # their own readiness gates and can be configured in All Diary settings.
                 for sid in ('diary.activities', 'diary.time', 'diary.conditions'):
                     status = 'deferred' if guide.review_blocker(state, sid) else 'reviewed'
                     state['reviews'][sid] = dict(state=status, at=state_store.stamp(), by=ctx.user_id)
+                if state['guide']['current'] == 'finished':
+                    finish_settings(context, state)
         diary_discovery.refresh(context, state)
     except (ValueError, KeyError) as exc:
         raise HTTPException(400, str(exc) if isinstance(exc, ValueError) else 'Invalid diary data.') from None

@@ -1,22 +1,23 @@
 """Application-owned wizard order and action descriptions; no execution authority."""
 import re
-from app.onboarding_contract import GROUPS
+from app.onboarding_contract import GROUPS, ONBOARDING_GROUPS, group_order
 
 STEPS = ("interview", "mailbox", "voice", "knowledge")
-ORDER = (*STEPS[:3], *GROUPS, "knowledge")
+ORDER = (*STEPS[:3], *ONBOARDING_GROUPS, "knowledge")
 LABELS = {**GROUPS, "interview": "About you", "mailbox": "Customer inbox", "voice": "Voice", "knowledge": "Knowledge"}
 
 
-def describe(step, *, connected=None, saved=None):
+def describe(step, *, connected=None, saved=None, guide=None):
     step = "interview" if step == "industry" else step
     if step not in STEPS:
         return None
-    index = ORDER.index(step)
-    next_step = ORDER[index+1] if index+1 < len(ORDER) else None
+    order = (*STEPS[:3], *group_order(guide), "knowledge") if guide else ORDER
+    index = order.index(step)
+    next_step = order[index+1] if index+1 < len(order) else None
     target = ({"label": LABELS[next_step], "href": ("/app/setup/" if next_step in GROUPS else "/onboarding/")+next_step} if next_step else
               {"label": "Today", "href": "/app/"})
     return {"phase": "initial_wizard", "current": step, "current_label": LABELS[step],
-            "order": [{"id": s, "label": LABELS[s]} for s in ORDER],
+            "order": [{"id": s, "label": LABELS[s]} for s in order],
             "subsequent_phase": "After Voice, review the applicable settings groups. Knowledge is the final step.",
             "saved_completion": saved or {}, "connected": connected, "next": target,
             "effect": ("Open Voice for review; do not start sent-email learning." if step == "mailbox" else

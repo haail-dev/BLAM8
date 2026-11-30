@@ -50,8 +50,9 @@ availability and capacity share Diary settings. Team assignment configuration
 belongs in People settings and is not a Diary onboarding requirement. Use the
 existing compact expandable settings rows and business-neutral labels.
 
-Group later onboarding into Records and workflows, Diary, and Charges and
-payments, in that order, using explicit independently saved substep reviews.
+New onboarding runs group Records and workflows with Charges and payments,
+followed by Diary, using explicit independently saved substep reviews. Existing
+guides retain their saved order.
 Keep Diary settings and Booking requirements as separate configuration domains
 with their own save
 validation and revisions. Diary settings owns booking mode, availability, timing

@@ -11,6 +11,26 @@ from tests.test_agnostic_onboarding import cluster, database, journey  # noqa: F
 WEEK = {d: ['09:00', '16:00'] for d in ('mon', 'tue', 'wed', 'thu', 'fri')}
 
 
+def test_new_guide_scoped_diaries_finish_at_knowledge(guide_journey):
+    from copy import deepcopy
+    j = guide_journey
+    context = onboarding_state.load(j.ctx)
+    state = deepcopy(context['state'])
+    state['guide'] = {**guided_setup.neutral(), 'charges_before_diary': True, 'final_knowledge': True,
+                      'intro_ack': True, 'current': guided_setup.CRM_CHOICE}
+    onboarding_state.save(j.ctx, context['state'], state)
+    assert j.guide_action('relevance', 'off').json()['stop']['id'] == guided_setup.MONEY_CHOICE
+    assert j.guide_action('relevance', 'off').json()['stop']['id'] == guided_setup.DIARY_CHOICE
+    j.guide_action('relevance', 'needed')
+    j.diary('choose', labels=['Site visits', 'Editing'], cards=True)
+    j.diary('save_card', value=dict(takes_bookings=True, fields={}, services=[]))
+    last = j.diary('save_card', value=dict(takes_bookings=False, fields={}, services=[])).json()
+    assert last['discovery']['card']['continues_to_knowledge']
+    final = j.diary('save_requirements', labels=['Site address']).json()
+    assert final['guide']['status'] == 'finished'
+    assert final['stop']['href'] == '/onboarding/knowledge'
+
+
 @pytest.fixture
 def at_discovery(guide_journey):
     """Records comes first; an owner not ready for it leaves each section for later."""

@@ -596,7 +596,8 @@ async def onboard(body: OnboardRequest, ctx: TenantCtx = Depends(require_tenant)
                  "voice": voice_completion.complete(cfg), "knowledge": bool(t.get("onboarded_at"))}
     except Exception:
         pass  # Unknown completion is never described as false or complete.
-    journey = onboarding_journey.describe(body.step, connected=connected, saved=saved)
+    guide = (cfg.get("onboarding_state") or {}).get("guide")
+    journey = onboarding_journey.describe(body.step, connected=connected, saved=saved, guide=guide)
     coverage = None
     if body.step == "knowledge":
         from app import knowledge_coverage, knowledge_review

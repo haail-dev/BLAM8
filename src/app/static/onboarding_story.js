@@ -1,4 +1,4 @@
-// Browsing the desktop story never submits a form or advances the guide.
+// Inspecting a lane never submits a form or moves the saved guide cursor.
 (function () {
   'use strict';
   const template = document.getElementById('onboarding-story');
@@ -8,104 +8,138 @@
   const steps = Array.from(column.querySelectorAll('[data-step-name-toggle]'));
   const story = template.content.firstElementChild.cloneNode(true);
   const track = story.querySelector('#story-track');
+  const path = track.querySelector('.story-path');
   const slots = Array.from(track.querySelectorAll('[data-story-slot]'));
   if (steps.length !== slots.length) return;
-  let expanded = null;
-  let current = null;
-  let wide = false;
-  const links = track.querySelector('.story-links');
-  const edges = slots.slice(1).map(() => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke', 'currentColor');
-    path.setAttribute('marker-end', 'url(#story-arrow)');
-    return links.appendChild(path);
-  });
+  const notice = story.querySelector('[data-story-notice]');
+  const back = story.querySelector('[data-story-return]');
+  const knowledge = slots.find(slot => slot.dataset.storySlot === 'knowledge');
+  const brief = card.querySelector('#interview-form [name=business_brief]');
+  let current, viewed, request;
+  let wide = false, entries = [], savedBrief = brief?.defaultValue.trim() || '';
+  let noteSignature = '', lastRevision;
 
-  function drawLinks() {
-    if (!wide) return;
-    const origin = links.getBoundingClientRect();
-    const boxes = slots.map(slot => slot.getBoundingClientRect());
-    edges.forEach((edge, i) => {
-      const from = boxes[i], to = boxes[i+1];
-      if (slots[i].parentElement === slots[i+1].parentElement) {
-        const down = from.top < to.top;
-        const startY = down ? from.bottom + 2 : from.top - 2;
-        const endY = down ? to.top - 3 : to.bottom + 3;
-        edge.setAttribute('d', 'M ' + (from.left-origin.left+from.width/2) + ' ' +
-          (startY-origin.top) + ' V ' + (endY-origin.top));
-      } else {
-        const start = from.right-origin.left+2, end = to.left-origin.left-3;
-        edge.setAttribute('d', 'M ' + start + ' ' + (from.top-origin.top+28) + ' H ' +
-          (start+end)/2 + ' V ' + (to.top-origin.top+28) + ' H ' + end);
-      }
-    });
+  function centre() {
+    if (!wide || !viewed) return;
+    const lane = viewed.parentElement;
+    path.style.transform = 'translateX(' + ((track.clientWidth - lane.offsetWidth) / 2 - lane.offsetLeft) + 'px)';
+    track.style.height = (lane.offsetHeight + 6) + 'px';
   }
-
-  function expand(slot) {
-    if (expanded === slot) return;
-    expanded = slot;
-    for (const item of slots) {
-      const open = item === slot;
-      item.querySelector('.story-toggle').setAttribute('aria-expanded', String(open));
-      item.querySelector('.story-detail').hidden = !open;
+  function inspect(slot) {
+    viewed = slot;
+    for (const item of slots) item.toggleAttribute('data-inspected', item === viewed);
+    back.hidden = viewed === current;
+    back.textContent = 'Return to ' + current.querySelector('[data-story-label]').textContent;
+    notice.hidden = !notice.textContent || viewed === knowledge;
+    // The off-screen live form cannot receive focus while a preview is being read.
+    card.inert = viewed !== current;
+    centre();
+  }
+  function renderNotes() {
+    if (!wide || !current || current === knowledge) return;
+    const draft = brief?.value.trim();
+    const changed = brief && draft !== savedBrief;
+    const items = entries.filter(note => !(changed && note.setup_brief));
+    if (changed && draft) items.unshift({label:'Business description · unsaved draft', content:draft});
+    const signature = JSON.stringify(items);
+    if (signature === noteSignature) return;
+    noteSignature = signature;
+    const notes = knowledge.querySelector('[data-story-notes]');
+    notes.replaceChildren();
+    for (const item of items) {
+      const row = document.createElement('section');
+      const label = document.createElement('strong'), text = document.createElement('p');
+      label.textContent = item.label;
+      text.textContent = item.content;
+      row.append(label, text);
+      notes.append(row);
     }
-    drawLinks();
+    notice.textContent = items.length ? 'Knowledge · ' + items.length + (items.length === 1 ? ' item to review' : ' items to review') : '';
+    notice.hidden = !items.length || viewed === knowledge;
+    notice.classList.remove('story-pulse');
+    if (!notice.hidden) { void notice.offsetWidth; notice.classList.add('story-pulse'); }
+    centre();
   }
-
-  function syncStep() {
+  async function refreshNotes() {
+    if (!wide || !current || current === knowledge) return;
+    if (request) request.abort();
+    const controller = new AbortController();
+    request = controller;
+    try {
+      const response = await fetch('/onboarding/knowledge/preview', {signal:controller.signal,cache:'no-store'});
+      if (!response.ok) return;
+      const data = await response.json();
+      if (controller !== request || !Array.isArray(data.entries)) return;
+      entries = data.entries;
+      savedBrief = data.business_brief.trim();
+      renderNotes();
+    } catch (_) { /* Setup remains usable when its optional preview is unavailable. */ }
+  }
+  function syncStep(event) {
     if (!wide) return;
     const index = steps.findIndex(button => button.hasAttribute('data-current-step'));
     if (index < 0) return;
-    slots.forEach((slot, i) => {
-      const label = document.getElementById(steps[i].getAttribute('aria-controls')).textContent;
-      slot.querySelector('[data-story-label]').textContent = label;
+    const keyed = steps[index].parentElement.dataset.tuningStep;
+    const next = keyed ? slots.find(slot => slot.dataset.storySlot === keyed) : slots[index];
+    if (!next) return;
+    for (const [i, button] of steps.entries()) {
+      const key = button.parentElement.dataset.tuningStep;
+      const slot = key ? slots.find(item => item.dataset.storySlot === key) : slots[i];
+      if (!slot) continue;
+      slot.querySelector('[data-story-label]').textContent = document.getElementById(button.getAttribute('aria-controls')).textContent;
       slot.querySelector('.story-number').textContent = String(i + 1).padStart(2, '0');
-      slot.classList.toggle('story-done', steps[i].parentElement.dataset.storyCompleted === 'yes' && i !== index);
-    });
-    const next = slots[index];
-    if (current === next) return;
-    if (current) current.removeAttribute('aria-current');
-    current = next;
-    current.setAttribute('aria-current', 'step');
-    current.querySelector('.story-detail').appendChild(card);
-    story.querySelector('[data-story-position]').textContent = 'Step ' + (index + 1) + ' of ' + slots.length;
-    expand(current);
+      slot.classList.toggle('story-done', button.parentElement.dataset.storyCompleted === 'yes' && i !== index);
+    }
+    if (current !== next) {
+      if (current) current.removeAttribute('aria-current');
+      current = next;
+      current.setAttribute('aria-current', 'step');
+      current.querySelector('.story-detail').appendChild(card);
+      story.querySelector('[data-story-position]').textContent = 'Step ' + (index + 1) + ' of ' + slots.length;
+      inspect(current);
+    }
+    const revision = event?.detail?.revision;
+    if (!event || revision !== lastRevision) refreshNotes();
+    lastRevision = revision;
   }
-
   function layout() {
     const next = window.innerWidth >= Math.max(1152, window.screen.availWidth * 0.75);
-    if (next === wide) return;
+    if (next === wide) { centre(); return; }
     wide = next;
     document.body.toggleAttribute('data-wide-story', wide);
     if (wide) {
       column.insertBefore(story, card);
       syncStep();
     } else {
+      request?.abort();
+      card.inert = false;
       column.insertBefore(card, story);
       story.remove();
-      if (current) {
-        current.removeAttribute('aria-current');
-        expanded = null;
-        current = null;
-      }
+      current?.removeAttribute('aria-current');
+      current = viewed = null;
     }
     document.dispatchEvent(new CustomEvent('onboarding:wide-layout', {detail:{wide}}));
   }
-
   story.addEventListener('click', event => {
     const toggle = event.target.closest('.story-toggle');
-    if (toggle) expand(toggle.closest('.story-slot'));
+    if (toggle) inspect(toggle.closest('.story-slot'));
   });
-  // The assistant still owns the live step while the owner inspects another pill.
+  story.addEventListener('focusin', event => {
+    const toggle = event.target.closest('.story-toggle');
+    if (wide && toggle) inspect(toggle.closest('.story-slot'));
+  });
+  notice.onclick = () => { inspect(knowledge); back.focus({preventScroll:true}); };
+  back.onclick = () => { inspect(current); current.querySelector('.story-toggle').focus({preventScroll:true}); };
+  story.addEventListener('keydown', event => { if (event.key === 'Escape' && current !== viewed) back.click(); });
   function returnToForm(event) {
-    if (wide && current && event.target.closest('#bc-messages button, #bc-cta button, #bc-form, .guided-question button')) expand(current);
+    if (wide && current && event.target.closest('#bc-messages button, #bc-cta button, #bc-form, .guided-question button')) inspect(current);
   }
   document.addEventListener('click', returnToForm, true);
   document.addEventListener('submit', returnToForm, true);
+  brief?.addEventListener('change', renderNotes);
   if (window.ResizeObserver) {
-    const observer = new ResizeObserver(drawLinks);
-    [track, ...slots].forEach(node => observer.observe(node));
+    const observer = new ResizeObserver(centre);
+    [track, ...path.children].forEach(node => observer.observe(node));
   }
   window.addEventListener('resize', layout);
   document.addEventListener('onboarding:progress', syncStep);

@@ -12,6 +12,14 @@ GROUPS = {
     'diary': 'Diary',
     'charges': 'Charges and payments',
 }
+# A running guide without an order marker retains its original saved itinerary.
+ONBOARDING_GROUPS = ('records', 'charges', 'diary')
+
+
+def group_order(guide):
+    return ONBOARDING_GROUPS if (guide or {}).get('charges_before_diary') else tuple(GROUPS)
+
+
 SUBSTEPS = {
     'records.relationships': ('records', 'A', 'Records and relationships', 'related_records',
                               [('/app/diary/dependants', 'Related subjects and their information')]),
@@ -358,7 +366,8 @@ def subjects_available(modules):
 def group_steps(modules, cfg=None, state=None, groups=None):
     state = read_state(state)
     out = []
-    for identity, label in GROUPS.items():
+    for identity in group_order(state.get('guide')):
+        label = GROUPS[identity]
         available = identity == 'charges' or (identity == 'diary' and bool({'scheduling', 'tms', 'fsm'} & set(modules))) or (identity == 'records' and ('crm' in modules or bool({'scheduling', 'tms', 'fsm'} & set(modules))))
         if not available:
             continue

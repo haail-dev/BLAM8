@@ -1,46 +1,51 @@
-{# Inactive steps have no live controls. The active slot receives the existing page. #}
+{# Each lane is one desktop position. Only the current step hosts a live form. #}
 <template id="onboarding-story">
   <section class="setup-story" aria-label="Business setup">
     <div class="story-toolbar">
       <div><h2 class="text-xl font-bold text-navy">Business setup</h2><p data-story-position class="text-sm text-slate-500"></p></div>
+      <button type="button" data-story-notice hidden aria-controls="story-detail-knowledge"></button>
     </div>
     <div id="story-track" role="region" aria-label="Onboarding steps">
       <div class="story-path">
-      <svg class="story-links" aria-hidden="true"><defs><marker id="story-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M1 1 L7 4 L1 7" fill="none" stroke="currentColor"/></marker></defs></svg>
-      {% set previews = [
-        [('interview', ['Business type', 'Business name', 'What your business does', "What you’d like BLAM8 to handle", 'Your website (optional)']),
-         ('mailbox', ['Who hosts your customer inbox?', 'Google', 'Microsoft']), ('voice', ['Assistant name', 'Tone of voice', 'Sign-off', 'Writing notes (optional)'])],
-        [('records', ['Would you like to keep customer records in BLAM8?']), ('diary', ['Would you like to use a diary in BLAM8?'])],
-        [('charges', ['How would you like to handle quotes, invoices and payments?']),
-         ('knowledge', ['Customer enquiry', 'Your website', 'Add knowledge manually'])]
-      ] %}
       {% set saved = story_cfg or cfg or {} %}
       {% set guide = guided_setup_meta or (saved.onboarding_state.guide if saved.onboarding_state else {}) or {} %}
-      {% set summaries = {
+      {% set decisions = guide.decisions or {} %}
+      {% set gates = {'records':('choice.records','Would you like to keep customer records in BLAM8?'),
+                      'diary':('choice.diary','Would you like to use a diary in BLAM8?'),
+                      'charges':('orientation.money','How would you like to handle quotes, invoices and payments?')} %}
+      {% set previews = {
         'interview': [business_name, saved.business_brief, saved.goals, saved.website],
         'mailbox': [identity.mailbox if identity else mailbox],
-        'voice': [saved.agent_name, saved.tone, saved.sign_off, saved.voice_notes]
+        'voice': [saved.agent_name, saved.tone, saved.sign_off, saved.voice_notes],
+        'records': ['Related records', 'Contact fields', 'Progress and follow-up'],
+        'diary': ['Your diaries', 'Availability', 'Booking requirements'],
+        'charges': ['Quotes and invoices', 'Payment preferences'],
+        'knowledge': ['Business notes and a practice reply']
       } %}
-      {% set decisions = guide.decisions or {} %}
-      {% set gates = {'records':'choice.records','diary':'choice.diary','charges':'orientation.money'} %}
-      {% for column in previews %}<div class="story-lane">
-        {% for key, lines in column %}<section class="story-slot" data-story-slot="{{ key }}">
-          <h3><button type="button" class="story-toggle" id="story-toggle-{{ key }}" aria-controls="story-detail-{{ key }}" aria-expanded="false">
-            <span class="story-number"></span><span data-story-label></span><span class="story-chevron" aria-hidden="true"></span>
+      {% set defaults = {'interview':'Business details and website','mailbox':'Connect your customer inbox','voice':'Reply style and sign-off'} %}
+      {% set legacy = (onboarding_progress or guide) and not guide.charges_before_diary %}
+      {% set lanes = [('interview',), ('mailbox','voice'), ('records',), ('diary',), ('charges',), ('knowledge',)] if legacy else
+                     [('interview',), ('mailbox','voice'), ('records','charges'), ('diary',), ('knowledge',)] %}
+      {% for lane in lanes %}<div class="story-lane">
+        {% for key in lane %}<section class="story-slot" data-story-slot="{{ key }}">
+          <h3><button type="button" class="story-toggle" aria-controls="story-detail-{{ key }}">
+            <span class="story-number"></span><span data-story-label></span>
           </button></h3>
-          <div class="story-detail" id="story-detail-{{ key }}" aria-labelledby="story-toggle-{{ key }}" role="region" hidden>
+          <div class="story-detail" id="story-detail-{{ key }}">
             <div class="story-excerpt">
-              {% set decision = decisions.get(gates.get(key)) %}
-              {% if decision in ('off','deferred') %}<p>{{ 'Decide later' if decision == 'deferred' else ('Handled outside BLAM8' if key == 'charges' else 'Not needed') }}</p>
+              {% set decision = decisions.get(gates[key][0]) if key in gates else none %}
+              {% if key in gates and decision != 'needed' %}
+                <p>{{ 'Decide later' if decision == 'deferred' else ('Handled outside BLAM8' if key == 'charges' else 'Not needed') if decision == 'off' else gates[key][1] }}</p>
               {% else %}
-              {% for value in summaries.get(key, []) if value %}<p>{{ value }}</p>
-              {% else %}{% for line in lines %}<p>{{ line }}</p>{% endfor %}{% endfor %}
+                {% for value in previews[key] if value %}<p>{{ value }}</p>{% else %}<p>{{ defaults.get(key,'') }}</p>{% endfor %}
               {% endif %}
+              {% if key == 'knowledge' %}<div data-story-notes aria-live="polite"></div>{% endif %}
             </div>
           </div>
         </section>{% endfor %}
       </div>{% endfor %}
       </div>
     </div>
+    <button type="button" data-story-return hidden></button>
   </section>
 </template>
