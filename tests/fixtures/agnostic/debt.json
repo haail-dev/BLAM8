@@ -4,7 +4,8 @@
     "Exact CSS -webkit-touch-callout property suppresses the browser touch menu; it is not a business service or policy. Reviewed after landing-launcher markup replacement; detector remains unchanged.",
     "Reviewed product-content port: existing marketing examples moved from help/KB Python literals into the shared article JSON, and llms.txt now resolves catalogue prices. These exact industry words remain tracked debt, not business configuration or an exemption; original U01/S1b ownership retained.",
     "CSS structural selector positions the record form controls at narrow widths.",
-    "DOM children collection used to retain UI nodes in order; no business, customer or booking default. Exact occurrence reviewed against deployed 48cfaa2."
+    "DOM children collection used to retain UI nodes in order; no business, customer or booking default. Exact occurrence reviewed against deployed 48cfaa2.",
+    "DOM children collection locates the visible conversation element to preserve history scroll position across guide rendering. Exact occurrence reviewed for record acceptance feedback; no business, customer or booking default."
   ],
   "entries": [
     {
@@ -20706,6 +20707,18 @@
       "owner": "U21",
       "closure_step": "S4b",
       "reason": 4
+    },
+    {
+      "path": "src/app/static/guided_setup.js",
+      "line": 279,
+      "kind": "asset",
+      "fingerprint": "49170269cadd589c9ad19d85c92792e910abf6e9f6c7e313a6ceec82b8dd887e",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "Array.from(document.getElementById('bc-messages').children).find(item=>",
+      "owner": "U21",
+      "closure_step": "S4b",
+      "reason": 5
     }
   ]
 }

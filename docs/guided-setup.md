@@ -45,6 +45,16 @@ Acceptance still checks the exact card, answers and settings revisions. The last
 accepted field advances the record review in the same atomic save. Pending review
 and reload restore the existing proposal without another model call.
 
+After a record's fields are accepted, the assistant shows one saved confirmation
+from the committed card receipt alongside the next record's question. Reopening
+the page or replaying that receipt restores the same confirmation without a new
+conversation, settings or model write. The current question includes the record's
+identity, not only the shared information step. Explicit acceptance reveals the
+next question; background refreshes preserve an owner reading earlier history.
+Local synthetic coverage: `test_guided_acceptance_feedback.py` and the
+current-record cases in `test_guided_setup_browser.py`. Live verification remains
+a separate release step.
+
 The guided CRM pages count related records, record fields, pipeline stages and
 gone-quiet nudges as sections 1 through 4. The form and assistant show the same
 section number. Next on the pipeline page opens the reminder question.

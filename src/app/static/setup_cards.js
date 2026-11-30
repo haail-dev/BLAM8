@@ -438,7 +438,7 @@
           return;
         }
       }
-      if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.exists())await window.Blam8GuidedSetup.changed();
+      if(window.Blam8GuidedSetup&&window.Blam8GuidedSetup.exists())await window.Blam8GuidedSetup.changed(action==='/accept'?result.card:undefined);
       await this.load();
       this.guidedDraft=null;
     } catch (err) {
