@@ -281,7 +281,7 @@ def discovery_cursor(state, *, reviewed_requirements=None):
         for diary in contract.active_diaries(state):
             if diary['takes_bookings'] and 'requirements' not in diary and diary['id'] != reviewed_requirements:
                 return 'diary.requirements.' + diary['id']
-        return 'orientation.money'
+        return 'finished' if state['guide'].get('charges_before_diary') else MONEY_CHOICE
     for diary in contract.active_diaries(state):
         question = diary_profile.next_question(state, diary['id'])
         if question:
@@ -564,7 +564,7 @@ def steps(context):
         result.insert(index, orientation(context, last_diary))
     final_group = subs[-1]['id'].split('.')[0] if subs else 'charges'
     destination = '/app/setup/' + final_group
-    if guide['decisions'].get(MONEY_CHOICE) in ('off', 'deferred'):
+    if final_group == 'charges' and guide['decisions'].get(MONEY_CHOICE) in ('off', 'deferred'):
         destination = '/app/setup/charges/complete'
     if guide['status'] == 'finished':
         destination = '/onboarding/knowledge' if guide.get('final_knowledge') else '/app/'
@@ -609,7 +609,8 @@ def price_reference(context, stop):
 
 
 def can_finish_progress(context, stop, following):
-    if stop['id'] != 'dependants/ladder' or [s['id'] for s in following[:2]] != ['review.records.progress', DIARY_CHOICE]:
+    if (stop['id'] != 'dependants/ladder' or len(following) < 2 or following[0]['id'] != 'review.records.progress'
+            or following[1]['id'] not in (DIARY_CHOICE, MONEY_CHOICE)):
         return False
     state = context['state']
     return (not review_blocker(state, 'records.progress')
@@ -751,7 +752,9 @@ def discovery_view(context, guide, stop):
                     requirement_suggestions=(saved.get('requirement_suggestions') or {}).get(diary['id'],
                         ['Customer name', 'Preferred date / time']))
         if stop['kind'] == 'diary_requirements':
-            card['continues_to_charges'] = discovery_cursor(state, reviewed_requirements=diary['id']) == 'orientation.money'
+            destination = discovery_cursor(state, reviewed_requirements=diary['id'])
+            card['continues_to_charges'] = destination == MONEY_CHOICE
+            card['continues_to_knowledge'] = destination == 'finished'
     return dict(card=card,
         diaries=[dict(id=d['id'], label=d['label'], label_provenance=d['label_provenance'],
                       takes_bookings=d.get('takes_bookings'))

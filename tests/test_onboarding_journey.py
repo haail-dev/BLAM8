@@ -21,7 +21,7 @@ def test_application_order_and_destinations(step,target):
 
 def test_knowledge_is_final_and_opens_today():
     state = journey.describe("knowledge")
-    assert [step["id"] for step in state["order"]] == ["interview", "mailbox", "voice", "records", "diary", "charges", "knowledge"]
+    assert [step["id"] for step in state["order"]] == ["interview", "mailbox", "voice", "records", "charges", "diary", "knowledge"]
     assert state["next"]["href"] == "/app/"
 
 
@@ -94,3 +94,38 @@ def test_finished_settings_handoff_retains_legacy_destination():
         state["guide"] = dict(guided_setup.neutral(), current="finished", status="finished", final_knowledge=final)
         stops = guided_setup.steps(dict(state=state, modules=set(), cfg={}, groups=[]))
         assert stops[-1]["href"] == destination
+
+
+def test_resumed_knowledge_keeps_the_saved_settings_order():
+    cfg = {"onboarding_state": {"guide": {"status": "finished", "final_knowledge": True}}}
+    page = onboarding._step_ctx("knowledge", story_cfg=cfg)
+    assert [item["key"] for item in page["tuning"]] == ["records", "diary", "charges"]
+    assert [item["id"] for item in page["journey"]["order"]][3:6] == ["records", "diary", "charges"]
+
+
+def test_knowledge_preview_reads_current_tenant_edits_without_writing(monkeypatch):
+    from app import knowledge_review, onboarding_routes
+    tenant = TenantCtx("preview-owner", None)
+    data = {"sources": [], "reviews": [{"state": "pending", "payload": {
+        "entries": [{"id": "a", "label": "Hours", "content": "9 to 5"},
+                    {"id": "b", "label": "Obsolete", "content": "Discard me"}],
+        "draft_review_choices": {"content_a": "10 to 4", "action_b": "discard"}}}]}
+    seen = []
+    monkeypatch.setattr(onboarding_routes, "require_manager", lambda ctx: seen.append(ctx.tenant_id))
+    monkeypatch.setattr(knowledge_review, "load", lambda key: data if key == tenant.tenant_id else pytest.fail(key))
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: {"business_brief": "Property management"})
+    monkeypatch.setattr(db, "get_scheduling_config", lambda *a, **kw: {})
+    monkeypatch.setattr(db, "get_invoice_settings", lambda *a, **kw: {})
+    app.dependency_overrides[require_tenant] = lambda: tenant
+    try:
+        response = TestClient(app).get("/onboarding/knowledge/preview")
+        assert response.status_code == 200
+        assert "no-store" in response.headers["cache-control"]
+        entries = response.json()["entries"]
+        assert {"label": "Hours", "content": "10 to 4"} in entries
+        assert any(note.get("setup_brief") for note in entries)
+        assert all(note["label"] != "Obsolete" for note in entries)
+        assert data["reviews"][0]["payload"]["entries"][0]["content"] == "9 to 5"
+        assert seen == [tenant.tenant_id]
+    finally:
+        app.dependency_overrides.pop(require_tenant)

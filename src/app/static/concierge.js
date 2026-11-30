@@ -192,7 +192,7 @@
   // Describe both phases without promising a fixed count of later decisions;
   // those follow the available modules and the owner's relevance choices.
   var ONB_INTRO = "I'm the BLAM8 AI assistant. First we'll cover your business, your customer inbox, and your reply style. Your customer inbox can be different from the account you signed in with.\n\n"
-    + "Then we'll set up Records and workflows, Diary, and Charges and payments where they apply. We’ll finish with Knowledge and a practice reply to a customer enquiry. You can answer here or edit the form directly.";
+    + "Then we'll set up Records and workflows, Charges and payments, and Diary where they apply. We’ll finish with Knowledge and a practice reply to a customer enquiry. You can answer here or edit the form directly.";
   var mailboxConnected = ONB_STEP === "mailbox" && !!document.querySelector("[data-connected-inbox]") && !!document.querySelector("[data-onb-continue]");
   var mailboxNext = "Your inbox is connected. Review your import status or continue to Voice.";
   function knowledgeOpening() {
@@ -731,8 +731,7 @@
     // like a live reply (Kris 30 Sep: the long welcome opened at its bottom).
     if (fieldGuide) {
       var currentQuestion = fieldGuide.mount();
-      if (ONB_STEP === 'interview' && !log.length) msgs.appendChild(lastAssistant);
-      pinToTop(currentQuestion);
+      pinToTop(ONB_STEP === 'interview' && !log.length ? lastAssistant : currentQuestion);
     } else if (window.Blam8GuidedSetup?.active()) window.Blam8GuidedSetup.scrollToQuestion();
     else if (ONB_STEP === 'knowledge' || !log.length || log[log.length - 1].role === "assistant") pinToTop(lastAssistant);
     else scrollDown();

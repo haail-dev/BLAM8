@@ -1,8 +1,8 @@
 # Guided setup on actual application pages
 
 After About you and Customer inbox, saving Voice opens the first applicable
-settings question. An owner who already saved Voice can refresh or follow an old setup link to reach the same question automatically. The owner reviews Records and workflows, Diary, and Charges
-and payments, then opens Knowledge. Returning owners resume their saved question.
+settings question. An owner who already saved Voice can refresh or follow an old setup link to reach the same question automatically. New guides visit Records and workflows, Charges and payments,
+and Diary before Knowledge. Returning owners resume their saved question and order.
 Owners who completed the earlier onboarding flow keep access to the application.
 
 After Voice, owners with Records and workflows available choose whether to set
@@ -10,7 +10,7 @@ it up. The form offers Set up records and workflows, Not needed, or Decide later
 with examples of the details they could track. The assistant shortens the first
 button to Set up so the choices fit on one row. Opting in opens
 the first record question. Either skip choice moves directly to the next
-available group, normally Diary. Setup records the distinction and preserves
+available group, normally Charges and payments for a new guide. Setup records the distinction and preserves
 saved CRM data. Owners can change individual choices later under Setup >
 Records and workflows. An existing walkthrough resumes at its saved question.
 
@@ -200,8 +200,8 @@ drafting or changes saved operation through relevance choices.
 
 The Diary choice comes before calendar and booking settings. It explains separate
 calendars, booking availability and the details customers may need to provide.
-Set up opens diary discovery. Not needed and Decide later both open Charges and
-payments and record the owner's choice for later review. Returning owners resume
+Set up opens diary discovery. Not needed and Decide later each record the owner's
+choice and advance to Knowledge in a new onboarding guide. Returning owners resume
 their saved question.
 
 The Diary guide stays on the settings page through three sections.
@@ -225,9 +225,9 @@ The Diary guide stays on the settings page through three sections.
    own line. A loading indicator appears while suggestions are being prepared.
    A checked requirement button stays highlighted and clicking it again removes
    that detail. Text edits update the same selection. Next saves requirements for
-   that diary. On the last booking diary, Continue to Charges saves the list and
+   that diary. On the last booking diary, the continuation button saves the list and
    the assistant identifies diaries skipped because they take no bookings. An empty list is valid.
-   After the last applicable diary the guide continues to Charges.
+   After the last applicable diary a new guide continues to Knowledge. Earlier guides continue to Charges.
 
 Named diary requirements are checked when the office assistant handles a booking
 and when a customer books through the portal. A linked service identifies the diary.
@@ -356,12 +356,12 @@ and can try another enquiry.
 ## Wide onboarding layout
 
 The desktop story opens when the viewport is at least 1,152 CSS pixels wide and
-occupies at least three quarters of the screen's available width. All seven step headers fit beside the assistant. The path runs down through
-About you, Customer inbox and Voice, across to Records and workflows, up to
-Diary and across to Charges and payments, with Knowledge below it.
-Selecting a header expands that step and collapses the other cards. The live
-step keeps its normal form and any unsaved edits. Other steps show their available
-details. Next and the guided setup actions open the new current step.
+occupies at least three quarters of the available screen. On new onboarding runs
+the centred columns are About you, Customer inbox with Voice, Records and workflows
+with Charges and payments, Diary, then Knowledge. Each decision gate precedes
+its settings. Existing guides finish in their saved order. Inspecting a neighbouring
+card or a Knowledge suggestion keeps the current form and assistant conversation
+in place. Only the normal form and guide actions advance setup.
 
 The assistant opens in its right-hand panel by default. Closing it leaves the
 current step in place. The B launcher reopens it, and the wide layout remembers
@@ -398,6 +398,6 @@ to approve financial messages before dispatch.
 Owners can change the live permission under Money assistance in Charges setup.
 
 During onboarding, Handle outside BLAM8 and Decide later save the choice and
-open Knowledge directly. The selected answer stays in the assistant history.
-Choosing Set up in BLAM8 opens the settings first. Completing the last setting
-also opens Knowledge directly.
+open the next applicable step, normally Diary in a new guide. The selected answer
+stays in the assistant history. Choosing Set up in BLAM8 opens the settings first.
+Completing the last money setting continues along the same saved itinerary.

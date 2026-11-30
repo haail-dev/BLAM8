@@ -211,8 +211,8 @@ def onboarding_progress(path: str, raw: dict | None = None, guide: dict | None =
     items = [dict(key=key, label=label, completed=True, current=False)
              for key, label in (('interview', 'About you'), ('mailbox', 'Customer inbox'),
                                 ('voice', 'Voice'))]
-    items.extend(dict(key=key, label=label, completed=done.get(key, False), current=key == current)
-                 for key, label in contract.GROUPS.items())
+    items.extend(dict(key=key, label=contract.GROUPS[key], completed=done.get(key, False), current=key == current)
+                 for key in contract.group_order(guide))
     items.append(dict(key="knowledge", label="Knowledge", completed=bool(raw.get("onboarded_at")), current=False))
     return items
 

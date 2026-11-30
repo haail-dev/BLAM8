@@ -279,7 +279,7 @@ try{
      await click('.guided-navigation .guided-actions button');
    }
    for(const [stop,next] of (area==='handoff'?[]:[['relevance.records.relationships','/app/crm/fields'],['relevance.records.information','/app/crm/settings'],
-                             ['relevance.records.progress','/app/setup/diary']])){
+                             ['relevance.records.progress','/app/setup/charges']])){
      const path = {'relevance.records.relationships':'/app/diary/dependants','relevance.records.information':'/app/crm/fields','relevance.records.progress':'/app/crm/settings'}[stop];
      await until('location.pathname==='+JSON.stringify(path)+' && window.Blam8GuidedSetup?.currentStop()==='+JSON.stringify(stop)+' && window.Blam8DeviceSync?.isReady()');
      await checkRecordsSection({'relevance.records.relationships':1,'relevance.records.information':2,'relevance.records.progress':3}[stop]);
@@ -310,6 +310,19 @@ try{
      }
      await until('location.pathname==='+JSON.stringify(next)+' && document.querySelector(".guided-title")');
    }
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
+   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
+   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
+   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
+   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
+   const deferred=area==='handoff';
+   const choice=deferred?'Decide later':'Handle outside BLAM8';
+   if(deferred){
+     await click('#bc-close');
+     await click('[data-money-choice] [value="deferred"]');
+   }else await button(choice);
    await until('location.pathname==="/app/setup/diary" && window.Blam8GuidedSetup?.currentStop()==="choice.diary"');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("separate diaries")'));
    if(area==='handoff')await click('[data-setup-choice] [value=needed]');
@@ -393,19 +406,7 @@ try{
    await reviewBookingDiary('Inspections', true);
    await until('document.querySelector("[data-diary-list] textarea")');
    await type('[data-diary-list] textarea','Access document');
-   await button('Continue to Charges');
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
-   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
-   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
-   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
-   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
-   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
-   const deferred=area==='handoff';
-   const choice=deferred?'Decide later':'Handle outside BLAM8';
-   if(deferred){
-     await click('#bc-close');
-     await click('[data-money-choice] [value="deferred"]');
-   }else await button(choice);
+   await button('Continue to Knowledge');
    await until('location.pathname==="/onboarding/knowledge"');
    await until('document.querySelector("#knowledge-money-selection")');
    const savedChoice='[data-guide-stop="orientation.money"] .field-guide-selected';

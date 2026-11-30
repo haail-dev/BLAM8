@@ -1,10 +1,10 @@
 # Onboarding journey and Continue actions
 
-The initial wizard order is About you, Customer inbox, Voice, then Knowledge.
-The application's remaining tuning steps follow Knowledge. The server's journey
-descriptor supplies the current step, observed saved state, next destination and
-the effect of Continue. Knowledge uses the same first-open tuning destination as
-its existing completion handler. Unknown saved state is not reported as complete.
+New runs start with About you, Customer inbox and Voice. The applicable settings
+follow in order: Records and workflows, Charges and payments, then Diary. Knowledge
+is the final review. Guides already in progress retain their original settings
+order. The server's journey descriptor supplies the current wizard step, observed
+saved state, next destination and the effect of Continue.
 
 Navigation requests on the first three steps receive a deterministic explanation
 from that descriptor. Other Assistant answers receive the same authoritative

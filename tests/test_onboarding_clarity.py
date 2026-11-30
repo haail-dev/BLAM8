@@ -309,7 +309,7 @@ def test_first_greeting_orients_before_it_asks():
     for topic in ("your business", "customer inbox", "reply style", "knowledge"):
         assert topic in intro.lower()
     assert "account you signed in with" in intro
-    assert "Records and workflows, Diary, and Charges and payments" in intro
+    assert "Records and workflows, Charges and payments, and Diary" in intro
     assert "Your draft notes are ready." in js
     assert "Hit Finish setup" not in js and "After Finish setup" not in js   # one flow of nine
     assert '?' not in intro  # The active guide owns the first question.

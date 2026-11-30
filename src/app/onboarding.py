@@ -259,10 +259,9 @@ _TUNING_SHORT = {"diary": "Diary", "requirements": "Requirements", "dependants":
                  "crm": "CRM", "invoicing": "Getting paid"}
 
 
-def tuning_steps() -> list[dict]:
-    from app.onboarding_contract import group_steps
-    return [{"key": s["key"], "label": s["label"]}
-            for s in group_steps({'scheduling', 'crm'})]
+def tuning_steps(guide=None) -> list[dict]:
+    from app.onboarding_contract import GROUPS, ONBOARDING_GROUPS, group_order
+    return [{"key": key, "label": GROUPS[key]} for key in (group_order(guide) if guide else ONBOARDING_GROUPS)]
 
 
 def _header_identity(request):
@@ -295,10 +294,12 @@ def _step_ctx(step: str, **extra) -> dict:
         saved["mailbox"] = bool(extra["connected"])
     if "cfg" in extra:
         saved["voice"] = extra.get("voice_saved",voice_completion.complete(extra["cfg"] or {}))
+    cfg = extra.get("story_cfg") or extra.get("cfg") or {}
+    guide = (cfg.get("onboarding_state") or {}).get("guide")
     return {"steps": STEPS, "step": step, "stepper": stepper,
-            "journey": onboarding_journey.describe(step, connected=extra.get("connected"), saved=saved),
+            "journey": onboarding_journey.describe(step, connected=extra.get("connected"), saved=saved, guide=guide),
             "step_index": STEPS.index(stepper), "step_count": len(STEPS),
-            "tuning": tuning_steps(), "knowledge_source_review_enabled": settings.knowledge_source_review_enabled, **extra}
+            "tuning": tuning_steps(guide), "knowledge_source_review_enabled": settings.knowledge_source_review_enabled, **extra}
 
 
 def _kb_redirect(msg: str | None = None, err: str | None = None) -> RedirectResponse:
@@ -773,6 +774,27 @@ def _setup_suggestions(ctx, cfg, context):
     return knowledge_sample.setup_suggestions(
         cfg, db.get_scheduling_config(ctx.tenant_id, client=ctx.client),
         db.get_invoice_settings(ctx.tenant_id, client=ctx.client), context)
+
+
+@router.get("/knowledge/preview")
+def knowledge_preview(ctx: TenantCtx = Depends(require_tenant)):
+    """Read the same suggestions as Knowledge without entering or starting that step."""
+    from app import knowledge_review
+    from app.onboarding_routes import require_manager
+    require_manager(ctx)
+    cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    review = knowledge_review.load(ctx.tenant_id)
+    notes = _setup_suggestions(ctx, cfg, review)
+    brief = (cfg.get('business_brief') or '').strip()
+    entries = [dict(label=n['label'], content=n['content'], setup_brief=n['label'] == 'What we do' and n['content'] == brief)
+               for n in notes]
+    for row in review['reviews']:
+        if row['state'] == 'pending':
+            form = knowledge_review.review_form(row, None)
+            drafts = knowledge_review.edited_entries(row, form, validate=False)
+            entries.extend(dict(label=n['label'], content=n['content']) for n in drafts
+                           if form.get('action_' + n['id']) != 'discard')
+    return JSONResponse({'entries': entries, 'business_brief': brief}, headers={'Cache-Control':'private, no-store'})
 
 
 @router.post("/knowledge/scope", dependencies=[Depends(require_csrf)])

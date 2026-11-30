@@ -25,7 +25,7 @@ def test_wide_story(tmp_path, step):
     css = '\n'.join((STATIC / name).read_text(encoding='utf8') for name in
                     ('tw.css', 'guided_setup.css', 'onboarding_story.css'))
     scripts = '\n'.join((STATIC / name).read_text(encoding='utf8') for name in
-                        ('onboarding_story.js', 'concierge.js'))
+                        ('onboarding_story.js', 'onboarding_field_guide.js', 'concierge.js'))
     page = page.replace('<head>', '''<head><meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">'''
                         + '<style>' + css + '</style><script>Object.defineProperty(screen,"availWidth",{value:1920,configurable:true});'
@@ -50,34 +50,31 @@ def test_wide_story(tmp_path, step):
           let track=d.querySelector('#story-track'), panel=d.querySelector('#bc-panel');
           let slot=d.querySelector('.story-slot[aria-current=step]');
           check(slot && slot.dataset.storySlot==='STEP' && slot.contains(native),'original form in the correct step');
-          check(track.querySelectorAll('.story-slot').length===7 && track.scrollWidth<=track.clientWidth+1,'seven cards fit without horizontal scrolling');
+          check(track.querySelectorAll('.story-slot').length===7 && w.document.documentElement.scrollWidth<=w.innerWidth+1,'no document overflow');
           check(!panel.classList.contains('hidden') && track.getBoundingClientRect().right <= panel.getBoundingClientRect().left+1,
                 'assistant dock fit '+[panel.classList.contains('hidden'),track.getBoundingClientRect().right,panel.getBoundingClientRect().left,w.pageError]);
-          check(Math.abs(slot.getBoundingClientRect().height-track.querySelector('[data-story-slot=diary]').offsetHeight)>5,'cards fit content');
-          check(track.querySelectorAll('.story-links path[marker-end]').length===6,'path connects seven steps');
-          check(slot.getBoundingClientRect().left>=track.getBoundingClientRect().left-1 &&
-                slot.getBoundingClientRect().right<=track.getBoundingClientRect().right+1,'active step in view');
-          const toggles=Array.from(track.querySelectorAll('.story-toggle'));
-          check(slot.querySelector('.story-toggle').getAttribute('aria-expanded')==='true','opens current step on arrival');
-          const rect=i=>toggles[i].getBoundingClientRect();
-          check(rect(0).top<rect(1).top && rect(1).top<rect(2).top && rect(2).right<rect(3).left &&
-                rect(3).top>rect(4).top && rect(4).right<rect(5).left && rect(5).top<rect(6).top,'down, across, up, across and down');
-          Object.defineProperty(w.screen,'availWidth',{value:1536,configurable:true});
-          await size(1152);
-          for(const toggle of toggles){
-            toggle.click();
-            const shown=track.querySelectorAll('.story-detail:not([hidden])');
-            check(shown.length===1 && shown[0].id===toggle.getAttribute('aria-controls'),'one expanded card');
-            check(toggles.every((button,i)=>rect(i).left>=0 && rect(i).right<=panel.getBoundingClientRect().left &&
-                  rect(i).bottom<=w.innerHeight),'all seven headers remain visible');
-            check(track.scrollWidth<=track.clientWidth+1 && slot.contains(native),'inspecting steps preserves form and width');
+          const centred=()=>{const lane=track.querySelector('[data-inspected]').parentElement.getBoundingClientRect(),box=track.getBoundingClientRect();
+            return Math.abs(lane.left+lane.right-box.left-box.right)<3;};
+          check(centred(),'current lane centred');
+          const getSlot=key=>track.querySelector('[data-story-slot="'+key+'"]');
+          check(getSlot('mailbox').parentElement===getSlot('voice').parentElement,'stacked inbox and voice');
+          if('STEP'!=='charges'){
+            check(getSlot('records').parentElement===getSlot('charges').parentElement && getSlot('diary').parentElement.children.length===1,'stacked records and charges with separate diary');
           }
-          if('STEP'==='knowledge'){
-            toggles[0].click();
-            check(track.querySelector('.story-detail:not([hidden])').textContent.includes('We photograph weddings.'),'previous setup details');
+          if('STEP'==='interview'){
+            const intro=d.querySelector('[data-bc-greeting]'), question=d.querySelector('[data-field-guide]');
+            check(intro && question && (intro.compareDocumentPosition(question)&4),'assistant introduces itself before the question');
+            const brief=card.querySelector('[name=business_brief]');brief.value='We handle enquiries on weekdays.';brief.dispatchEvent(new Event('change'));
+            const notice=d.querySelector('[data-story-notice]');check(!notice.hidden,'future Knowledge cue');notice.click();
+            check(getSlot('knowledge').textContent.includes(brief.value)&&centred()&&slot.contains(native),'peek shows actual draft and preserves current form');
+            d.querySelector('[data-story-return]').click();
+          }
+          Object.defineProperty(w.screen,'availWidth',{value:1536,configurable:true});await size(1152);
+          for(const toggle of track.querySelectorAll('.story-toggle')){
+            toggle.click();check(centred() && slot.contains(native),'inspecting a step centres its lane without moving the form');
           }
           slot.querySelector('.story-toggle').click();
-          check(card.getClientRects().length && (!field||field.value==='Keep this draft'),'reopening restores draft');
+          check(!card.inert && card.getClientRects().length && (!field||field.value==='Keep this draft'),'return restores active form');
           d.querySelector('#bc-close').click(); await wait();
           check(panel.classList.contains('hidden') && !d.querySelector('#bc-bubble').classList.contains('hidden'),'close exposes B launcher');
           await size(1920); check(panel.classList.contains('hidden'),'stays closed on resize');
