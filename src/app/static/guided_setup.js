@@ -44,6 +44,11 @@
     followingQuestion=false;
     stream.scrollTop+=reply.getBoundingClientRect().top-stream.getBoundingClientRect().top;
   }
+  function savedRecordTypes(){
+    const stop=state && state.stop;
+    return stop && (stop.decision_id || stop.id)==='dependants/group' &&
+      ['applied','partial'].includes(state.guide.decisions['dependants/group']);
+  }
   function messagesChanged(){
     if(!conversation)return;
     var messages=document.getElementById('bc-messages'), earlier=0;
@@ -238,7 +243,10 @@
     if(picker)picker.show(Boolean(onRecords),state && state.revision,request);
     var progressPicker=window.Blam8ProgressPicker;
     var progressView=progressPicker && state && state.progress_picker;
-    if(progressPicker)progressPicker.show(progressView,state && state.revision,request);
+    const progressDecision=state?.stop?.decision_id || state?.stop?.id;
+    const progressReview=progressPicker && !progressView && active() &&
+      ['crm_settings/stage','crm_settings/quiet_days'].includes(progressDecision);
+    if(progressPicker)progressPicker.show(progressView || (progressReview?'review':null),state && state.revision,request);
     var fieldPicker=window.Blam8FieldPicker;
     var fieldView=fieldPicker && state && state.field_picker;
     if(fieldPicker)fieldPicker.show(fieldView,state && state.revision,request);
@@ -268,7 +276,7 @@
     if(state.section&&!progressView&&state.section.label!==stop.title)host.appendChild(el('p',state.section.label,'guided-section'));
     var fieldSnapshot=state.field_review && document.getElementById('saved-record-field-review');
     var emptyFields=fieldSnapshot && !fieldSnapshot.content.querySelector('[data-saved-field]');
-    if(!stop.saved_choice)host.appendChild(el('p',progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
+    if(!stop.saved_choice)host.appendChild(el('p',savedRecordTypes()?'Record types saved':progressView==='quiet'?'Follow-up reminders':progressView?'Progress and follow-up':emptyFields?'Choose what to track':stop.title,'guided-title'));
     var contextText=stop.description || (['relevance','fact'].includes(stop.kind) && sectionContext[stop.substep]);
     if(progressView){
       var records=(state.scopes||[]).filter(function(s){return s.type==='record_group';}).map(function(s){return s.label;});
@@ -277,7 +285,7 @@
         [goal && goal.length<=120?'Your goal: '+goal+'.':'',records.length?'You chose to track '+records.join(', ')+'.':''].filter(Boolean).join(' ') || 'Choose how you track an enquiry from first contact to its outcome.';
     }
     if(fieldView)contextText=fieldView.label?'You chose to keep a record for each '+fieldView.label+'.':'Choose the details to remember when a customer shares them.';
-    if(contextText)host.appendChild(el('p',contextText,'guided-context'));
+    if(contextText && !savedRecordTypes())host.appendChild(el('p',contextText,'guided-context'));
     var viewPage=button(document.body.classList.contains('guided-page-expanded')?'Return to conversation':'Expand page',function(){
       document.body.classList.toggle('guided-page-expanded');sheet(null);
       viewPage.textContent=document.body.classList.contains('guided-page-expanded')?'Return to conversation':'Expand page';
@@ -296,7 +304,8 @@
       if(moneyStep || stop.options || /^(records|diary)\./.test(stop.substep))host.appendChild(question);
       else host.prepend(question);
     }
-    if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
+    if(savedRecordTypes())host.appendChild(el('p','The form shows the record types and details you kept. Select Next to continue to the record fields question.'));
+    else if(progressView)addQuestion(progressView==='stages'?'Which stages fit the way you handle enquiries?':'How long should a contact be quiet before I flag them for you?');
     else if(pricingQuestion)host.appendChild(el('p',prices.saved?'Review your saved prices':'Do these prices from your Knowledge note still apply?'));
     else if(reviewingExample)host.appendChild(el('p','Review your example entry'));
     else if((stop.decision_id||stop.id)==='crm_settings/quiet_days' && decision==='applied'){
@@ -322,7 +331,7 @@
       }
       addQuestion(question);
     }
-    if(stop.kind==='explanation'&&decision)host.appendChild(el('p',decision==='applied'?'The displayed changes were saved.':
+    if(stop.kind==='explanation'&&decision&&!savedRecordTypes())host.appendChild(el('p',decision==='applied'?'The displayed changes were saved.':
       decision==='cancelled'?'You left these suggestions. The page shows its current settings.':
       decision==='partial'?'Some choices were saved and others left. Review their receipts in the setup record.':'','guided-why'));
     if(stop.current_setting){
@@ -485,7 +494,7 @@
       else host.appendChild(el('p','Some decisions are still open. Revisit them or defer this section to continue.','guided-why'));
       actions.appendChild(button('Defer this section',function(){action('later');},state.review_blocked));
     }else if(state.finish_progress){
-      if(state.draft&&drafting!==stop.id&&!busy)requestDraft(stop);
+      if(state.draft)secondary.appendChild(button('Suggest separate record stages',()=>requestDraft(stop)));
       const destination=state.guide.charges_before_diary?'Charges and payments':'Diary';
       actions.appendChild(button('Continue to '+destination,function(){
         if(confirmDiscard('Continuing to '+destination))action('finish_progress');
@@ -528,14 +537,14 @@
       }else{
         placeNext(button(nextLabel,advance,!pending),true);
       }
-      if(stop.kind==='decision'||stop.kind==='fact'){
-        secondary.appendChild(button('Decide later',function(){action('later');}));
+      if(stop.kind==='decision'||stop.kind==='fact'||(stop.kind==='explanation' && pending)){
+        secondary.appendChild(button(pending?'Keep draft for later':'Decide later',function(){action('later');}));
         secondary.appendChild(button('Not needed',function(){action('not_needed');}));
         if(stop.kind==='decision'&&!pending&&decision!=='applied'){
           var keepLabel=stop.current_setting?'Keep “'+stop.current_setting+'”':'Keep current settings';
           actions.appendChild(button(keepLabel,function(){action('keep_current');}));
         }
-        if(state.draft&&!pending&&drafting!==stop.id&&!busy)requestDraft(stop);
+        if(state.draft&&!pending&&drafting!==stop.id&&!busy && !(stop.page==='crm_settings' && ['applied','partial','cancelled'].includes(decision)))requestDraft(stop);
       }
     }
     if(state.guide.knowledge_unavailable){
@@ -863,6 +872,15 @@
     if(window.Blam8DiaryForm){
       var row=window.Blam8DiaryForm.target(stop);
       if(row)return row;
+    }
+    if(stop.substep==='records.progress'){
+      const picker=document.getElementById('progress-picker');
+      if(picker && !picker.hidden)return picker;
+      if(stop.page==='dependants')return document.getElementById('progress');
+      if(stop.id==='relevance.records.progress' || (stop.decision_id || stop.id)==='crm_settings/stage'){
+        const stages=document.querySelector('[data-pending-stages]');
+        if(stages)return stages.closest('[data-guided-editor]');
+      }
     }
     if(stop.entity)return document.querySelector('[data-record-entity="'+CSS.escape(stop.entity)+'"]');
     var specific=document.querySelector('[data-guided-decision="'+CSS.escape(stop.focus_catalogue||stop.decision_id||stop.id)+'"]');

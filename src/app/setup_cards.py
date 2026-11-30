@@ -295,9 +295,13 @@ def _named(name, row):
     return fields
 
 
-def accept(current, revision, turn, ids, cfg, *, actor=None):
+def accept(current, revision, turn, ids, cfg, *, actor=None, initial_invoice=None):
     card = _base(current["page"], current, revision, turn)
-    patch, changes = acceptance_patch(card, ids, cfg, actor=actor)
+    if initial_invoice is None:
+        patch, changes = acceptance_patch(card, ids, cfg, actor=actor)
+    else:
+        from app import setup_card_invoices
+        patch, changes = setup_card_invoices.patch(card, ids, cfg, initial=initial_invoice)
     for line in card["lines"]:
         if line["id"] in ids:
             line.update(status="applied", applied_at=card["updated_at"])
@@ -306,6 +310,8 @@ def accept(current, revision, turn, ids, cfg, *, actor=None):
             fields = receipt.get("fields") or setup_rows.parse(card["page"], line["name"], _named(line["name"], applied))["fields"]
             line.update(problems=[], display=setup_rows.describe(card["page"], line["name"], fields))
     card["last_action"] = {"kind": "accept", "changes": changes}
+    if initial_invoice is not None:
+        card["last_action"]["initial_invoice"] = deepcopy(initial_invoice)
     return refresh(card), patch
 
 

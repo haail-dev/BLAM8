@@ -150,6 +150,28 @@
   Panel.prototype.disable = function () {
     this.tray.querySelectorAll("button,input,select,textarea").forEach(function (el) { el.disabled = true; });
   };
+  function recordGroups(lines) {
+    const records=new Map();
+    lines.forEach(function(line){
+      const isType=line.name==='group';
+      const label=(isType?line.fields.label:line.fields.kind) || 'Unnamed record type';
+      const key=label.trim().toLowerCase();
+      if(!records.has(key))records.set(key,{label:label,types:[],details:[]});
+      const record=records.get(key);
+      if(isType){record.label=label;record.types.push(line);}
+      else record.details.push(line);
+    });
+    return records;
+  }
+  function recordCount(fields) {
+    if(fields.cardinality==='one')return 'one per customer';
+    if(fields.cardinality==='many' || fields.cardinality==='several')return 'several per customer';
+    return '';
+  }
+  function fieldRequirement(fields) {
+    return typeof fields.required==='boolean'?(fields.required?'required':'optional'):'';
+  }
+  function suffix(text) { return text?' ('+text+')':''; }
   function pendingRows(cards, box, page, kinds, heading, describe) {
     if (!box) return;
     var card = cards.find(function (item) { return item.page === page; });
@@ -161,22 +183,13 @@
     if (!lines.length) return;
     box.appendChild(node('strong', heading));
     if(page==='dependants' && kinds.includes('group')){
-      const records=new Map();
-      lines.forEach(function(line){
-        const label=(line.name==='group'?line.fields.label:line.fields.kind) || 'Unnamed record type';
-        const key=label.trim().toLowerCase();
-        if(!records.has(key))records.set(key,{label:label,details:[]});
-        const record=records.get(key);
-        if(line.name==='group')record.type=line;
-        else record.details.push(line);
-      });
-      records.forEach(function(record){
+      recordGroups(lines).forEach(function(record){
         const section=node('div',null,'mt-2');
-        section.appendChild(node('strong',record.type?record.type.fields.label:record.label));
-        if(record.type)section.appendChild(node('span',record.type.fields.cardinality==='one'?' (one per customer)':' (several per customer)'));
+        section.appendChild(node('strong',record.label));
+        if(record.types.length)section.appendChild(node('span', suffix(recordCount(record.types[0].fields))));
         const list=node('ul',null,'list-disc pl-5');
         record.details.forEach(function(line){
-          list.appendChild(node('li',line.fields.label+(line.fields.required===true?' (required)':line.fields.required===false?' (optional)':'')));
+          list.appendChild(node('li',line.fields.label+suffix(fieldRequirement(line.fields))));
         });
         section.appendChild(list);
         box.appendChild(section);
@@ -213,6 +226,35 @@
     if (this.mode && !this.pending(this.mode).length) this.mode = null;
     this.tray.replaceChildren(); this.tray.hidden = !this.mode || this.waiting;
     if (this.mode) this.paintTray();
+    var progressForm=document.querySelector('#progress-picker[data-phase="review"] [data-progress-view]');
+    if(progressForm){
+      progressForm.replaceChildren();
+      const group=this.pending('suggested').filter(item=>item.card.page==='crm_settings');
+      const stages=this.data.views.crm_settings;
+      if(group.length && stages){
+        const first=group[0].line;
+        progressForm.appendChild(node('h2',first.name==='stage'?'Pipeline stages':'Follow-up reminders'));
+        const box=node('div',null,'record-options record-options-card');
+        group.forEach(function(item){
+          const field=item.line.fields;
+          const label=node('label');
+          const toggle=node('input');toggle.type='checkbox';toggle.checked=true;
+          toggle.disabled=true;
+          label.className='guided-proposed-row';
+          label.append(toggle,field.name || 'Flag after '+field.value+' days without activity');
+          box.appendChild(label);
+        });
+        progressForm.append(box,node('p','Proposed changes. Review them before saving.'));
+        const apply=this.tray.querySelector('.bc-setup-accept');
+        if(apply)progressForm.appendChild(button('Accept changes',()=>apply.click()));
+      }else{
+        const native=document.getElementById('native-crm-settings');
+        const quiet=window.Blam8GuidedSetup.currentStop().includes('quiet_days');
+        progressForm.appendChild(node('h2',quiet?'Follow-up reminders':'Pipeline stages'));
+        const values=quiet?[native.querySelector('[name=quiet_days]')?.value]:Array.from(native.querySelectorAll('[data-stage-row] [name=name]'),input=>input.value);
+        values.filter(Boolean).forEach(value=>progressForm.appendChild(node('p',quiet?'Flag after '+value+' days without activity':value)));
+      }
+    }
     pendingRows(this.data.cards, document.querySelector('[data-pending-contact-fields]'), 'crm_fields', ['contact_field'], 'Suggested contact fields', contactFieldSummary);
     pendingRows(this.data.cards, document.querySelector('[data-pending-stages]'), 'crm_settings', ['stage'], 'Suggested pipeline stages', function(fields){
       return [fields.name, fields.stage_type].filter(Boolean).join(' · ');
@@ -268,18 +310,71 @@
       if(sharedError)title.appendChild(node('p',sharedError,'bc-setup-problem'));
       section.appendChild(title);
       var canAccept = !syncing && !needsReview && self.mode === "suggested" && groupPreview;
-      group.forEach(function (item) { section.appendChild(self.paintLine(item, view, guided || !!canAccept, groupPreview, sharedError)); });
-      if (canAccept) section.appendChild(button("Accept changes", function () { self.accept(card, visible, groupPreview); }));
+      function paintRow(line, record){
+        return self.paintLine({card:card,line:line}, view, guided || !!canAccept, groupPreview, sharedError, record);
+      }
+      const recordBatch=guided && page==='dependants' && group.every(item=>['group','field'].includes(item.line.name));
+      if(recordBatch){
+        recordGroups(group.map(item=>item.line)).forEach(function(record){
+          const block=node('section',null,'bc-setup-record');
+          block.setAttribute('aria-label',record.label);
+          if(!record.types.length)block.appendChild(node('strong',record.label));
+          record.types.concat(record.details).forEach(line=>block.appendChild(paintRow(line,true)));
+          section.appendChild(block);
+        });
+      }else group.forEach(item=>section.appendChild(paintRow(item.line,false)));
+      if (canAccept) {
+        const apply=button("Accept changes", function () { self.accept(card, visible, groupPreview); });
+        apply.className='bc-setup-accept';
+        if(groupPreview.initial_invoice){
+          const first=groupPreview.initial_invoice;
+          const notes=node('div',null,'bc-setup-line');
+          notes.appendChild(node('strong','First invoice settings'));
+          notes.appendChild(node('p','These settings will be saved with your deposit choices.'));
+          const labels={default_quote_valid_days:'Quote validity (days)',payment_terms:'Payment terms',
+            show_business_details:'Show business details',show_payment_terms:'Show payment terms',
+            show_vat:'Show VAT',vat_rate:'VAT rate (%)'};
+          Object.entries(first).forEach(([key,value])=>notes.appendChild(node('p',labels[key]+': '+valueText(value))));
+          const label=node('label'), consent=node('input');
+          consent.type='checkbox';apply.disabled=true;
+          consent.onchange=()=>{apply.disabled=!consent.checked;};
+          label.append(consent,' Use these invoice settings');
+          notes.appendChild(label);
+          section.appendChild(notes);
+        }
+        section.appendChild(apply);
+      }
       self.tray.appendChild(section);
     });
   };
-  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview, sharedError) {
+  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview, sharedError, record) {
     var self = this, line = item.line, card = item.card, row = node("article", null, "bc-setup-line");
     row.dataset.lineId = line.id;
     var preview = view.rows[line.id], effective = preview && !preview.error ? preview.changes[0] : null;
     if(groupPreview)effective=groupPreview.changes.find(function(v){return v.id===line.id;})||effective;
     if (!effective && view.all && !view.all.error) effective = view.all.changes.find(function (v) { return v.id === line.id; });
-    row.appendChild(node("p", effective ? effective.display : line.display));
+    if(record){
+      const fields=effective?effective.fields:line.fields;
+      const isType=line.name==='group';
+      row.classList.add(isType?'bc-setup-type':'bc-setup-field');
+      const title=node('p');
+      title.appendChild(node('strong',fields.label || (isType?'Unnamed record type':'Unnamed field')));
+      title.appendChild(node('span',suffix(isType?recordCount(fields):fieldRequirement(fields))));
+      row.appendChild(title);
+      if(!effective){
+        const detail=node('details');
+        detail.appendChild(node('summary','Proposed settings'));
+        detail.appendChild(node('p',line.display));
+        row.appendChild(detail);
+      }
+    }else if(card.page==='crm_settings' && document.querySelector('#progress-picker[data-phase="review"]')){
+      const fields=effective?.fields || line.fields;
+      const label=node('label'), check=node('input');
+      check.type='checkbox';check.checked=true;
+      check.disabled=true;
+      label.append(check,' '+(line.name==='stage'?fields.name:line.display));
+      row.appendChild(label);
+    }else row.appendChild(node("p", effective ? effective.display : line.display));
     if (effective) (effective.notes || []).forEach(function (note) { row.appendChild(node("p", note)); });
     if (effective) {
       var changes = node("details"); changes.appendChild(node("summary", "Changes")); diff(changes, effective, false); row.appendChild(changes);
@@ -318,7 +413,7 @@
     if (!this.onPage(card.page) && (this.mode === "held" || (preview && preview.error && !grouped))) {
       var link = node("a", "Open page"); link.href = view.href; actions.appendChild(link);
     }
-    if (!hasGroupAccept && this.mode === "suggested" && preview && !preview.error) actions.appendChild(button("Accept", function () { self.accept(card, [line.id], preview); }));
+    if (!hasGroupAccept && this.mode === "suggested" && preview && !preview.error && !preview.initial_invoice) actions.appendChild(button("Accept", function () { self.accept(card, [line.id], preview); }));
     row.appendChild(actions); return row;
   };
   Panel.prototype.mutate = async function (card, action, body) {
@@ -331,7 +426,9 @@
       if (action === "/accept") {
         var reloading = this.onPage(card.page);
         this.onApplied(result.card, reloading);
-        if (reloading) {
+        if (reloading && card.page==='crm_settings' && document.querySelector('#progress-picker[data-phase="review"]')){
+          await window.Blam8ProgressPicker.refreshSaved();
+        }else if (reloading) {
           window.location.reload();
           return;
         }
@@ -352,7 +449,7 @@
     } finally { this.busy = false; }
   };
   Panel.prototype.accept = function (card, ids, preview) {
-    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version });
+    this.mutate(card, "/accept", { revision: card.revision, ids: ids, settings_version: preview.settings_version, initial_invoice: preview.initial_invoice });
   };
   Panel.prototype.edit = function (row, card, line, effective) {
     if (this.editing || this.busy || this.stale) return;

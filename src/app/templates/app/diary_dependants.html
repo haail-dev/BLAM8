@@ -26,6 +26,11 @@
   #dep-form #groups, #dep-form #ladders { display: grid; gap: .5rem; }
   #dep-form #groups:not(:has(.dep-group)), #dep-form #ladders:not(:has(.dep-ladder)),
   #dep-form [hidden] { display: none; }
+  .dep-saved-record { border: 1px solid rgb(var(--c-bd-slate-200)); border-radius: .6rem; padding: .6rem .75rem; }
+  .dep-saved-record summary { cursor: pointer; overflow-wrap: anywhere; }
+  .dep-saved-record summary span { display: block; margin-inline-start: 1rem; font-size: .85rem; }
+  .dep-record-controls { display: grid; gap: .75rem; margin-top: .75rem; }
+  #dep-form .dep-group:has(.dep-saved-record) { border-top: none; padding-top: 0; }
   #dep-form section > button { justify-self: start; }
   #dep-form #progress { border-top: 1px solid rgb(var(--c-bd-slate-200)); padding-top: .75rem; }
   #dep-form .dep-group + .dep-group { border-top: 1px solid rgb(var(--c-bd-slate-200)); padding-top: .75rem; }
@@ -86,6 +91,11 @@
 {% endmacro %}
 {% macro group_card(g=none, gi=0) %}
 <div class="dep-group" data-gi="{{ gi }}">
+  {% if g and onboarding_progress %}
+  <details class="dep-saved-record">
+    <summary><strong>{{ g.label }}</strong><span>{{ g.fields|map(attribute='label')|join(', ') }}</span></summary>
+    <div class="dep-record-controls">
+  {% endif %}
   <input type="hidden" name="g_id" value="{{ g.id if g and g.id else '' }}">
   <div class="dep-group-head">
     <label class="block">
@@ -114,6 +124,7 @@
     <span class="dep-field-limit text-xs text-slate-400" {{ '' if g and g.fields|length >= max_fields else 'hidden' }}>{{ max_fields }} details is the most for one</span>
     <button type="button" class="remove-group text-xs text-slate-400 hover:text-rose-600">Remove type</button>
   </div>
+  {% if g and onboarding_progress %}</div></details>{% endif %}
 </div>
 {% endmacro %}
 <div class="related-records max-w-2xl mx-auto p-4 space-y-3">
@@ -255,6 +266,13 @@
     if (window.Blam8ProposalForms && window.Blam8ProposalForms.dirty(form) &&
         !window.confirm('Leave your unsaved edits to record types and progress stages?')) event.preventDefault();
   });
+  groups.addEventListener('toggle', function(event) {
+    var record=event.target;
+    if (!record.matches('.dep-saved-record') || record.open) return;
+    var title=record.querySelector('summary');
+    title.querySelector('strong').textContent=record.querySelector('[name=g_label]').value || 'Unnamed record type';
+    title.querySelector('span').textContent=Array.from(record.querySelectorAll('[name=f_label]'), input=>input.value.trim()).filter(Boolean).join(', ');
+  }, true);
   function renumber() {
     groups.querySelectorAll(".dep-group").forEach(function (g, gi) {
       g.dataset.gi = gi;

@@ -48,6 +48,9 @@
   </template>
   {% if not onboarding_progress %}<div class="flex justify-end">{% include "app/_help_hint.html" %}</div>{% endif %}
   {% if guided_setup_meta %}
+  {% if guided_setup_meta.current == 'relevance.records.information' %}
+  <p class="guided-form-loading" role="status" hidden>Opening record fields…</p>
+  {% endif %}
   <section id="field-picker" hidden>
     <p data-field-intro class="text-sm text-slate-500"></p>
     <div data-field-cards></div>
