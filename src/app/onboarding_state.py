@@ -47,6 +47,7 @@ def validate_scope(spec, scope_type, scope_id, context):
 
 def load(ctx, *, knowledge=False):
     config = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+    config = {**config, 'setup_cards': setup_card_store.load_all(ctx.tenant_id, client=ctx.client)}
     try:
         state = contract.read_state(config.get('onboarding_state'))
     except ValueError as exc:
@@ -70,8 +71,8 @@ def load(ctx, *, knowledge=False):
 def save(ctx, before, after, *, card_write=None):
     """Metadata and optional existing card write share one transaction/lock.
 
-    No values in logs or exception diagnostics. An uncertain response is read
-    back on reload; retry cannot duplicate the card's effects.
+    No values in logs or exception diagnostics. An uncertain response is checked
+    against its exact immutable receipt without replaying the write.
     """
     after['revision'] = before['revision'] + 1
     args = {'p_tenant': ctx.tenant_id, 'p_revision': before['revision'], 'p_state': after,
@@ -81,14 +82,32 @@ def save(ctx, before, after, *, card_write=None):
         # tenant and settings-manager permission; clients cannot submit patches.
         result = db.db().rpc('save_onboarding_state', args).execute().data
     except Exception as exc:
-        if any(code in str(exc) for code in ('BLAM8_ONBOARDING_STALE', 'BLAM8_SETUP_STALE', 'BLAM8_SETTINGS_STALE')):
+        if _confirmed_operation(ctx, after):
+            result = after
+        elif any(code in str(exc) for code in ('BLAM8_ONBOARDING_STALE', 'BLAM8_SETUP_STALE', 'BLAM8_SETTINGS_STALE')):
             raise HTTPException(409, 'The review, proposal or saved settings changed. Reload and review the current difference.') from None
-        raise HTTPException(503, 'The save could not be confirmed. Reload to check before retrying.') from None
-    if result != after:
+        else:
+            raise HTTPException(503, 'The save could not be confirmed. Reload to check before retrying.') from None
+    if result != after and not _confirmed_operation(ctx, after):
         raise HTTPException(503, 'The save could not be confirmed. Reload to check before retrying.')
     from app.dashboard import _bust_setup_strip
     _bust_setup_strip(ctx)
     return after
+
+
+def _confirmed_operation(ctx, expected):
+    """Read the original immutable receipt; never retry a possibly committed RPC."""
+    operation = expected.get('last_action', {}).get('id')
+    if not operation:
+        return False
+    try:
+        receipt = db.db().rpc('read_onboarding_operation', {
+            'p_tenant': ctx.tenant_id, 'p_revision': expected['revision'],
+            'p_operation': operation,
+        }).execute().data
+    except Exception:
+        return False
+    return receipt == expected
 
 
 def _confirmed_answer(state, spec, scope_type, scope_id, status, value, actor, *, provenance=None):

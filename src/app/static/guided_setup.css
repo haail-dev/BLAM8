@@ -72,6 +72,7 @@
 .guided-running #bc-input{min-width:0}
 .guided-composer-next{flex:none;height:2.25rem;padding:0 .75rem;border:1px solid var(--guided-border);border-radius:.75rem;font-size:.875rem}
 .guided-composer-next.guided-primary{background:#2455df;border-color:#2455df;color:white}
+.guided-running #bc-send{flex:none;width:auto;height:2.25rem;padding:0 .75rem;border-radius:.75rem;font-size:.875rem}
 .guided-composer-next[aria-disabled="true"]{opacity:.55}
 .guided-next-notice{margin:0 0 .4rem;font-size:.8rem;color:var(--guided-muted)}
 .guided-next-notice:empty{display:none}

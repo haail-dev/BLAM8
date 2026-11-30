@@ -8,8 +8,8 @@ const target=targets.find(t=>t.type==='page');
 const address=new URL(target.webSocketDebuggerUrl);assert.equal(address.hostname,'127.0.0.1');
 const socket=new WebSocket(address);await new Promise((r,j)=>{socket.onopen=r;socket.onerror=j;});
 let sequence=0;const pending=new Map();
-socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);clearTimeout(p.t);m.error?p.j(Error(JSON.stringify(m.error))):p.r(m.result);}};
-function cdp(method,params={},session){return new Promise((r,j)=>{const id=++sequence,t=setTimeout(()=>j(Error('CDP timeout '+method)),8000);pending.set(id,{r,j,t});socket.send(JSON.stringify({id,method,params,...(session?{sessionId:session}:{})}));});}
+socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(m.method==='Page.javascriptDialogOpening')fs.appendFileSync(output+'/dialogs.jsonl',JSON.stringify(m)+'\n');if(p){pending.delete(m.id);clearTimeout(p.t);m.error?p.j(Error(JSON.stringify(m.error))):p.r(m.result);}};
+function cdp(method,params={},session){return new Promise((r,j)=>{const id=++sequence,t=setTimeout(()=>j(Error('CDP timeout '+method+' '+String(params.expression||'').slice(0,250))),8000);pending.set(id,{r,j,t});socket.send(JSON.stringify({id,method,params,...(session?{sessionId:session}:{})}));});}
 async function evaluate(expression,session){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},session);assert(!r.exceptionDetails,JSON.stringify(r.exceptionDetails));return r.result.value;}
 async function until(expression,session){const end=Date.now()+14000;while(Date.now()<end){if(await evaluate(expression,session))return;await new Promise(r=>setTimeout(r,50));}
  throw Error('Timed out '+expression+' '+await evaluate('document.body.innerText.slice(-6500)',session));}
@@ -727,14 +727,46 @@ try{
  assert(!await evaluate('[...document.querySelectorAll(".guided-navigation button")].some(b=>b.textContent==="Next")'));
  await type('#bc-input','A draft');
  assert(await evaluate(composerSend+' && !'+composerNext));
+ assert(await evaluate('document.querySelector("#bc-send").textContent==="Next" && document.querySelector("#bc-send").getBoundingClientRect().width<90'));
  await key('a','KeyA',65,2);await key('Backspace','Backspace',8);
  assert(await evaluate(composerNext+' && !'+composerSend));
  await type('#bc-input','  ');await key('Enter','Enter',13);
  assert(await evaluate(composerNext+' && Blam8GuidedSetup.currentStop()==="diary_settings/min_notice_hours"'));
+ // Lose a completed response at transport level. Only the original operation
+ // may be replayed; observe the assistant on every animation frame meanwhile.
+ await evaluate(`(() => {
+   const original=window.fetch.bind(window), panel=document.querySelector('#bc-panel');
+   const style=getComputedStyle(panel).backgroundColor;
+   window.recoveryFrames=[];window.recoveryOperations=[];window.observeRecovery=true;
+   function frame(){
+     recoveryFrames.push({current:document.body.classList.contains('guided-running'),
+       stream:!!document.querySelector('.guided-stream #bc-messages'),
+       style:getComputedStyle(panel).backgroundColor===style,
+       label:document.querySelector('#bc-send').textContent==='Next'});
+     if(observeRecovery)requestAnimationFrame(frame);
+   }requestAnimationFrame(frame);
+   window.fetch=async function(url,options){
+     const result=await original(url,options);
+     if(String(url).endsWith('/app/setup/guide/turn') && options?.method==='POST'){
+       recoveryOperations.push(options.headers['X-Blam8-Operation']);
+       if(recoveryOperations.length===1){
+         await result.arrayBuffer();
+         if(${+widthText===320})return new Response(new ReadableStream({start(controller){controller.error(new TypeError('Synthetic body lost'));}}),{status:result.status,headers:result.headers});
+         throw new TypeError('Synthetic response lost');
+       }
+     }
+     return result;
+   };
+ })()`);
  await type('#bc-input','We need 24 hours notice and allow bookings 60 days ahead.');await click('#bc-send');
  await until(composerNext+' && !'+composerSend);
  await until('document.querySelector("[name=horizon_days]")?.value==="60" && document.querySelectorAll("[data-proposed]").length===2 && document.querySelector(".bc-setup-tray")?.textContent.includes("Accept changes")');
  assert(await evaluate('document.querySelector("[name=min_notice_hours]").value==="24"'));
+ const recovery=await evaluate('observeRecovery=false;({frames:recoveryFrames,operations:recoveryOperations})');
+ assert(recovery.frames.length>0 && recovery.frames.every(f=>f.current&&f.stream&&f.style&&f.label));
+ assert.equal(recovery.operations.length,2);assert.equal(recovery.operations[0],recovery.operations[1]);
+ assert(await evaluate('document.querySelector(".guided-composer-next").getAttribute("aria-disabled")==="true"'));
+ fs.writeFileSync(output+'/recovery-transitions.json',JSON.stringify(recovery,null,2));
  await shot('02-proposed');
  if(+widthText===390){
    await button('Expand page');

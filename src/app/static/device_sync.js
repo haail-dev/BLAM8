@@ -199,7 +199,7 @@
     await flushNow();
     if (conflict) throw Error('Reload the shared session before continuing.');
     var path=new URL(url,location.href).pathname;
-    var name=path.indexOf('/onboarding/')===0 || path==='/concierge/onboard' ? 'flow' : flow && (path==='/concierge/help' || path.indexOf('/concierge/setup-cards/')===0) ? 'flow' : 'assistant';
+    var name=path.indexOf('/onboarding/')===0 || path==='/concierge/onboard' || path.indexOf('/app/setup/guide/')===0 ? 'flow' : flow && (path==='/concierge/help' || path.indexOf('/concierge/setup-cards/')===0) ? 'flow' : 'assistant';
     if (!states[name]) states[name]=await read(name);
     if(name==='flow' && JSON.stringify(capture())!==JSON.stringify(states.flow.payload.form || {})){dirty=true;await flushNow();}
     var operation=own(options.syncOperation || uuid());
@@ -207,7 +207,17 @@
       'X-CSRF-Token':csrf(),'X-Blam8-Operation':operation,
       'X-Blam8-Revision':String(states[name].revision),'X-Blam8-Channel':name,
       'X-Blam8-Automatic':api.automatic ? '1' : '0'})});
-    var result=await fetch(url,options);
+    var result;
+    try {
+      result=await fetch(url,options);
+      if(options.recoverReceipt)await result.clone().arrayBuffer();
+    }
+    catch(error) {
+      if(!options.recoverReceipt)throw error;
+      // Same operation, fingerprint and revision: the server returns its receipt
+      // or unresolved claim. Never mint a second operation after a lost response.
+      result=await fetch(url,options);
+    }
     if (result.headers.get('X-Blam8-Revision')) states[name]=await read(name);
     // Setup-card validation can reject a proposal after device sync has completed its own claim.
     var cardReceipt=path.indexOf('/concierge/setup-cards/')===0 && result.headers.has('X-Blam8-Revision');

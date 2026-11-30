@@ -3,15 +3,18 @@ from app import db, setup_cards
 
 
 def load_all(tenant_id, *, client=None):
-    config = db.get_tenant_config(tenant_id, client=client)
-    return (config or {}).get("setup_cards", {})
+    # Empty history anchors carry only concurrency metadata, never old proposals
+    # or settings. The writer checks their revision atomically before inserting.
+    cards = (client or db.db()).rpc("read_setup_cards", {"p_tenant": tenant_id}).execute().data
+    if not isinstance(cards, dict):
+        raise RuntimeError("Setup cards could not be read. Reload before continuing.")
+    return cards
 
 
 def load(tenant_id, page, *, client=None):
     if page not in setup_cards.PAGES:
         raise setup_cards.Invalid("Unknown setup card page.")
-    config = db.get_tenant_config(tenant_id, client=client)
-    return (config or {}).get("setup_cards", {}).get(page)
+    return load_all(tenant_id, client=client).get(page)
 
 
 def history(tenant_id, page, *, before=None, client=None):

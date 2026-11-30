@@ -14,10 +14,11 @@ from app.auth import TenantCtx, require_onboarded, require_subscription
 from app.onboarding_routes import require_manager
 from app.security import require_csrf, require_csrf_header, rate_limit
 from app.templating import templates
+from app.device_sync import SyncRoute
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(prefix='/app/setup/guide', dependencies=[Depends(require_subscription),
+router = APIRouter(prefix='/app/setup/guide', route_class=SyncRoute, dependencies=[Depends(require_subscription),
     Depends(rate_limit('guided_setup', limit=60, window_s=60))])
 
 
@@ -1876,6 +1877,7 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None, 
         if guide_state['current'] != continue_from:
             next_href = next(s['href'] for s in guide.steps({**context, 'state': state})
                              if s['id'] == guide_state['current'])
+    state['last_action'] = dict(id=card['source_turn'], operation='guide_card', at=state_store.stamp(), by=ctx.user_id)
     state_store.save(ctx, context['state'], state, card_write=dict(page=page, revision=revision, card=card,
         expected_settings=snapshot, settings_patch=patch))
     return card, next_href

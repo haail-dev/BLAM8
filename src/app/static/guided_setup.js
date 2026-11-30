@@ -107,6 +107,9 @@
       messagesChanged();
       document.getElementById('bc-title').textContent='BLAM8 assistant — Setup';
       document.getElementById('bc-input').placeholder='Answer or ask a question…';
+      var send=document.getElementById('bc-send');
+      if(!send.dataset.guideOriginal){send.dataset.guideOriginal=send.innerHTML;send.dataset.guideLabel=send.getAttribute('aria-label') || '';}
+      send.textContent='Next';send.setAttribute('aria-label','Next');
       parent.setAttribute('aria-live','off');
     }else if(stream){
       parent.insertBefore(host,parent.querySelector('#bc-form'));
@@ -116,6 +119,8 @@
       if(messageObserver){messageObserver.disconnect();messageObserver=null;}
       parent.setAttribute('aria-live','polite');
       document.getElementById('bc-input').placeholder='Ask a question…';
+      var send=document.getElementById('bc-send');
+      if(send.dataset.guideOriginal){send.innerHTML=send.dataset.guideOriginal;send.setAttribute('aria-label',send.dataset.guideLabel);delete send.dataset.guideOriginal;delete send.dataset.guideLabel;}
       var main=document.querySelector('main');if(main)main.style.maxHeight='';
     }
   }
@@ -162,7 +167,7 @@
       return;
     }
     var blocked=!!next&&hasOutstandingSuggestion();
-    if(next)next.setAttribute('aria-disabled',String(blocked));
+    if(next){next.disabled=busy;next.setAttribute('aria-disabled',String(busy || blocked));}
     var notice=document.querySelector('#bc-form .guided-next-notice');
     if(notice&&(!blocked||notice.dataset.stop!==state.stop.id))notice.remove();
   }
@@ -182,13 +187,16 @@
     notice.textContent='You still have suggested settings to review. Accept the changes, edit them, or choose Leave to dismiss them.';
   }
   function controlsBusy(on){if(host)document.querySelectorAll('.guided-question button,.guided-navigation button,.guided-composer-next,[data-submit-requirements]').forEach(function(b){b.disabled=on;});
-    if(!on && document.querySelector('#bc-form [data-diary-next],#bc-form [data-requirements-next],#bc-form [data-record-picker-next],#bc-form [data-field-picker-next],#bc-form [data-progress-choice]'))syncNextAvailability();
+    syncNextAvailability();
     document.querySelectorAll('[data-guided-start],[data-guided-entry]').forEach(function(b){b.disabled=on;});}
   function note(text){if(status)status.textContent=text;
     var intro=document.querySelector('[data-guided-intro-status]');if(intro&&!active())intro.textContent=text;}
   function csrf(){var m=document.cookie.match(/(?:^|;\s*)bl_csrf=([^;]+)/);return m?decodeURIComponent(m[1]):'';}
-  async function request(path,body){var r=await fetch('/app/setup/guide'+path,{cache:'no-store',method:body?'POST':'GET',
-    headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:body?JSON.stringify(body):undefined});
+  async function request(path,body){var options={cache:'no-store',method:body?'POST':'GET',
+    headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:body?JSON.stringify(body):undefined};
+    var sync=window.Blam8DeviceSync;
+    if(body && sync)options.recoverReceipt=true;
+    var r=await (body && sync?sync.request('/app/setup/guide'+path,options):fetch('/app/setup/guide'+path,options));
     var result=await r.json();if(!r.ok){var failed=Error(typeof result.detail==='string'?result.detail:'The guide could not be confirmed. Reload its current state.');
       failed.status=r.status;throw failed;}return result;}
   function active(){return !!(state&&state.guide&&state.guide.status==='active'&&state.guide.intro_ack);}

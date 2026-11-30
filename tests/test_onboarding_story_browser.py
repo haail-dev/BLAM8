@@ -67,6 +67,10 @@ def test_wide_story(tmp_path, step):
             check(w.document.documentElement.scrollWidth<=w.innerWidth+1,'fits at '+width);
           }
           if('STEP'==='interview'){
+            const input=d.querySelector('#bc-input'),send=d.querySelector('#bc-send');
+            input.value='My answer';input.dispatchEvent(new Event('input',{bubbles:true}));
+            check(send.textContent==='Next' && send.getAttribute('aria-label')==='Next' && send.getBoundingClientRect().width<90,'typed answer keeps compact Next');
+            input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
             const intro=d.querySelector('[data-bc-greeting]'), question=d.querySelector('[data-field-guide]');
             check(intro && question && (intro.compareDocumentPosition(question)&4),'assistant introduces itself before the question');
             const brief=card.querySelector('[name=business_brief]');brief.value='We handle enquiries on weekdays.';brief.dispatchEvent(new Event('change'));

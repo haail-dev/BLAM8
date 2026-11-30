@@ -280,13 +280,13 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
     monkeypatch.setattr(sync.settings,'device_sync_enabled',True)
     class Combined(Store):
         def rpc(self,name,args):
-            if name in ('save_onboarding_state','change_setup_card'):return j.rpc.rpc(name,args)
+            if name in ('save_onboarding_state','change_setup_card','read_setup_cards','read_onboarding_operation'):return j.rpc.rpc(name,args)
             return super().rpc(name,args)
     monkeypatch.setattr(db,'db',lambda:Combined(((j.rpc.driver,j.rpc.dsn),j.tenant,user)))
     monkeypatch.setattr(db,'calendar_connected',lambda *a,**k:False)
     monkeypatch.setattr(db,'list_mailboxes',lambda *a,**k:[dict(tenant_id=j.tenant,address='owner@example.test')])
     monkeypatch.setattr(db,'setup_has_booking_history',lambda *a,**k:False)
-    model(monkeypatch,proposed)
+    model_calls=model(monkeypatch,proposed)
     original_ctx=dashboard._ctx
     monkeypatch.setattr(dashboard,'_ctx',lambda active,ctx,**kw:original_ctx(active,ctx,**kw)|{
         'guided_setup_meta':j.state().get('guide'),'scheduling_on':True,'concierge_on':True,
@@ -346,7 +346,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 try:incoming=json.loads(body) if body else {};outgoing=result.json()
                 except ValueError:incoming={};outgoing={}
                 requests.append(dict(path=self.path,method=self.command,status=result.status_code,location=result.headers.get('location'),
-                    revision=incoming.get('revision'),result_revision=outgoing.get('revision'),operation=incoming.get('operation'),
+                    revision=incoming.get('revision'),result_revision=outgoing.get('revision'),operation=self.headers.get('X-Blam8-Operation') or incoming.get('operation'),
                     patch_keys=sorted((incoming.get('patch') or {}).keys()),
                     channel=self.headers.get('X-Blam8-Channel'),workspace_revision=self.headers.get('X-Blam8-Revision')))
             self.send_response(result.status_code)
@@ -409,6 +409,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             saved=j.row('scheduling_config',j.tenant)
             assert saved['min_notice_hours']==24 and saved['horizon_days']==45
             assert j.state()['guide']['decisions']['diary_settings/min_notice_hours']=='applied'
+            turns=[r for r in requests if r['path']=='/app/setup/guide/turn']
+            assert len(turns)==2 and turns[0]['operation']==turns[1]['operation']
+            assert len(model_calls)==1
         elif area=='contact_fields':
             saved=j.query('select label from crm_field_definitions where tenant_id=%s', j.tenant, all=True)
             assert saved == [('Phone number',)]

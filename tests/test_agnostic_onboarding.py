@@ -36,6 +36,7 @@ def database(cluster):
         conn.execute('grant select,insert,update,delete on all tables in schema public to service_role')
         conn.execute(FORWARD.read_text(encoding='utf-8'))
         conn.execute(FORWARD.read_text(encoding='utf-8'))
+        conn.execute((ROOT / 'db/migrations/20261130_setup_save_recovery.sql').read_text(encoding='utf-8'))
     return driver, dsn
 
 
@@ -44,7 +45,7 @@ class Rpc:
         self.driver, self.dsn = driver, dsn
 
     def rpc(self, name, args):
-        assert name in ('save_onboarding_state', 'change_setup_card')
+        assert name in ('save_onboarding_state', 'change_setup_card', 'read_setup_cards', 'read_onboarding_operation')
         return SimpleNamespace(execute=lambda: self.execute(name, args))
 
     def execute(self, name, args):

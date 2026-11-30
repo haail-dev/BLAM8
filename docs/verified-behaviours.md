@@ -1,5 +1,16 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Onboarding save recovery (30 November 2026; local evidence)
+
+Cleared setup cards continue above retained history under the existing transaction
+lock. Uncertain onboarding saves require the exact original operation receipt;
+an unrelated later receipt cannot confirm them. Guarded request replay does not
+repeat the model or settings writes, and committed acceptance advances the guide
+while an uncommitted acceptance remains pending. Disposable SQL and HTTP guards:
+`test_setup_save_recovery.py`. See [release prerequisites and limits](operations/setup-save-recovery.md).
+Production recovery remains unverified until the preserved failed state is retested
+after an approved deployment.
+
 ## Related records page reads without the assistant (24 October 2026)
 
 The page opens on a plain question and asks for the owner's own name for what
