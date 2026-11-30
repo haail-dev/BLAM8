@@ -32,6 +32,18 @@ functions. Device-sync protection also requires its existing migrations and
 `DEVICE_SYNC_ENABLED`; this change does not enable it. Keep deployment separate
 from source review. Run the database function check after an approved release.
 
+Then apply `20261130_setup_save_recovery_permissions.sql`. This carries the
+released ACL correction into source: Supabase defaults can grant EXECUTE directly
+to `anon` and `authenticated`, which a PUBLIC-only revoke does not remove.
+Receipt reads must allow only `service_role`; card reads allow `authenticated`
+and `service_role`, with tenant RLS and SECURITY INVOKER retained. The correction
+changes no global defaults, function bodies, tenant settings or history and can
+be reapplied. Verify actual role privileges as well as function body comparisons.
+
+Keep this permission correction when rolling back application code. Reversing
+it would restore unintended access, so it deliberately has no grant-restoring
+rollback. The full recovery rollback below removes the functions themselves.
+
 The rollback restores the prior card revision check and removes the new read
 functions without changing tenant data or history. Roll back application code
 before removing the read functions. The old code remains unable to propose on a
@@ -42,6 +54,12 @@ journey. Read its state and exact receipts first. Recheck current proposals and
 settings, submit only a confirmed uncommitted action, and inspect transitions,
 saved fields, model request IDs and cache/token counters. No local test establishes
 that this recovery has succeeded in production.
+
+`tests/test_setup_save_recovery_permissions.py` recreates the read functions
+under both ordinary PostgreSQL and Supabase-style direct role defaults, reproduces
+the prior excess grants, then verifies the additive correction, repeated applies,
+original migration replay, real role calls, tenant isolation, unchanged data and
+unchanged default privileges in disposable PostgreSQL.
 
 ## Local evidence
 

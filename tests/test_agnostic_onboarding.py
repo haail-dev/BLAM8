@@ -37,6 +37,7 @@ def database(cluster):
         conn.execute(FORWARD.read_text(encoding='utf-8'))
         conn.execute(FORWARD.read_text(encoding='utf-8'))
         conn.execute((ROOT / 'db/migrations/20261130_setup_save_recovery.sql').read_text(encoding='utf-8'))
+        conn.execute((ROOT / 'db/migrations/20261130_setup_save_recovery_permissions.sql').read_text(encoding='utf-8'))
     return driver, dsn
 
 
