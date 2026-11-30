@@ -32,7 +32,7 @@ def test_real_diary_projections_edits_accept_and_device_restore(guide_journey,mo
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,'diary')
 
 
-@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
+@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records_resume',959,1039,'dark'),('records_incomplete',959,1039,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
 def test_records_and_charges_real_native_decision_journeys(guide_journey,monkeypatch,tmp_path,area,width,height,theme):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,area)
 
@@ -201,6 +201,32 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             return {'related': [dict(label=label, origin='inferred')],
                     'contact': [] if existing['contact'] else [dict(label='Phone number', origin='common')]}
         monkeypatch.setattr(setup_draft,'record_field_options',field_options)
+        proposed=[]
+    elif area in ('records_resume','records_incomplete'):
+        from app import guided_setup
+        from tests.test_guided_setup import turn
+        path='/app/diary/dependants';view=dashboard.diary_dependants
+        registry=guided_setup.registry
+        def old_registry():
+            stops=registry()
+            stops['dependants/group']['catalogue']=['dependants/group']
+            return stops
+        with monkeypatch.context() as old:
+            old.setattr(guided_setup,'registry',old_registry)
+            j.move('dependants/group')
+            kinds=['Property','Resident','Contractor']
+            model(old,change('dependants',0,[dict(name='group',fields=dict(label=k,cardinality='many')) for k in kinds]))
+            turn(j,'Keep a record for each of these types.')
+            fields=[('Property','Address'),('Resident','Visit preference'),('Contractor','Trade'),('Resident','Property')]
+            model(old,change('dependants',1,[dict(name='field',fields=dict(kind=k,label=v,type='text')) for k,v in fields]))
+            turn(j,'Keep these details with their records.')
+            j.guide_action('refresh_preview')
+            assert len(j.state()['guide']['pending']['dependants/group']['ids'])==3
+        if area=='records_incomplete':
+            card=j.row('tenant_config',j.tenant)['setup_cards']['dependants']
+            fields=[dict(op='remove',id=l['id']) for l in card['lines'] if l['name']=='field']
+            response=j.http.post('/concierge/setup-cards/dependants/changes',json=dict(revision=card['revision'],changes=fields))
+            assert response.status_code==200,response.text
         proposed=[]
     elif area=='records':
         j.move('dependants/field');path='/app/diary/dependants';view=dashboard.diary_dependants
@@ -375,6 +401,15 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert [(name,[f['label'] for f in fields]) for name,fields in related]==[('Site',['Access point']),('Equipment',['Asset tag'])]
             assert j.query('select entity,label,probe_behaviour,required from crm_field_definitions where tenant_id=%s',j.tenant,all=True)==[('contact','Phone number','passive',False)]
             assert j.state()['guide']['current']=='relevance.records.progress'
+        elif area=='records_incomplete':
+            saved=j.query('select label from requirement_groups where tenant_id=%s',j.tenant,all=True)
+            assert saved==[]
+        elif area=='records_resume':
+            saved=j.query('select label,fields from requirement_groups where tenant_id=%s',j.tenant,all=True)
+            assert {k:[f['label'] for f in fs] for k,fs in saved}=={
+                'Property':['Address'],'Resident':['Visit preference'],'Contractor':['Trade']}
+            assert j.state()['guide']['decisions']['dependants/group']=='applied'
+            assert j.state()['guide']['current']!='dependants/group'
         elif area=='records':
             saved=j.query('select to_jsonb(g) from requirement_groups g where tenant_id=%s',j.tenant,all=True)
             assert len(saved)==1 and saved[0][0]['fields'][0]['label']=='Owner reference'

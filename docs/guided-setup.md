@@ -15,6 +15,10 @@ saved CRM data. Owners can change individual choices later under Setup >
 Records and workflows. An existing walkthrough resumes at its saved question.
 
 Related records opens with a shared record-type picker in the form and assistant.
+When chat proposes record types with details, the form groups those details by
+record type. The assistant shows the complete batch for editing and explicit
+acceptance. Opening an older group-only review reconnects its pending details.
+Next advances after the owner resolves the suggestions.
 BLAM8 can suggest multiple types from the owner's submitted business details and saved
 knowledge. The owner can select any suggestions that fit or add a custom record type. Unticking
 a blank custom type removes it from both views. A named type stays available to

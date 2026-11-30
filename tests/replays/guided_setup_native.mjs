@@ -186,6 +186,32 @@ try{
    await until('!location.pathname.endsWith("/preferences")');
    return;
  }
+ if(area==='records_incomplete'){
+   const text='document.querySelector(".bc-setup-tray")?.innerText';
+   await until(text+'?.includes("Choose up to three record types") && !'+text+'.includes("Updating")');
+   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-tray .bc-setup-problem").length'),1);
+   assert(!await evaluate(text+'.includes("Open page") || '+text+'.includes("Accept changes") || '+text+'.includes("Review current difference")'));
+   return;
+ }
+ if(area==='records_resume'){
+   const tray='document.querySelector(".bc-setup-tray")';
+   await until(tray+'?.innerText.includes("Accept changes")');
+   assert.equal(await evaluate(tray+'.querySelectorAll("[data-line-id]").length'),7);
+   assert(!await evaluate(tray+'.innerText.includes("Open page") || '+tray+'.innerText.includes("Review current difference")'));
+   const summary=await evaluate('[...document.querySelectorAll("[data-pending-rows~=group] ul")].map(row=>row.innerText)');
+   assert.deepEqual(summary.map(row=>row.split('\n').length),[1,2,1]);
+   await evaluate(`(() => {
+     const row=[...document.querySelectorAll('.bc-setup-tray article')].find(el=>
+       el.firstChild.textContent.startsWith('Property') && el.firstChild.textContent.includes('Resident'));
+     [...row.querySelectorAll('button')].find(button=>button.textContent==='Leave').click();
+   })()`);
+   await until(tray+'.querySelectorAll("[data-line-id]").length===6 && '+tray+'.innerText.includes("Accept changes")');
+   await button('Accept changes');
+   await until('document.querySelectorAll(".remove-group").length===3 && !document.querySelector(".bc-setup-tray")?.innerText.includes("Accept changes")');
+   await button('Next');
+   await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
+   return;
+ }
  if(area==='picker'){
    const form='#record-picker', chat='.guided-question .record-options';
    await until('document.querySelectorAll("#record-picker input[type=checkbox]").length===2 && window.Blam8DeviceSync?.isReady()');

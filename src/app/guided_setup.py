@@ -133,10 +133,10 @@ def registry():
             'Do you require a deposit, and should it apply when a booking is confirmed?')
         for identity in ids[1:]:
             result.pop(identity)
-    # A newly proposed subject kind needs its first detail in the same native
-    # acceptance. A may prepare the kind; B reviews that exact dependency batch.
-    if 'dependants/field' in result:
-        result['dependants/field']['catalogue'].append('dependants/group')
+    # Either record decision can introduce a type. The native save requires
+    # its details in the same reviewed batch. Progress has its own decision.
+    result['dependants/group']['catalogue'].append('dependants/field')
+    result['dependants/field']['catalogue'].append('dependants/group')
     # Catalogue coverage is not a questionnaire. Review related controls as one
     # owner decision, retaining the native IDs underneath the presentation.
     def batch(page, keys, title, question, why, *, substep=None):

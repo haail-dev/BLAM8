@@ -160,7 +160,28 @@
     box.hidden = !lines.length;
     if (!lines.length) return;
     box.appendChild(node('strong', heading));
-    lines.forEach(function (line) {
+    if(page==='dependants' && kinds.includes('group')){
+      const records=new Map();
+      lines.forEach(function(line){
+        const label=(line.name==='group'?line.fields.label:line.fields.kind) || 'Unnamed record type';
+        const key=label.trim().toLowerCase();
+        if(!records.has(key))records.set(key,{label:label,details:[]});
+        const record=records.get(key);
+        if(line.name==='group')record.type=line;
+        else record.details.push(line);
+      });
+      records.forEach(function(record){
+        const section=node('div',null,'mt-2');
+        section.appendChild(node('strong',record.type?record.type.fields.label:record.label));
+        if(record.type)section.appendChild(node('span',record.type.fields.cardinality==='one'?' (one per customer)':' (several per customer)'));
+        const list=node('ul',null,'list-disc pl-5');
+        record.details.forEach(function(line){
+          list.appendChild(node('li',line.fields.label+(line.fields.required===true?' (required)':line.fields.required===false?' (optional)':'')));
+        });
+        section.appendChild(list);
+        box.appendChild(section);
+      });
+    }else lines.forEach(function (line) {
       box.appendChild(node('p', describe ? describe(line.fields) : line.display));
     });
     box.appendChild(node('p', 'Pending review in the assistant.'));
@@ -223,9 +244,13 @@
       var visible=group.map(function(item){return item.line.id;});
       var groupPreview=allIDs.length===visible.length&&all&&!all.error?all:null;
       var rowPreview=view.rows[group[0].line.id];
-      var version=all&&!all.error?all.settings_version:rowPreview&&rowPreview.settings_version;
+      var version=view.settings_version || (all&&!all.error?all.settings_version:rowPreview&&rowPreview.settings_version);
       var needsReview=guided && window.Blam8GuidedSetup.outdated(card,version);
-      if(needsReview){
+      var syncing=guided && window.Blam8GuidedSetup.recordReviewChanged(card,version);
+      var sharedError=null;
+      if(syncing){
+        title.appendChild(node('p','Updating the record suggestions…'));
+      }else if(needsReview){
         title.appendChild(button('Review current difference',window.Blam8GuidedSetup.reviewDifference));
       }else if(guided&&!groupPreview&&group.length===1&&rowPreview&&!rowPreview.error){
         groupPreview=rowPreview;
@@ -236,18 +261,19 @@
           revision:card.revision,ids:visible}).then(function(preview){self.groupPreviews[key]=preview;if(!self.editing)self.paint();})
           .catch(function(err){self.groupPreviews[key]={error:err.message};if(!self.editing)self.paint();});}
         else if(!cached.loading&&!cached.error)groupPreview=cached;
-        else if(cached.error)title.appendChild(node('p',cached.error,'bc-setup-problem'));
+        else if(cached.error)sharedError=cached.error;
       }else if(guided&&!groupPreview&&all&&all.error){
-        title.appendChild(node('p',all.error,'bc-setup-problem'));
+        sharedError=all.error;
       }
+      if(sharedError)title.appendChild(node('p',sharedError,'bc-setup-problem'));
       section.appendChild(title);
-      var canAccept = !needsReview && self.mode === "suggested" && groupPreview;
-      group.forEach(function (item) { section.appendChild(self.paintLine(item, view, guided || !!canAccept, groupPreview)); });
+      var canAccept = !syncing && !needsReview && self.mode === "suggested" && groupPreview;
+      group.forEach(function (item) { section.appendChild(self.paintLine(item, view, guided || !!canAccept, groupPreview, sharedError)); });
       if (canAccept) section.appendChild(button("Accept changes", function () { self.accept(card, visible, groupPreview); }));
       self.tray.appendChild(section);
     });
   };
-  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview) {
+  Panel.prototype.paintLine = function (item, view, hasGroupAccept, groupPreview, sharedError) {
     var self = this, line = item.line, card = item.card, row = node("article", null, "bc-setup-line");
     row.dataset.lineId = line.id;
     var preview = view.rows[line.id], effective = preview && !preview.error ? preview.changes[0] : null;
@@ -282,13 +308,14 @@
       row.appendChild(usual);
     }
     var grouped=hasGroupAccept&&groupPreview&&effective;
-    if (preview && preview.error && !grouped) row.appendChild(node("p", preview.error, "bc-setup-problem"));
-    else if(preview&&preview.error&&grouped)row.appendChild(node('p','Included in the displayed changes. Accept this group together.'));
+    if (preview && preview.error) {
+      if (!grouped && preview.error !== sharedError) row.appendChild(node("p", preview.error, "bc-setup-problem"));
+    }
     else if (!effective) (line.problems || []).forEach(function (p) { row.appendChild(node("p", p, "bc-setup-problem")); });
     var actions = node("div", null, "bc-setup-actions");
     actions.appendChild(button("Edit", function () { self.edit(row, card, line, effective && effective.fields); }));
     actions.appendChild(button("Leave", function () { self.mutate(card, "/changes", { revision: card.revision, changes: [{ op: "remove", id: line.id }] }); }));
-    if (this.mode === "held" || (preview && preview.error && !grouped)) {
+    if (!this.onPage(card.page) && (this.mode === "held" || (preview && preview.error && !grouped))) {
       var link = node("a", "Open page"); link.href = view.href; actions.appendChild(link);
     }
     if (!hasGroupAccept && this.mode === "suggested" && preview && !preview.error) actions.appendChild(button("Accept", function () { self.accept(card, [line.id], preview); }));

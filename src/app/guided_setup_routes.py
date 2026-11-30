@@ -1536,7 +1536,12 @@ async def turn(body: Turn, request: Request, ctx: TenantCtx = Depends(require_on
         target=guide.registry()[stop['decision_id']] if stop['kind']=='explanation' else stop
         held=stop['kind'] not in ('decision','explanation') or entry['page']!=stop.get('page') or not all(_allowed(stop,card,p) for p in entry['changes'])
         if held:
-            target=next((s for s in guide.registry().values() if s['page']==entry['page'] and
+            destinations=guide.registry()
+            if entry['page']=='dependants':
+                # Away from the record editor, hold details for their own question.
+                groups=destinations['dependants/group']
+                destinations['dependants/group']=dict(groups,catalogue=['dependants/group'])
+            target=next((s for s in destinations.values() if s['page']==entry['page'] and
                          all(_allowed(s,card,p) for p in entry['changes'])),None)
             if target is None:
                 raise ValueError('Those values do not identify one supported question. Please clarify them.')
@@ -1675,6 +1680,16 @@ def link_card(ctx, context, state, stop, before, card, *, preserve_knowledge=Fal
         state['proposals'][identity]['previous_proposal'] = previous
     state['guide']['pending'][stop['id']] = dict(proposal=identity, page=card['page'], card_id=card['id'],
         revision=card['revision'], ids=[l['id'] for l in selected])
+    # A previous guide version could link the same record batch at both stops.
+    # Keep the historical proposal, but retire a fully superseded navigation link.
+    if stop['id'] in ('dependants/group', 'dependants/field'):
+        other = 'dependants/field' if stop['id'] == 'dependants/group' else 'dependants/group'
+        link = state['guide']['pending'].get(other)
+        if (link and link['card_id'] == card['id']
+                and state['proposals'][link['proposal']]['status'] == 'superseded'
+                and all(line['id'] in state['guide']['pending'][stop['id']]['ids']
+                        for line in card['lines'] if line['id'] in link['ids'] and line['status'] in setup_cards.PENDING)):
+            del state['guide']['pending'][other]
     state['guide']['decisions'].pop(stop['id'],None)
 
 
