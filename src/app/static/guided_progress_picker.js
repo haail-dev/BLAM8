@@ -197,7 +197,7 @@
     document.dispatchEvent(new Event('live:swap'));
     phase=null;
   }
-  window.Blam8ProgressPicker = {show, sync, submit, secondaryLabel, refreshSaved, mount(host) {
+  window.Blam8ProgressPicker = {show, sync, submit, secondaryLabel, refreshSaved, isSaving:()=>busy, mount(host) {
     chat = node('div');
     chat.className = 'progress-picker-view';
     host.append(chat);

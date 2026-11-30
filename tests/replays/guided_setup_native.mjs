@@ -1,7 +1,7 @@
 // Trusted native input; only disposable loopback HTTP and DevTools endpoints.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const [debugPort,appPort,widthText,heightText,output,theme,area]=process.argv.slice(2);
+const [debugPort,appPort,widthText,heightText,output,theme,area,race]=process.argv.slice(2);
 for(const p of [debugPort,appPort])assert(+p>0&&+p<65536);
 const targets=await(await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
 const target=targets.find(t=>t.type==='page');
@@ -60,6 +60,14 @@ async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+ if(race?.startsWith('progress-race'))await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const interval=window.setInterval;
+   window.setInterval=function(work,delay,...args){
+     if(delay!==2500)return interval(work,delay,...args);
+     return interval(async function(){try{await work(...args);}finally{
+       if(window.progressRace)progressRace.polls.push({at:Date.now(),stop:Blam8GuidedSetup.currentStop()});
+     }},delay);
+   };`});
  if(area.startsWith('recovery_')){
    await until('document.readyState==="complete" && !!window.Blam8GuidedSetup');
    await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -218,7 +226,7 @@ try{
    await click(venue+' button:last-child');
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
    await button('Next');
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
    await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
@@ -422,7 +430,57 @@ try{
        assert(!await evaluate('document.querySelector("[href*=\'/crm/export\']") || document.body.innerText.includes("Review record fields again")'));
        await click('.guided-question [aria-label="Keep Request received"]');
        assert(await evaluate('document.querySelector("#progress-picker input[type=checkbox]").checked'));
+       if(race?.startsWith('progress-race'))await evaluate(`(()=>{
+         window.progressRace={queued:[],polls:[],reads:[],autosaves:[],started:Date.now(),stop:Blam8GuidedSetup.currentStop()};
+         const request=Blam8DeviceSync.request.bind(Blam8DeviceSync),original=window.fetch;
+         Blam8DeviceSync.request=function(url,options){
+           if(url.endsWith('/progress-options'))progressRace.queued.push({at:Date.now(),body:JSON.parse(options.body)});
+           return request(url,options);
+         };
+         window.fetch=async function(url,options){
+           if(${race==='progress-race-inflight'} && String(url).endsWith('/app/setup/guide/state') && !progressRace.pollHeld){
+             progressRace.pollHeld=Date.now();await new Promise(resolve=>{window.releaseProgressPoll=resolve;});
+           }
+           if(String(url)==='/device-sync/flow' && options?.method==='POST' && progressRace.committed)
+             progressRace.autosaves.push({at:Date.now(),body:JSON.parse(options.body)});
+           const response=await original(url,options);
+           if(String(url).endsWith('/app/setup/guide/state')){
+             const read=await response.clone().json();progressRace.reads.push({at:Date.now(),revision:read.revision,stop:read.stop.id});
+           }
+           if(String(url).endsWith('/progress-choice') && JSON.parse(options.body).phase==='stages'){
+             Object.assign(progressRace,{committed:Date.now(),operation:options.headers['X-Blam8-Operation'],
+               expectedWorkspace:options.headers['X-Blam8-Revision'],expectedGuide:JSON.parse(options.body).revision,
+               committedWorkspace:response.headers.get('X-Blam8-Revision'),response:await response.clone().json()});
+             window.replayProgressSave=async()=>{const replay=await original(url,options);
+               progressRace.replay={status:replay.status,revision:replay.headers.get('X-Blam8-Revision'),body:await replay.json()};};
+             await new Promise(resolve=>{window.releaseProgressSave=resolve;});
+           }
+           return response;
+         };
+       })()`);
+       if(race==='progress-race-inflight'){
+         // The real poll deliberately pauses while an input is focused.
+         await click('.guided-title');
+         await until('!!window.releaseProgressPoll');
+       }
        await click('#progress-picker [data-progress-choice=needed]');
+       if(race==='progress-race-inflight'){
+         await until('!!window.releaseProgressSave');
+         await evaluate('releaseProgressPoll();true');
+       }
+       if(race?.startsWith('progress-race')){
+         await until('!!window.releaseProgressSave && progressRace.polls.some(p=>p.at>progressRace.committed)');
+         await evaluate('replayProgressSave()');
+         const observed=await evaluate('progressRace');
+         fs.writeFileSync(output+'/progress-race.json',JSON.stringify(observed,null,2));
+         assert.equal(observed.queued.length,0,'Polling must not start the next options request while this page is saving/navigating');
+         assert.equal(observed.autosaves.length,0);
+         assert(observed.polls.every(p=>p.stop===observed.stop));
+         assert.equal(observed.replay.status,200);
+         assert.equal(observed.replay.revision,observed.committedWorkspace);
+         assert.deepEqual(observed.replay.body,observed.response);
+         await evaluate('releaseProgressSave();true');
+       }
        await until('document.querySelector("#progress-picker [data-suggest-days]")?.checkVisibility()');
        await checkRecordsSection(4);
        await click('#progress-picker [data-suggest-days]');
@@ -434,8 +492,13 @@ try{
      }
      await until('location.pathname==='+JSON.stringify(next)+' && document.querySelector(".guided-title")');
    }
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
+   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
    assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   if(race?.startsWith('progress-race')){
+     await cdp('Page.reload');
+     await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
+     assert.equal(await evaluate('location.pathname'),'/app/setup/charges');
+   }
    if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
    await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
    assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
@@ -464,6 +527,9 @@ try{
    }
    await checkDiaryQuestionOrder();
    await shot('00-diary-handoff');
+   // Test resume navigation after the arrival operation has settled; aborting
+   // that request tests uncertain transport, not the handoff destination.
+   await until('document.querySelector("[data-diary-list] [data-diary-offer]") && !document.querySelector(".guided-suggestions-loading")');
    await click('#bc-close');
    await until('Blam8GuidedSetup.active() && !document.querySelector("#bc-panel").checkVisibility()');
    await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/setup/guide`});

@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
+import time
 from uuid import uuid4
 import pytest
 from fastapi import Request, Response
@@ -42,6 +43,11 @@ def test_knowledge_handover_to_real_diary_without_intake_redirect(guide_journey,
     run_browser(guide_journey,monkeypatch,tmp_path,940 if entry=='handoff_assistant' else 390,844,'light',entry)
 
 
+@pytest.mark.parametrize('race', [True, 'inflight'])
+def test_progress_poll_during_save_does_not_start_next_question(guide_journey,monkeypatch,tmp_path,race):
+    run_browser(guide_journey,monkeypatch,tmp_path,940,844,'light','handoff_assistant',race=race)
+
+
 @pytest.mark.parametrize('width,height', [(959,953),(390,844)])
 def test_two_diary_reply_keeps_dock_in_place(guide_journey,monkeypatch,tmp_path,width,height):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,'dark','two_diaries')
@@ -60,7 +66,8 @@ def test_recovery_first_paint_and_no_automatic_model_call(guide_journey,monkeypa
     run_browser(guide_journey,monkeypatch,tmp_path,width,900,theme,area)
 
 
-def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
+def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
+    progress_calls=[]
     if area.startswith('handoff'):
         from app import onboarding, onboarding_state, onboarding_routes
         from copy import deepcopy
@@ -89,6 +96,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         monkeypatch.setattr(db,'get_member',lambda *a,**k:{'role':'owner'})
         from app import setup_draft
         async def progress_options(tenant, pack, phase, saved):
+            progress_calls.append(dict(at=time.time(),phase=phase,saved=saved))
             if phase == 'quiet':
                 return [dict(days=9, reason='Follow up after nine days.')]
             return [dict(label='Request received', stage_type='active', reason='Track new requests.')]
@@ -362,6 +370,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         def do_POST(self):self.dispatch()
         def log_message(self,*a):pass
         def dispatch(self):
+            started=time.time()
             body=self.rfile.read(int(self.headers.get('content-length',0)))
             if area=='recovery_draft_failure' and self.path=='/app/setup/guide/draft':
                 requests.append(dict(path=self.path,method=self.command,status=503))
@@ -380,6 +389,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 try:incoming=json.loads(body) if body else {};outgoing=result.json()
                 except ValueError:incoming={};outgoing={}
                 requests.append(dict(path=self.path,method=self.command,status=result.status_code,location=result.headers.get('location'),
+                    started=started,finished=time.time(),response_revision=result.headers.get('X-Blam8-Revision'),
+                    active_question=(outgoing.get('stop') or {}).get('id'),
+                    error=outgoing.get('detail') if result.status_code>=400 else None,
                     revision=incoming.get('revision'),result_revision=outgoing.get('revision'),operation=self.headers.get('X-Blam8-Operation') or incoming.get('operation'),
                     patch_keys=sorted((incoming.get('patch') or {}).keys()),
                     channel=self.headers.get('X-Blam8-Channel'),workspace_revision=self.headers.get('X-Blam8-Revision')))
@@ -403,7 +415,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                 port=devtools_port(profile)
                 with (tmp_path/'native.log').open('w') as native_log:
                     run=subprocess.run([shutil.which('node'),str(ROOT/'tests/replays/guided_setup_native.mjs'),str(port),str(server.server_port),
-                        str(width),str(height),str(tmp_path),theme,area],stdout=native_log,stderr=subprocess.STDOUT,text=True,timeout=90)
+                        str(width),str(height),str(tmp_path),theme,area,'progress-race-inflight' if race=='inflight' else 'progress-race' if race else ''],stdout=native_log,stderr=subprocess.STDOUT,text=True,timeout=90)
                 assert run.returncode==0,(tmp_path/'native.log').read_text(errors='replace')+'\n'+json.dumps(requests[-35:],indent=2)
             finally:
                 if os.name=='nt':
@@ -426,6 +438,14 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             if area=='handoff_assistant':
                 assert j.query('select name,stage_type from crm_stages where tenant_id=%s',j.tenant,all=True)==[('Request received','active')]
                 assert j.row('tenant_config',j.tenant)['crm_quiet_days']==9
+                if race:
+                    options=[r for r in requests if r['path']=='/app/setup/guide/progress-options']
+                    assert len(options)==2 and all(r['status']==200 for r in options),options
+                    assert not any(r['status']==409 for r in requests),requests
+                    assert [call['phase'] for call in progress_calls]==['stages','quiet']
+                    saves=[r for r in requests if r['path']=='/app/setup/guide/progress-choice']
+                    assert len(saves)==3 and saves[0]['operation']==saves[1]['operation']
+                    assert saves[0]['response_revision']==saves[1]['response_revision']
             assert j.state()['guide']['status']=='finished'
             assert not any(r['path']=='/app/setup/charges/complete' for r in requests)
             assert j.state()['guide']['decisions']['orientation.money']==('off' if area=='handoff_assistant' else 'deferred')
@@ -501,5 +521,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         (tmp_path/'durable-state.json').write_text(json.dumps(dict(state=j.state(),settings=saved),indent=2),encoding='utf-8')
     finally:
         (tmp_path/'request-trace.json').write_text(json.dumps(requests,indent=2),encoding='utf-8')
+        receipts=j.query('select id,channel,started_at,response is null,response->>\'status\' from device_sync_operations where tenant_id=%s order by started_at',j.tenant,all=True)
+        (tmp_path/'operation-receipts.json').write_text(json.dumps(receipts,default=str,indent=2),encoding='utf-8')
+        (tmp_path/'progress-model-calls.json').write_text(json.dumps(progress_calls,indent=2),encoding='utf-8')
         server.shutdown();server.server_close();worker.join(timeout=5)
         for route in page_routes:app.router.routes.remove(route)

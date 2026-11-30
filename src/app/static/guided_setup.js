@@ -1125,7 +1125,12 @@
   window.addEventListener('resize',fit);if(window.visualViewport)window.visualViewport.addEventListener('resize',fit);
   setInterval(async function(){
     if(!state||!state.guide||document.hidden||busy||panel&&(panel.busy||panel.editing)||
+      window.Blam8ProgressPicker?.isSaving()||
       document.activeElement&&/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName))return;
-    try{var next=await request('/state');if(next.revision>state.revision||JSON.stringify(next.knowledge_conflicts)!==JSON.stringify(state.knowledge_conflicts)){state=next;clear();paint();if(panel)panel.load();resumeLocation();}}catch(_){}
+    try{var next=await request('/state');
+      // A native save can start after this poll. Its response/navigation owns
+      // the next question; do not start its suggestions from this old page.
+      if(window.Blam8ProgressPicker?.isSaving())return;
+      if(next.revision>state.revision||JSON.stringify(next.knowledge_conflicts)!==JSON.stringify(state.knowledge_conflicts)){state=next;clear();paint();if(panel)panel.load();resumeLocation();}}catch(_){}
   },2500);
 })();
