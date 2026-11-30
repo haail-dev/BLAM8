@@ -168,10 +168,13 @@ def _catalogue():
                  choices=contract.QUESTIONS[q]['choices']) for q in ANSWERABLE]
 
 
-def earlier_source(signal):
+def earlier_source(signal, stop=None):
     kind = signal['kind']
     if kind == 'answer':
         question = signal['value'].get('question') or ''
+        if (stop and stop['kind'] == 'diary_requirements' and signal['value'].get('scope_type') == 'diary'
+                and signal['value'].get('scope_id') == stop.get('diary')):
+            return 'This diary'
         if signal['value'].get('scope_type') == 'diary' or question.startswith('diary.'):
             return None
         return 'Earlier onboarding'
@@ -183,7 +186,7 @@ async def interpret(tenant_id, stop, text, history, pack, state, *, sections=(),
     diaries = [dict(id=d['id'], label=d['label'], answers={q: v for q, v in diary_profile.values(state, d['id']).items() if v is not None})
                for d in contract.active_diaries(state)]
     if preview:
-        pack = {**pack, 'signals': [s for s in pack['signals'] if earlier_source(s)]}
+        pack = {**pack, 'signals': [s for s in pack['signals'] if earlier_source(s, stop)]}
         diaries = [dict(id=stop['diary'], label=stop['title'])]
     system = (RULES + '\nCurrent question: ' + json.dumps(dict(id=stop['question_id'], text=stop['question'],
               diary=stop.get('diary')), ensure_ascii=False)

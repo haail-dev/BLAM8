@@ -538,9 +538,16 @@ def finish_settings(context, state):
     state['guide'].update(status='finished', current='finished')
 
 
+@router.get('/knowledge')
+def open_knowledge(ctx: TenantCtx = Depends(require_onboarded)):
+    return RedirectResponse('/onboarding/knowledge', status_code=303)
+
+
 @router.post('/knowledge', dependencies=[Depends(require_csrf)])
 def continue_to_knowledge(revision: int = Form(...), ctx: TenantCtx = Depends(require_onboarded)):
-    context = context_for(ctx, revision)
+    context = context_for(ctx)
+    if context['state']['revision'] != revision:
+        return RedirectResponse(resume_href(ctx, context), status_code=303)
     state = deepcopy(context['state'])
     if not (state.get('guide') or {}).get('final_knowledge'):
         raise HTTPException(409, 'This setup has no final Knowledge review.')
@@ -929,13 +936,16 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
     pack = setup_context.build(context)
     saved = (context['state']['guide'].get('diary') or {})
     if stop['kind'] != 'diaries':
+        if not any(diary_discovery.earlier_source(signal, stop) for signal in pack['signals']):
+            return {**guide.describe(context), 'diary_check': 'empty'}
         try:
             data, msg = await diary_discovery.interpret(ctx.tenant_id, stop,
                 'Suggest settings for the open card from the saved context. Leave unsupported answers empty.',
                 [], pack, context['state'], preview=True)
             usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
         except Exception:
-            return guide.describe(context)
+            log.exception('Diary card suggestions failed')
+            return {**guide.describe(context), 'diary_check': 'unavailable'}
         latest = context_for(ctx, body.revision)
         state = deepcopy(latest['state'])
         sources = {}
@@ -943,7 +953,7 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
             if not isinstance(citation, dict) or not citation.get('key') or citation.get('relation') not in ('recall', 'inference'):
                 continue
             signal = setup_context.signal(pack, citation.get('signal_id'))
-            source = diary_discovery.earlier_source(signal) if signal else None
+            source = diary_discovery.earlier_source(signal, stop) if signal else None
             excerpt = ' '.join(str(citation.get('excerpt') or '').split())
             evidence_text = (signal['text'] + ' ' + json.dumps(signal['value'], ensure_ascii=False)) if source else ''
             if source and excerpt and excerpt.casefold() in ' '.join(evidence_text.split()).casefold():
@@ -978,6 +988,7 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
             remaining = max(0, 8 - len(set(recalled + card['requirements'])))
             card['recalled_requirements'] = recalled + [label for label in eligible if sources[label][1] == 'recall'][:remaining]
             card['requirement_suggestions'] = list(dict.fromkeys(prior_requirements + card['requirement_suggestions']))
+        result['diary_check'] = 'ready' if data['answers'] or data['requirements'] else 'empty'
         return result
     if saved.get('suggestions_source') == 'model' and saved.get('suggestions_revision') == pack['evidence_revision']:
         return guide.describe(context)
@@ -986,7 +997,7 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
         usage.record_anthropic(ctx.tenant_id, msg.model, msg.usage, operation='concierge_help', module='concierge')
     except Exception:
         log.exception('Diary suggestions failed; the fallback list stays')
-        return guide.describe(context)
+        return {**guide.describe(context), 'diary_check': 'unavailable'}
     latest = context_for(ctx, body.revision)
     state = deepcopy(latest['state'])
     diary_discovery.refresh({**context, 'state': state}, state)
@@ -994,8 +1005,8 @@ async def diary_suggest(body: Action, ctx: TenantCtx = Depends(require_onboarded
         state['guide']['diary'].update(suggestions=suggestions, suggestions_source='model',
                                        suggestions_revision=pack['evidence_revision'])
     else:
-        state['guide']['diary'].update(suggestions_source='model')
-    return save(ctx, latest, state)
+        state['guide']['diary'].update(suggestions_source='model', suggestions_revision=pack['evidence_revision'])
+    return {**save(ctx, latest, state), 'diary_check': 'ready' if suggestions else 'empty'}
 
 
 @router.post('/draft', dependencies=[Depends(require_csrf_header)])
@@ -1749,7 +1760,7 @@ def _line_answers(context,state,stop,card,line):
     yield spec,scope_type,scope_id,value
 
 
-def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None):
+def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None, continue_from=None):
     """Existing card endpoints call this for guide-linked cards only.
 
     Card, answer revision, proposal receipt and settings use the same existing
@@ -1759,10 +1770,20 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None):
     config = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     current = guide.read(contract.read_state(config.get('onboarding_state')))
     if not current or not any(p.get('card_id') == card['id'] for p in current['pending'].values()):
+        if continue_from:
+            raise setup_cards.Stale('This guided review changed. Refresh the current question.')
         return None
     require_manager(ctx)
     context = context_for(ctx)
     state = deepcopy(context['state'])
+    focus = None
+    if continue_from:
+        current = state['guide']
+        if current['status'] != 'active' or current['current'] != continue_from:
+            raise setup_cards.Stale('The guide has moved. Review the current question before saving.')
+        focus = next((s for s in guide.steps(context) if s['id'] == continue_from), None)
+        if not focus or focus.get('page') != page or focus['kind'] not in ('decision', 'explanation'):
+            raise setup_cards.Stale('The displayed changes belong to a different question.')
     last=card.get('last_action') or {}
     touched=set(last.get('ids') or [c['id'] for c in last.get('changes',[])])
     for stop_id, pending in list(current['pending'].items()):
@@ -1839,6 +1860,22 @@ def commit_linked_card(ctx, page, revision, card, *, snapshot=None, patch=None):
             and state['proposals'][stage_link['proposal']]['status'] == 'proposed'):
         guide_state['current'] = 'crm_settings/stage'
         guide_state['question_revision'] += 1
+    next_href = None
+    if focus:
+        decision_id = focus.get('decision_id', focus['id'])
+        link = current['pending'].get(decision_id)
+        if not link or link['card_id'] != card['id'] or not touched.intersection(link['ids']):
+            raise setup_cards.Stale('The saved review no longer matches this question.')
+        if (guide_state['current'] == continue_from and not pending_lines(focus, card)
+                and guide_state['decisions'].get(decision_id) in ('applied', 'partial')):
+            guide_state['explained'][continue_from] = guide.VERSION
+            _move(context, state, focus, 1, ctx.user_id)
+        if guide_state['current'] == guide.DIARIES_STOP and 'diary' not in guide_state:
+            from app import diary_discovery
+            diary_discovery.refresh(_with_knowledge(ctx, context), state)
+        if guide_state['current'] != continue_from:
+            next_href = next(s['href'] for s in guide.steps({**context, 'state': state})
+                             if s['id'] == guide_state['current'])
     state_store.save(ctx, context['state'], state, card_write=dict(page=page, revision=revision, card=card,
         expected_settings=snapshot, settings_patch=patch))
-    return card
+    return card, next_href

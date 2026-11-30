@@ -121,7 +121,9 @@ Related answered invoice choices are previewed together. Native first-save,
 tax and deposit dependencies still require explicit answers; the preview never
 silently supplies missing defaults. A first deposit review shows the six initial invoice
 settings and requires the owner to confirm them before accepting. Deferring a deposit
-keeps its proposal and skips its related explanations. All displayed effects in one page proposal commit
+keeps its proposal and skips its related explanations. Accepting the final displayed change in a guided decision also saves the next question
+in the same transaction. A partially accepted decision stays open for review.
+All displayed effects in one page proposal commit
 together, including their answer and action IDs.
 
 The HTTP API rejects unknown IDs/extra fields, checks settings permission and
@@ -175,3 +177,14 @@ retry, tenant isolation and migration rollback. Browser guards render the actual
 group template/shell with production styles, keyboard disclosure, escaped long
 labels and light/dark narrow layouts. Generated retained evidence belongs in
 HAAIL reports, outside this repository. No live tenant has been continued.
+
+
+Guided acceptance advances from the displayed question after its final accepted
+line commits. A partial acceptance retains the open review. Diary requirements
+share one draft between the form submit control and the assistant Next button,
+with an explicit No requirements choice. Diary suggestion checks distinguish
+empty results from unavailable providers and skip generation without eligible
+evidence. Requirements can use confirmed answers from their own diary.
+The server-approved Knowledge handoff supersedes earlier settings checkpoints
+in device sync. Form revisions always come from the current render. A stale
+Knowledge submit resumes the current guide without applying stale input.

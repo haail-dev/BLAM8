@@ -201,6 +201,10 @@
     const text=edits.get('requirements') ?? labels.join('\n');
     return text.split('\n').map(s=>s.trim()).filter(Boolean);
   }
+  function requirementsReady(){
+    const count=requirementLines().length;
+    return (count>0 || edits.get('noRequirements')===true) && count<=8 && !pendingSuggestions().length;
+  }
   function pendingSuggestions(){
     const requirements=state.stop.kind==='diary_requirements';
     const current=values(), lines=requirements ? requirementLines() : [];
@@ -267,6 +271,7 @@
   function refreshSuggestions() {
     const box=document.querySelector('[data-diary-suggestions]');
     if(box && state?.discovery?.card)showSuggestions(box);
+    if(state?.stop?.kind==='diary_requirements')api.onRequirementsChange?.();
   }
   function rowsChanged() {
     const v=values(), booking=bookingValue(v);
@@ -334,7 +339,7 @@
           if(on)pickedHints.add(hint);else pickedHints.delete(hint);
         }
       }
-      area.oninput=()=>{edits.set('requirements',area.value);syncChips();refreshSuggestions();};
+      area.oninput=()=>{edits.set('requirements',area.value);edits.delete('noRequirements');syncChips();refreshSuggestions();};
       label.append(area);card.append(label,chips);
       const hints=new Map();
       for(const hint of [...data.requirement_suggestions,...data.requirements,...pickedHints]){
@@ -351,7 +356,17 @@
         chips.append(chip);
       }
       syncChips();
-      card.append(element('small','Add up to eight details. Leave empty if this diary needs none.'));
+      card.append(element('small','Add up to eight details.'));
+      const footer=element('div',null,'guided-actions');
+      const none=control('No requirements',()=>{
+        edits.set('noRequirements',true);
+        refreshSuggestions();
+      });
+      none.dataset.noRequirements='';
+      const submit=control('Submit requirements',()=>api.onRequirementsSubmit?.());
+      submit.dataset.submitRequirements='';
+      footer.append(none,submit);
+      card.append(footer);
       return;
     }
     data.fields.forEach(f=>card.append(fieldRow(f)));
@@ -374,6 +389,7 @@
   function submitCard(act, note) {
     if(pendingSuggestions().length){note('Accept, edit or leave the suggestions before continuing.');return;}
     if(state.stop.kind==='diary_requirements'){
+      if(!requirementsReady()){note('Add up to eight requirements or choose No requirements.');return;}
       return act('save_requirements',{labels:requirementLines()});
     }
     const fields=values(), booking=bookingValue(fields);
@@ -538,7 +554,7 @@
     container.append(links);
   }
   const api = window.Blam8DiaryForm = {
-    active:()=>!!state, render, ready, submitCard, showSuggestions, offers, selected, selectedLabels, reviewRequest, cardTitle, cardQuestion, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
+    active:()=>!!state, render, ready, submitCard, requirementsReady, requirementLines, showSuggestions, offers, selected, selectedLabels, reviewRequest, cardTitle, cardQuestion, target:currentTarget, sectionNames, rememberRequest, renderLinks, refreshLinks,
     suggestSections(names){suggested=[...new Set([...suggested,...names.filter(n=>sectionNames().includes(n))])];},
     naming:()=>addingName, cancelNaming(){setNaming(false);},
     renderChoices(host, act){

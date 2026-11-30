@@ -205,15 +205,20 @@ def group_page(request: Request, group: str, scope_type: str = 'organisation', s
                ctx: TenantCtx = Depends(require_onboarded)):
     require_manager(ctx)
     context = state_store.load(ctx, knowledge=True)
+    from app.guided_setup_routes import _pass_section_boundary
+    _pass_section_boundary(context, ctx.user_id)
     groups, found = _group(context, group)
     from app.dashboard import _ctx
     from app import guided_setup
+    page = _ctx('settings', ctx)
+    page.update(guided_setup_meta=context['state'].get('guide'), guide_revision=context['state']['revision'],
+                setup_strip_raw={**(page.get('setup_strip_raw') or {}), 'steps': groups})
     if group in guided_setup.GROUP_CHOICES and (context['state'].get('guide') or {}).get('current') == guided_setup.GROUP_CHOICES[group]:
         choice = next(s for s in guided_setup.steps(context) if s['id'] == guided_setup.GROUP_CHOICES[group])
-        return templates.TemplateResponse(request, 'app/crm_setup_choice.html', _ctx('settings', ctx,
+        return templates.TemplateResponse(request, 'app/crm_setup_choice.html', dict(page,
             group_choice=choice, choice_area='crm' if group == 'records' else group, revision=context['state']['revision']),
             headers={'Cache-Control': 'no-store'})
-    return templates.TemplateResponse(request, 'app/onboarding_group.html', _ctx('settings', ctx,
+    return templates.TemplateResponse(request, 'app/onboarding_group.html', dict(page,
         review_groups=groups, review_error=None, review_saved=request.query_params.get('saved') == '1',
         **page_context(context, found, scope_type, scope_id)), headers={'Cache-Control': 'no-store'})
 

@@ -93,7 +93,10 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         async def calendar_options(*args):
             return ([dict(id='s1', label='Site visits', reason='You inspect equipment.', signal_ids=['business:brief'], seed={})],
                     SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
-        async def calendar_help(*args, sections=()):
+        async def calendar_help(*args, sections=(), preview=False):
+            if preview:
+                return (dict(reply='', answers=[], new_diaries=[], requirements=[], evidence=[]),
+                        SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
             assert 'Party size' in sections and 'Resource types' in sections
             question, history = args[2:4]
             if question.startswith('Talk me through'):
@@ -302,6 +305,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             if area.startswith('handoff'):
                 response.body=response.body.replace(b'</body>', b'''<script>
                   const loadingWidget=document.querySelector('[data-guide-loading]');
+                  const nativeDiary=document.getElementById('diary-native-settings');
+                  if(nativeDiary)window.initialDiaryHidden=getComputedStyle(nativeDiary).display==='none';
                   if(loadingWidget)window.initialTranscriptVisibility=getComputedStyle(loadingWidget.querySelector('#bc-messages')).visibility;
                 </script></body>''')
             response.body=response.body.replace(b'<html lang="en"',('<html data-theme="'+theme+'" lang="en"').encode())
@@ -316,6 +321,9 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         views['/app/setup/charges/preferences']=onboarding_routes.money_preferences_page
         views['/app/setup/charges/complete']=onboarding_routes.money_complete_page
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
+    if area in ('records','records_resume'):views['/app/crm/fields']=dashboard.crm_fields_page
+    if area=='held_pipeline':views['/app/diary/dependants']=dashboard.diary_dependants
+    if area=='records':views['/app/crm/settings']=dashboard.crm_settings_page
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
     if area.startswith('handoff'):views.update({'/app/setup/records':lambda request,ctx:onboarding_routes.group_page(request,'records',ctx=ctx),
         '/app/setup/diary':lambda request,ctx:onboarding_routes.group_page(request,'diary',ctx=ctx),

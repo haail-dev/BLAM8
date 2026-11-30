@@ -23,9 +23,11 @@
 {% endif %}
 <link rel="stylesheet" href="/static/onboarding_group.css?v={{ asset_rev }}">
 <div class="onboarding-group max-w-3xl mx-auto p-4 space-y-4" data-onboarding-group="{{ review_group.key }}">
+  {% if not onboarding_progress %}
   <nav aria-label="Setup groups" class="review-group-nav">
     {% for g in review_groups %}<a href="{{ g.href }}"{% if g.key == review_group.key %} aria-current="page"{% endif %}>{{ g.label }}{% if g.done %} ✓{% endif %}</a>{% endfor %}
   </nav>
+  {% endif %}
   <p class="text-sm text-slate-500">Choose what you need. Each section saves as you go.</p>
   {% if review_saved %}<p role="status" class="text-sm text-emerald-700">Saved.</p>{% endif %}
   {% if review_group.key == 'charges' %}

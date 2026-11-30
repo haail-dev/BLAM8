@@ -15,7 +15,7 @@
   var notice;
   // Never captured or restored. settings_snapshot and invoice_snapshot are a
   // page's own optimistic-concurrency version and must always come from the render.
-  var SKIP = /^(csrf_token|_sync_.*|version|operation|settings_snapshot|invoice_snapshot)$/;
+  var SKIP = /^(csrf_token|_sync_.*|version|revision|operation|settings_snapshot|invoice_snapshot)$/;
   function uuid() { return crypto.randomUUID(); }
   function own(operation) { sent[operation]=true; return operation; }
   // A review whose stored drafts this page advanced records that version for
@@ -89,6 +89,12 @@
       });
     } finally { applying=false; }
   }
+  function supersededSetupPath(path) {
+    // Knowledge is rendered only after its server-side prerequisite check. A settings
+    // checkpoint can predate that handoff even when it is the latest device snapshot.
+    return here==='/onboarding/knowledge' && path &&
+      (path.startsWith('/app/setup/') || tuningPaths.includes(path) || path==='/app/crm/fields');
+  }
   function apply(name,state) {
     // A read started while idle may finish during a guide turn. Keep its form
     // snapshot intact; the next poll can apply this revision after the turn.
@@ -99,6 +105,7 @@
     var data=state.payload || {};
     if (name==='flow' && flow) {
       if (dirty) { conflict=true; warn('This setup changed on another device. Your edits are still here. Reload to use the shared version before continuing.'); return; }
+      if (supersededSetupPath(data.path))return;
       if (!guided && data.path && data.path!==here && !conflict) { location.replace(data.path); return; }
       // Stored drafts changed on another device: show them. The device that
       // sent the operation already holds its result and keeps its page.
@@ -227,7 +234,9 @@
     apply(name,Object.assign({},state,{revision:state.revision}));
     if (flow) {
       var data=state.payload;
-      if (!guided && data.path && data.path!==here) location.replace(data.path);
+      if (supersededSetupPath(data.path)) {
+        state=await writeNow('flow',{path:here});
+      } else if (!guided && data.path && data.path!==here) location.replace(data.path);
       else { restore(data.form || {}); if(window.Blam8KnowledgeGuide && data.guide)window.Blam8KnowledgeGuide.restore(data.guide); }
     }
     // Input/change listeners must not start a guide from a partially hydrated form.

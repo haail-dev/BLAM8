@@ -52,11 +52,11 @@ def test_skip_whole_diary_then_revisit(guide_journey, choice):
     assert before['guide']['current'] == guided_setup.DIARY_CHOICE
     j.guide_action('next', expected=400)
     if choice == 'off':
-        assert say(j, 'No')['stop']['href'] == '/app/money'
+        assert say(j, 'No')['stop']['href'] == '/app/setup/charges'
     else:
         response = j.http.post('/app/setup/guide/diary-choice',
             data=dict(revision=before['revision'], choice=choice), follow_redirects=False)
-        assert (response.status_code, response.headers['location']) == (303, '/app/money')
+        assert (response.status_code, response.headers['location']) == (303, '/app/setup/charges')
     saved = j.state()
     assert saved['diaries'] == before['diaries'] and saved['answers'] == before['answers']
     assert saved['guide'].get('diary') == before['guide'].get('diary')
@@ -513,3 +513,28 @@ def test_enquiry_gathers_only_named_diary_details_without_live_scheduling(monkey
     assert tools is None and executor is None and flags['gather_intake']
     assert 'Weddings (Half day, Full day): Venue' in flags['intake']
     assert 'Editing: tracking only' in flags['intake']
+
+
+def test_requirement_preview_can_use_its_own_confirmed_diary_answers():
+    from app.diary_discovery import earlier_source
+    signal = dict(kind='answer', value=dict(question='diary.example',
+                  scope_type='diary', scope_id='visits', value='A repair visit'))
+    stop = dict(kind='diary_requirements', diary='visits')
+    assert earlier_source(signal, stop) == 'This diary'
+    assert earlier_source(signal, dict(kind='diary_requirements', diary='other')) is None
+    assert earlier_source(signal, dict(kind='diary_card', diary='visits')) is None
+
+
+def test_empty_diary_preview_skips_model_without_eligible_evidence(at_discovery, monkeypatch):
+    from app import diary_discovery, setup_context
+    j = at_discovery
+    view = j.diary('choose', labels=['Visits'], cards=True).json()
+    monkeypatch.setattr(setup_context, 'build', lambda context: {'signals': []})
+    async def unexpected(*args, **kwargs):
+        pytest.fail('An empty evidence pack must not call the model')
+    monkeypatch.setattr(diary_discovery, 'interpret', unexpected)
+    result = j.http.post('/app/setup/guide/diary/suggest',
+        json=dict(revision=view['revision'], stop=view['stop']['id'], operation='suggest'))
+    assert result.status_code == 200
+    assert result.json()['diary_check'] == 'empty'
+    assert j.state()['revision'] == view['revision']
