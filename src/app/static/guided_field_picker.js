@@ -24,10 +24,13 @@
     const next = document.querySelector('#bc-form [data-field-picker-next]');
     for (const button of [root.querySelector('[data-field-choice="needed"]'), next]) {
       if (button) {
-        button.disabled = busy || !ready;
+        button.disabled = busy || !!state.review || !ready;
         button.setAttribute('aria-disabled', String(button.disabled));
       }
     }
+    root.querySelectorAll('[data-field-choice]').forEach(button => {
+      button.hidden = !!state.review && button.dataset.fieldChoice !== 'deferred';
+    });
     for (const view of views()) {
       for (const node of view.querySelectorAll('[data-row]')) {
         const choice = node.choice;
@@ -92,6 +95,10 @@
         'Which details should BLAM8 keep when a customer shares them?'));
     }
     if (record.saved.length) card.append(element('p', 'Already saved: ' + record.saved.join(', ')));
+    if(state.review){
+      card.append(element('p', 'Proposed fields are ready to review in the assistant. Edit, Accept or Leave each change, or decide later.'));
+      return card;
+    }
     for (const row of record.rows) card.append(fieldRow(row, record));
     const add = element('button', '+ Add my own field');
     add.type = 'button';
@@ -126,7 +133,7 @@
       const parent = ['deal', 'company'].includes(record.scope) ? other : view;
       parent.append(renderCard(view, record));
     }
-    view.append(other);
+    if(!state.review)view.append(other);
   }
 
   function redraw() { views().forEach(render); sync(); }
@@ -153,7 +160,7 @@
     if (!layout) { lastKey = null; pending = null; return; }
     request = send;
     revision = currentRevision;
-    const key = JSON.stringify([layout.group, layout.version, layout.number]);
+    const key = JSON.stringify([layout.group, layout.version, layout.number, layout.review]);
     if (key === lastKey) return;
     lastKey = key;
     const saved = document.querySelector('#native-record-fields [name=settings_snapshot]');
@@ -167,6 +174,12 @@
       'Choose what to keep on each customer record.';
     message = '';
     opened = false;
+    if(layout.review){
+      pending = null;
+      records = records.filter(record => record.scope === 'related');
+      redraw();
+      return;
+    }
     const ticket = {};
     pending = ticket;
     redraw();
@@ -184,7 +197,7 @@
   }
 
   async function submit(choice) {
-    if (busy || !state) return;
+    if (busy || !state || (state.review && choice !== 'deferred')) return;
     const fields = {};
     if (choice === 'needed') {
       if (root.querySelector('[data-field-choice="needed"]').disabled) return;

@@ -491,8 +491,10 @@
       var fieldsNext=button('Next',function(){fieldPicker.submit('needed');},true);
       fieldsNext.dataset.fieldPickerNext='';
       placeNext(fieldsNext,true);
-      actions.appendChild(button('No extra fields',function(){fieldPicker.submit('off');}));
-      if(!optedIntoCrm)actions.appendChild(button('Decide later',function(){fieldPicker.submit('deferred');}));
+      if(!fieldView.review){
+        actions.appendChild(button('No extra fields',function(){fieldPicker.submit('off');}));
+      }
+      if(fieldView.review || !optedIntoCrm)actions.appendChild(button('Decide later',function(){fieldPicker.submit('deferred');}));
     }else if(stop.kind==='relevance'||stop.kind==='need'){
       var operation=stop.kind==='need'?'need':'relevance';
       if(onRecords && picker){
@@ -910,7 +912,10 @@
     choices(stop,actions);unsure(secondary);
   }
   function matches(card,line){
-    if(!active() || !state.stop || ['decision','explanation'].indexOf(state.stop.kind)===-1)return false;
+    if(!active() || !state.stop)return false;
+    const review=state.field_picker?.review;
+    if(review)return review.card_id===card.id && review.ids.includes(line.id);
+    if(['decision','explanation'].indexOf(state.stop.kind)===-1)return false;
     var identity=card.page+'/'+(line.name==='setting'?line.fields.key:line.name);
     return (state.stop.catalogue||[]).indexOf(identity)!==-1;
   }
@@ -918,6 +923,7 @@
   function editor(){return document.querySelector('[data-guided-editor="'+CSS.escape(state.stop.page||'')+'"]');}
   function target(){
     var stop=state.stop;
+    if(state.field_picker)return document.getElementById('field-picker');
     if(window.Blam8DiaryForm){
       var row=window.Blam8DiaryForm.target(stop);
       if(row)return row;

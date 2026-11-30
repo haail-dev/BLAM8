@@ -36,6 +36,15 @@ phone number is labelled as a common option. New CRM fields collect shared detai
 passively. Next saves selected fields and advances to the next type, then to
 Progress and follow-up. No extra fields keeps existing settings. The full CRM editor remains available in settings.
 
+Conversational fields for the current saved related record stay in that record's
+guided review. The picker remains visible while the existing card offers Edit,
+Accept and Leave; Decide later retains the proposal without saving its fields.
+An earlier held field proposal is restored on read, including one with an old
+missing-group diagnostic, using the current verified saved groups for preview.
+Acceptance still checks the exact card, answers and settings revisions. The last
+accepted field advances the record review in the same atomic save. Pending review
+and reload restore the existing proposal without another model call.
+
 The guided CRM pages count related records, record fields, pipeline stages and
 gone-quiet nudges as sections 1 through 4. The form and assistant show the same
 section number. Next on the pipeline page opens the reminder question.
