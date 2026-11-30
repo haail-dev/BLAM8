@@ -23,6 +23,7 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/setup_field_suggestions.py': 'product.help',
     'src/app/money_policy.py': 'money',
     'src/app/concierge_draft.py': 'email',
     'src/app/record_edits.py': 'scheduling',

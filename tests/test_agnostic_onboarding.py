@@ -46,7 +46,8 @@ class Rpc:
         self.driver, self.dsn = driver, dsn
 
     def rpc(self, name, args):
-        assert name in ('save_onboarding_state', 'change_setup_card', 'read_setup_cards', 'read_onboarding_operation')
+        assert name in ('save_onboarding_state', 'change_setup_card', 'read_setup_cards', 'read_onboarding_operation',
+                        'claim_setup_field_options', 'finish_setup_field_options')
         return SimpleNamespace(execute=lambda: self.execute(name, args))
 
     def execute(self, name, args):

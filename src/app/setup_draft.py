@@ -115,13 +115,17 @@ async def record_type_options(tenant_id, pack, existing, limit):
     return options
 
 
-async def _grounded_options(tenant_id, pack, prompt, parameters, keys, record_signal=None):
+def _option_signals(pack, record_signal=None):
+    return [signal for signal in setup_context.model_view(pack, 'records')['signals']
+            if (signal['kind'] in ('business', 'answer', 'knowledge_answer', 'source_text')
+                or signal['id'] == record_signal)
+            and signal['trust'] in setup_context.SUGGEST_TRUST | {'owner_saved_source'}]
+
+
+async def _grounded_options(tenant_id, pack, prompt, parameters, keys, record_signal=None, *, strict=False):
     from app import concierge, llm, usage
     from app.config import settings
-    signals = [signal for signal in setup_context.model_view(pack, 'records')['signals']
-               if (signal['kind'] in ('business', 'answer', 'knowledge_answer', 'source_text')
-                   or signal['id'] == record_signal)
-               and signal['trust'] in setup_context.SUGGEST_TRUST | {'owner_saved_source'}]
+    signals = _option_signals(pack, record_signal)
     if not signals:
         return [], set()
     fields = {key: {'type': 'string'} for key in keys}
@@ -136,12 +140,18 @@ async def _grounded_options(tenant_id, pack, prompt, parameters, keys, record_si
             output_config={'format': {'type': 'json_schema', 'schema': schema}})
         usage.record_anthropic(tenant_id, message.model, message.usage, operation='concierge_help', module='concierge')
         data = json.loads(''.join(block.text for block in message.content if block.type == 'text'))
+        if strict and (not isinstance(data, dict) or not isinstance(data.get('options'), list)
+                       or any(not isinstance(row, dict) or any(not isinstance(row.get(key), str) for key in keys)
+                              for row in data['options'])):
+            raise ValueError('Invalid field suggestions')
         rows = [row for row in data['options'] if isinstance(row, dict) and
                 all(isinstance(row.get(key), str) for key in keys)]
         return rows, {signal['id'] for signal in signals}
     except Exception:
         import logging
         logging.getLogger(__name__).exception('Setup suggestions unavailable')
+        if strict:
+            raise
         return [], set()
 
 
@@ -193,8 +203,7 @@ async def progress_options(tenant_id, pack, phase, saved):
     return options
 
 
-async def record_field_options(tenant_id, pack, current, existing):
-    from app import crm_fields
+def _field_request(current, existing):
     scopes = {'contact': 'the customer', 'company': 'a company', 'deal': 'a sales opportunity'}
     if current['group']:
         scopes['related'] = current['label']
@@ -205,8 +214,25 @@ async def record_field_options(tenant_id, pack, current, existing):
               'Exclude existing fields, built-in customer names and email addresses, sensitive personal data and '
               'booking-specific requirements. Return no option for an unsupported inference.')
     record_signal = 'record:group:' + str(current['group']) if current['group'] else None
-    rows, ids = await _grounded_options(tenant_id, pack, prompt, dict(scopes=scopes, existing=existing),
-                                       ('scope', 'label', 'signal_id'), record_signal)
+    return prompt, dict(scopes=scopes, existing=existing), record_signal
+
+
+def field_options_identity(pack, current, existing):
+    """Hash the model inputs, scoped record and validation version, not UI revisions."""
+    from hashlib import sha256
+    from app.config import settings
+    prompt, parameters, record_signal = _field_request(current, existing)
+    value = dict(version=1, group=current['group'], prompt=prompt, parameters=parameters,
+                 signals=_option_signals(pack, record_signal), model=settings.anthropic_model)
+    return sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+async def record_field_options(tenant_id, pack, current, existing):
+    from app import crm_fields
+    prompt, parameters, record_signal = _field_request(current, existing)
+    scopes = parameters['scopes']
+    rows, ids = await _grounded_options(tenant_id, pack, prompt, parameters,
+                                       ('scope', 'label', 'signal_id'), record_signal, strict=True)
     options = {scope: [] for scope in scopes}
     seen = {scope: {crm_fields.slug(name) for name in existing.get(scope, [])} for scope in scopes}
     seen['contact'].update(('name', 'email', 'email_address', 'customer_name'))

@@ -41,7 +41,7 @@ async function shot(name){
  })()`);
  assert(geometry.fits&&geometry.separate&&geometry.navClear&&geometry.singleScroll&&geometry.greetingHidden&&geometry.shell&&geometry.noOverflow&&geometry.chromeVisible,JSON.stringify(geometry));
  assert(geometry.title.includes('Setup'));
- const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||area.startsWith('recovery_')||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
+ const expectedGroup=['records','picker','contact_fields','pipeline','held_pipeline'].includes(area)||area.startsWith('field_')||area.startsWith('recovery_')||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
  assert.equal(await evaluate('document.querySelector("[data-current-step]").closest("[data-tuning-step]").dataset.tuningStep'),expectedGroup);
  }
 async function reviewBookingDiary(label, bookable){
@@ -342,7 +342,7 @@ try{
      };`});
    await click('#bc-form .guided-composer-next');
    await until('window.releaseFieldGuide && document.querySelector("[data-guide-loading]")');
-   assert(await evaluate('document.querySelector(".guided-form-loading").checkVisibility() && !document.querySelector("#native-record-fields").checkVisibility()'));
+   assert(await evaluate('document.querySelector("[data-guide-loading-note]").checkVisibility() && !document.querySelector("#native-record-fields").checkVisibility()'));
    await evaluate("sessionStorage.setItem('checkedOpening','1');window.releaseFieldGuide();");
    await until('location.pathname==="/app/crm/fields" && window.Blam8GuidedSetup?.currentStop()==="relevance.records.information"');
    const fieldForm='#field-picker', fieldChat='.guided-question .field-picker-view';
@@ -354,6 +354,19 @@ try{
    await evaluate("sessionStorage.setItem('checkedFieldLoading','1');window.releaseFieldOptions();");
    await until(`document.querySelector('#field-picker [aria-label="Keep Access point"]')`);
    assert(await evaluate('!document.querySelector("#native-record-fields").checkVisibility() && !document.querySelector("#field-picker details").open'));
+   const originalOptions=await evaluate('Array.from(document.querySelectorAll("#field-picker input[type=checkbox]"),n=>n.getAttribute("aria-label"))');
+   for(const restore of ['reload','navigation']){
+     await evaluate('window.beforeFieldRestore=true');
+     if(restore==='reload')await cdp('Page.reload');
+     else{
+       await cdp('Page.navigate',{url:'about:blank'});
+       await until('location.href==="about:blank"');
+       await cdp('Page.navigate',{url:`http://127.0.0.1:${appPort}/app/crm/fields`});
+     }
+     await until(`!window.beforeFieldRestore && document.querySelector('#field-picker [aria-label="Keep Access point"]') && window.Blam8DeviceSync?.isReady()`);
+     assert.deepEqual(await evaluate('Array.from(document.querySelectorAll("#field-picker input[type=checkbox]"),n=>n.getAttribute("aria-label"))'),originalOptions);
+     await shot('field-options-'+restore);
+   }
    await click(fieldChat+' [aria-label="Keep Access point"]');
    await click(fieldForm+' [aria-label="Keep Phone number"]');
    assert(await evaluate('document.querySelector("#field-picker [data-scope=related] input").checked && document.querySelector(".guided-question [data-scope=contact] input").checked'));
@@ -703,6 +716,19 @@ try{
    }else{
      await until('window.Blam8GuidedSetup?.currentStop()==="dependants/ladder"');
    }
+ }else if(area==='field_empty'||area==='field_failure'){
+   const settled=area==='field_failure'?
+     'document.querySelector("#field-picker [role=status]")?.textContent.includes("unavailable")':
+     'document.querySelector("#field-picker .field-picker-view") && document.querySelector("#field-picker [role=status]").hidden';
+   for(let turn=0;turn<2;turn++){
+     await until('!window.beforeFieldRestore && window.Blam8DeviceSync?.isReady() && '+settled);
+     assert.equal(await evaluate('document.querySelectorAll("#field-picker input[type=checkbox]").length'),0);
+     assert(await evaluate('document.querySelector("#field-picker [data-add-field]").checkVisibility()'));
+     assert(await evaluate('document.querySelector("#field-picker [data-field-choice=needed]").disabled'));
+     await shot('field-'+area+'-'+turn);
+     if(!turn){await evaluate('window.beforeFieldRestore=true');await cdp('Page.reload');}
+   }
+   return;
  }else if(area==='contact_fields'){
    await type('#bc-input',"Yes. I'd like to keep a phone number. It's optional and only I should see it.");
    await key('Enter','Enter',13);
