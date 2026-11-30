@@ -1,7 +1,7 @@
 /* One durable decision, its existing card and its real owning page. */
 (function () {
   'use strict';
-  var state=null, panel=null, opener=null, busy=false, highlight=null, host=null, status=null;
+  var state=null, panel=null, opener=null, busy=false, highlight=null, host=null, status=null, readyForDraft=false;
   var previews=window.Blam8ProposalForms;
   var associating={};
   var revealed=null;
@@ -568,7 +568,7 @@
           var keepLabel=stop.current_setting?'Keep “'+stop.current_setting+'”':'Keep current settings';
           actions.appendChild(button(keepLabel,function(){action('keep_current');}));
         }
-        if(state.draft&&!pending&&drafting!==stop.id&&!busy && !(stop.page==='crm_settings' && ['applied','partial','cancelled'].includes(decision)))requestDraft(stop);
+        if(readyForDraft&&state.draft&&!pending&&drafting!==stop.id&&!busy && !(stop.page==='crm_settings' && ['applied','partial','cancelled'].includes(decision)))requestDraft(stop);
       }
     }
     if(state.guide.knowledge_unavailable){
@@ -629,13 +629,15 @@
   }
   function requestDraft(stop){
     drafting=stop.id;
+    const separate=(state.guide.decisions['dependants/group']==='applied' && ['dependants/field','dependants/ladder'].includes(stop.id));
+    if(window.blam8ConciergeHasOwnerTurn?.(stop.decision_id||stop.id,stop.page,!separate))return;
     requestSuggestions('/draft',stop,'draft').then(function(next){
       if(state?.stop?.id!==stop.id)return;
       if(next.revision<state.revision)return;
       state=next;note('');
       if(next.reply&&window.blam8ConciergeAssistantSay)window.blam8ConciergeAssistantSay(next.reply);
       if(panel)panel.load();paint();
-    }).catch(function(){note('');});
+    }).catch(function(error){note(error.message || 'Suggestions could not be loaded. Your saved answers are kept.');});
   }
   // What the owner typed or ticked survives a repaint (suggestions arrive while they type).
   var DAYS=[['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']];
@@ -1061,6 +1063,7 @@
     },messagesChanged:messagesChanged,scrollToQuestion:scrollToQuestion,scrollToReply:scrollToReply,followCurrentStop:navigate,pause:function(){return action('pause');},
     attach:function(cards,open,recordSelection){panel=cards;opener=open;Promise.all([api.ready,
       window.Blam8DeviceSync?window.Blam8DeviceSync.ready:Promise.resolve()]).then(function(){
+      readyForDraft=true;
       if(window.Blam8DiaryForm && state?.guide?.status==='paused' && state.stop?.substep?.startsWith('diary.')){
         return action('resume');
       }
@@ -1069,6 +1072,10 @@
         recordSelection(selection);
       }
       paint();cards.paint();resumeLocation();
+      if(state){
+        document.documentElement.removeAttribute('data-guide-boot');
+        document.querySelector('[data-guide-loading]')?.removeAttribute('data-guide-loading');
+      }
     });},
     selection:selection,matches:matches,project:project,outdated:outdated,recordReviewChanged:recordReviewChanged,
     reviewDifference:function(){return action('refresh_preview');},
@@ -1108,8 +1115,10 @@
       }finally{busy=false;controlsBusy(false);}
     }};
   api.ready=(async function(){try{await refresh();}catch(_){state=null;note('The guide could not be loaded. Reload to try again; your saved setup is kept.');}
-    var widget=document.querySelector('[data-guide-loading]');
-    if(widget)widget.removeAttribute('data-guide-loading');
+    if(!state){
+      const loading=document.querySelector('[data-guide-loading-note]');
+      if(loading)loading.textContent='Setup could not be loaded. Reload to try again. Your saved setup is kept.';
+    }
     document.querySelectorAll('[data-guided-start]').forEach(function(b){b.disabled=false;b.addEventListener('click',startGuide);});return state;})();
   window.addEventListener('guided:submit-blocked',function(){note('These are proposed values. Use Accept in the card to save them, or Leave to restore the page.');});
   window.addEventListener('guided:projection-conflict',function(){note('Your restored edits differ from this preview. They are kept; reload the card and review before applying it.');});

@@ -41,7 +41,7 @@ async function shot(name){
  })()`);
  assert(geometry.fits&&geometry.separate&&geometry.navClear&&geometry.singleScroll&&geometry.greetingHidden&&geometry.shell&&geometry.noOverflow&&geometry.chromeVisible,JSON.stringify(geometry));
  assert(geometry.title.includes('Setup'));
- const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
+ const expectedGroup=['records','contact_fields','pipeline','held_pipeline'].includes(area)||area.startsWith('recovery_')||name.includes('records')?'records':['charges','knowledge_conflict'].includes(area)?'charges':'diary';
  assert.equal(await evaluate('document.querySelector("[data-current-step]").closest("[data-tuning-step]").dataset.tuningStep'),expectedGroup);
  }
 async function reviewBookingDiary(label, bookable){
@@ -60,6 +60,61 @@ async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
  await cdp('Page.bringToFront');await cdp('Emulation.setFocusEmulationEnabled',{enabled:true});
+ if(area.startsWith('recovery_')){
+   await until('document.readyState==="complete" && !!window.Blam8GuidedSetup');
+   await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+     localStorage.setItem('blam8-theme',${JSON.stringify(theme)});
+     window.recoveryFrames=[];
+     function sample(){
+       const title=document.querySelector('#bc-title'), form=document.querySelector('#dep-form');
+       if(title)recoveryFrames.push({title:title.textContent,boot:document.documentElement.hasAttribute('data-guide-boot'),theme:document.documentElement.dataset.theme,
+         clearVisible:!!document.querySelector('#bc-clear')?.checkVisibility(),
+         nativeVisible:!!form?.checkVisibility(),loading:!!document.querySelector('[data-guide-loading-note]')?.checkVisibility(),
+         composer:document.querySelector('#bc-send')?.getAttribute('aria-label')});
+       if(recoveryFrames.length<500)requestAnimationFrame(sample);
+     }requestAnimationFrame(sample);`});
+   await cdp('Page.reload',{ignoreCache:true});
+   if(area==='recovery_loading_failure'){
+     await until('document.querySelector("[data-guide-loading-note]")?.textContent.includes("could not be loaded")');
+   }else{
+     await until('window.Blam8GuidedSetup?.active() && !document.documentElement.hasAttribute("data-guide-boot")');
+   }
+   const frames=await evaluate('recoveryFrames');
+   fs.writeFileSync(output+'/first-paint-frames.json',JSON.stringify(frames,null,2));
+   assert(frames.some(f=>f.boot && f.loading),'Loading state was never observed');
+   assert(frames.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(frames));
+   assert(frames.every(f=>f.theme===theme),JSON.stringify(frames));
+   assert(frames.filter(f=>f.boot).every(f=>!f.nativeVisible && !f.clearVisible),JSON.stringify(frames));
+   if(area==='recovery_loading_failure'){
+     const image=await cdp('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(output+'/00-loading-failure.png',Buffer.from(image.data,'base64'));
+     return;
+   }
+   await shot('00-recovered-first-paint');
+   if(area==='recovery_draft_failure'){
+     await until('document.querySelector(".guided-status")?.textContent.includes("saved conversation could not be checked")');
+     assert(!await evaluate('document.querySelector(".guided-suggestions-loading")'));
+     await shot('01-visible-draft-failure');
+     return;
+   }
+   assert(!await evaluate('document.querySelector(".bc-setup-accept")'));
+   await type('#bc-input','Keep many Property, Resident and Contractor records per customer.');
+   assert.equal(await evaluate('document.querySelector("#bc-send").getAttribute("aria-label")'),'Next');
+   await click('#bc-send');
+   await until('document.querySelector(".bc-setup-accept")?.checkVisibility()');
+   await shot('01-group-only-proposal');
+   const submitted=await evaluate('recoveryFrames');
+   assert(submitted.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(submitted));
+   fs.writeFileSync(output+'/submit-frames.json',JSON.stringify(submitted,null,2));
+   await button('Accept changes');
+   await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
+   await until('!document.documentElement.hasAttribute("data-guide-boot")');
+   await shot('02-group-only-saved');
+   const accepted=await evaluate('recoveryFrames');
+   assert(accepted.length && accepted.every(f=>f.title==='BLAM8 assistant — Setup'),JSON.stringify(accepted));
+   fs.writeFileSync(output+'/accept-frames.json',JSON.stringify(accepted,null,2));
+   return;
+ }
  if(area==='deposit_resume'){
    await until('document.querySelector(".bc-setup-tray .bc-setup-accept")?.checkVisibility()');
    assert(await evaluate('document.querySelector(".bc-setup-accept").disabled'));
@@ -195,11 +250,13 @@ try{
    await until('!location.pathname.endsWith("/preferences")');
    return;
  }
- if(area==='records_incomplete'){
+ if(area==='records_empty'){
    const text='document.querySelector(".bc-setup-tray")?.innerText';
-   await until(text+'?.includes("Choose up to three record types") && !'+text+'.includes("Updating")');
-   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-tray .bc-setup-problem").length'),1);
-   assert(!await evaluate(text+'.includes("Open page") || '+text+'.includes("Accept changes") || '+text+'.includes("Review current difference")'));
+   await until(text+'?.includes("Accept changes") && !'+text+'.includes("Updating")');
+   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-tray .bc-setup-problem").length'),0);
+   assert.equal(await evaluate('document.querySelectorAll(".bc-setup-record").length'),3);
+   await button('Accept changes');
+   await until('window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="dependants/group"');
    return;
  }
  if(area==='records_resume'){
@@ -480,11 +537,15 @@ try{
    await type('[data-diary-list] textarea','Access document');
    assert(await evaluate('document.querySelector(".guided-ask").textContent.includes("1 booking requirement")'));
    await evaluate(`(async()=>{
+     await window.Blam8DeviceSync.flush();
      const state=await (await fetch('/device-sync/flow')).json();
      const result=await fetch('/device-sync/flow',{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':'test-csrf'},
        body:JSON.stringify({operation:crypto.randomUUID(),revision:state.revision,patch:{path:'/app/setup/charges'}})});
      if(!result.ok)throw Error('Could not seed the earlier Charges checkpoint');
    })()`);
+   // The synthetic external checkpoint has its own workspace revision. Read it
+   // through the real sync controller before the next ordinary form save.
+   await until('(async()=>{await Blam8DeviceSync.refresh();return Blam8DeviceSync.state().payload.path==="/app/setup/charges";})()');
    await until('document.querySelector("[data-requirements-next]")?.disabled===false');
    await button('Submit requirements');
    await until('location.pathname==="/onboarding/knowledge"');

@@ -63,6 +63,29 @@ unchanged default privileges in disposable PostgreSQL.
 
 ## Local evidence
 
+Record types can be accepted with no details, matching the native record picker.
+Names, cardinality, stable identities and limits are still validated; existing
+fields are preserved and new details remain a separate review. A legacy pending
+card is previewed under the current rules without regenerating its suggestions.
+
+Automatic first drafts require an untouched question. Retained card history,
+confirmed answers and scoped owner turns in the saved conversation suppress a
+fresh draft after recovery. Independently reviewed later questions can still get
+their own first suggestion. If the saved conversation cannot be checked, the
+draft route fails before contacting a model. This is not a claim that an earlier
+save committed: exact operation receipts remain the only recovery authority.
+
+Active setup renders its Setup header and a loading state before client scripts
+hydrate the guide. Native forms wait for guide/card attachment; an unavailable
+guide leaves an explicit reload message rather than exposing an older interface.
+These changes require local regression proof and separate deployment; they do
+not modify or reset the preserved live tenant.
+
+`tests/test_guided_setup_recovery.py` covers group-only acceptance, replay,
+uncommitted/committed response loss with and without history, and unavailable
+conversation reads. Native recovery tests delay the guide load and sample first
+paint, submission and acceptance, including restored transcripts and load failure.
+
 `tests/test_setup_save_recovery.py` uses disposable PostgreSQL and real HTTP
 handlers for retained history, racing proposals, uncommitted failures, committed
 saves with lost responses, unrelated receipts, guarded replay, settings counts,

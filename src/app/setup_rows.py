@@ -410,8 +410,8 @@ def prepare(page, values, *, saved=None):
             kind = f["kind"] if r["name"] == "field" else f["label"] if r["name"] == "group" else None
             if kind is not None:
                 count = len(fields_by_kind.get(kind.casefold(), set()))
-                if count == 0 or count > 10:
-                    r["problems"].append("Each subject kind needs between one and ten details.")
+                if count > 10:
+                    r["problems"].append("Each record type can have up to ten details.")
     return rows
 
 

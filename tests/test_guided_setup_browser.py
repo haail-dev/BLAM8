@@ -32,7 +32,7 @@ def test_real_diary_projections_edits_accept_and_device_restore(guide_journey,mo
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,'diary')
 
 
-@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records_resume',959,1039,'dark'),('records_incomplete',959,1039,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('deposit_resume',959,1039,'dark'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
+@pytest.mark.parametrize('area,width,height,theme',[('picker',940,900,'dark'),('records_resume',959,1039,'dark'),('records_empty',959,1039,'dark'),('records',390,844,'dark'),('records',820,1024,'dark'),('charges',1280,900,'light'),('deposit_resume',959,1039,'dark'),('contact_fields',820,1024,'dark'),('pipeline',820,1024,'dark'),('held_pipeline',820,1024,'dark')])
 def test_records_and_charges_real_native_decision_journeys(guide_journey,monkeypatch,tmp_path,area,width,height,theme):
     run_browser(guide_journey,monkeypatch,tmp_path,width,height,theme,area)
 
@@ -53,6 +53,11 @@ def test_weekday_collection_projects_exact_members_without_serialising_proposals
 
 def test_changed_knowledge_requires_visible_resolution_before_native_accept(guide_journey,monkeypatch,tmp_path):
     run_browser(guide_journey,monkeypatch,tmp_path,390,844,'light','knowledge_conflict')
+
+
+@pytest.mark.parametrize('area,width,theme', [('recovery_reload',959,'dark'),('recovery_reload',390,'light'),('recovery_transcript',959,'dark'),('recovery_loading_failure',959,'dark'),('recovery_draft_failure',959,'dark')])
+def test_recovery_first_paint_and_no_automatic_model_call(guide_journey,monkeypatch,tmp_path,area,width,theme):
+    run_browser(guide_journey,monkeypatch,tmp_path,width,900,theme,area)
 
 
 def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
@@ -222,7 +227,14 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
                     'contact': [] if existing['contact'] else [dict(label='Phone number', origin='common')]}
         monkeypatch.setattr(setup_draft,'record_field_options',field_options)
         proposed=[]
-    elif area in ('records_resume','records_incomplete'):
+    elif area.startswith('recovery_'):
+        from tests.test_setup_save_recovery import seed_cleared_card
+        j.move('dependants/group')
+        if area not in ('recovery_transcript','recovery_draft_failure'):seed_cleared_card(j, revisions=4)
+        path='/app/diary/dependants';view=dashboard.diary_dependants
+        proposed=change('dependants',0 if area=='recovery_transcript' else 4,[dict(name='group',fields=dict(label=k,cardinality='many'))
+                                      for k in ('Property','Resident','Contractor')])
+    elif area in ('records_resume','records_empty'):
         from app import guided_setup
         from tests.test_guided_setup import turn
         path='/app/diary/dependants';view=dashboard.diary_dependants
@@ -242,7 +254,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             turn(j,'Keep these details with their records.')
             j.guide_action('refresh_preview')
             assert len(j.state()['guide']['pending']['dependants/group']['ids'])==3
-        if area=='records_incomplete':
+        if area=='records_empty':
             card=j.row('tenant_config',j.tenant)['setup_cards']['dependants']
             fields=[dict(op='remove',id=l['id']) for l in card['lines'] if l['name']=='field']
             response=j.http.post('/concierge/setup-cards/dependants/changes',json=dict(revision=card['revision'],changes=fields))
@@ -283,10 +295,22 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             if name in ('save_onboarding_state','change_setup_card','read_setup_cards','read_onboarding_operation'):return j.rpc.rpc(name,args)
             return super().rpc(name,args)
     monkeypatch.setattr(db,'db',lambda:Combined(((j.rpc.driver,j.rpc.dsn),j.tenant,user)))
+    if area=='recovery_transcript':
+        j.execute('insert into device_sync(tenant_id,user_id,channel,revision,payload) values(%s,%s,%s,1,%s::jsonb)',
+                  j.tenant,user,'flow',json.dumps(dict(path='/app/diary/dependants',messages=[
+                    dict(role='user',content='Keep the three related record types.',guide_stop='dependants/group'),
+                    dict(role='assistant',content='The save could not be confirmed. Reload to check before retrying.',guide_stop='dependants/group')])))
     monkeypatch.setattr(db,'calendar_connected',lambda *a,**k:False)
     monkeypatch.setattr(db,'list_mailboxes',lambda *a,**k:[dict(tenant_id=j.tenant,address='owner@example.test')])
     monkeypatch.setattr(db,'setup_has_booking_history',lambda *a,**k:False)
     model_calls=model(monkeypatch,proposed)
+    if area in ('records_empty','recovery_reload','recovery_transcript'):
+        # Opening the independent information picker is a legitimate later
+        # workflow. Isolate its suggestion source from the recovery turn count.
+        from app import setup_draft
+        async def next_fields(*args):
+            return {'contact': [], 'related': []}
+        monkeypatch.setattr(setup_draft, 'record_field_options', next_fields)
     original_ctx=dashboard._ctx
     monkeypatch.setattr(dashboard,'_ctx',lambda active,ctx,**kw:original_ctx(active,ctx,**kw)|{
         'guided_setup_meta':j.state().get('guide'),'scheduling_on':True,'concierge_on':True,
@@ -321,7 +345,7 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         views['/app/setup/charges/preferences']=onboarding_routes.money_preferences_page
         views['/app/setup/charges/complete']=onboarding_routes.money_complete_page
     if area=='picker':views.update({'/app/crm/fields':dashboard.crm_fields_page,'/app/crm/settings':dashboard.crm_settings_page})
-    if area in ('records','records_resume'):views['/app/crm/fields']=dashboard.crm_fields_page
+    if area in ('records','records_resume','records_empty','recovery_reload','recovery_transcript'):views['/app/crm/fields']=dashboard.crm_fields_page
     if area=='held_pipeline':views['/app/diary/dependants']=dashboard.diary_dependants
     if area=='records':views['/app/crm/settings']=dashboard.crm_settings_page
     if area=='contact_fields':views['/app/crm/settings']=dashboard.crm_settings_page
@@ -339,6 +363,16 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
         def log_message(self,*a):pass
         def dispatch(self):
             body=self.rfile.read(int(self.headers.get('content-length',0)))
+            if area=='recovery_draft_failure' and self.path=='/app/setup/guide/draft':
+                requests.append(dict(path=self.path,method=self.command,status=503))
+                self.send_response(503);self.send_header('Content-Type','application/json');self.end_headers()
+                self.wfile.write(b'{"detail":"The saved conversation could not be checked. Reload before requesting suggestions."}');return
+            if area.startswith('recovery_') and self.path=='/app/setup/guide/state':
+                # Hold the first paint long enough to expose any generic Help
+                # header/form before the real guide has finished loading.
+                __import__('time').sleep(.35)
+                if area=='recovery_loading_failure':
+                    self.send_response(503);self.end_headers();self.wfile.write(b'{"detail":"Synthetic load failure"}');return
             c=TestClient(app)
             try:result=c.request(self.command,self.path,content=body,headers=dict(self.headers),follow_redirects=False)
             finally:c.close()
@@ -429,9 +463,20 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area):
             assert [(name,[f['label'] for f in fields]) for name,fields in related]==[('Site',['Access point']),('Equipment',['Asset tag'])]
             assert j.query('select entity,label,probe_behaviour,required from crm_field_definitions where tenant_id=%s',j.tenant,all=True)==[('contact','Phone number','passive',False)]
             assert j.state()['guide']['current']=='relevance.records.progress'
-        elif area=='records_incomplete':
-            saved=j.query('select label from requirement_groups where tenant_id=%s',j.tenant,all=True)
-            assert saved==[]
+        elif area in ('records_empty','recovery_reload','recovery_transcript','recovery_loading_failure','recovery_draft_failure'):
+            saved=j.query('select label,cardinality,fields from requirement_groups where tenant_id=%s order by label',j.tenant,all=True)
+            if area in ('recovery_loading_failure','recovery_draft_failure'):
+                assert saved==[] and len(model_calls)==0
+            else:
+                assert saved==[('Contractor','many',[]),('Property','many',[]),('Resident','many',[])]
+                assert j.state()['guide']['current']!='dependants/group'
+                assert len(model_calls)==int(area.startswith('recovery_'))
+            if area=='recovery_draft_failure':
+                # Initial document plus the instrumented reload each make one
+                # rejected HTTP request, and neither invokes the model.
+                assert len([r for r in requests if r['path']=='/app/setup/guide/draft']) <= 2
+            else:
+                assert not any(r['path']=='/app/setup/guide/draft' for r in requests)
         elif area=='records_resume':
             saved=j.query('select label,fields from requirement_groups where tenant_id=%s',j.tenant,all=True)
             assert {k:[f['label'] for f in fs] for k,fs in saved}=={

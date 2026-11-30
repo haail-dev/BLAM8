@@ -706,12 +706,12 @@ def describe(context):
             [dict(type='record_group',id=str(g['id']),label=g['label']) for g in context['groups']],
         summary_href='/app/setup/'+(stop.get('substep') or 'charges.terms').split('.')[0],
         discovery=discovery_view(context, guide, stop) if stop['kind'] in DISCOVERY else None,
-        draft=_draftable(context['state'], stop))
+        draft=_draftable(context['state'], stop, context['config'].get('setup_cards')))
 
 
-def _draftable(state, stop):
+def _draftable(state, stop, cards=None):
     from app import setup_draft  # imports setup_card_model; kept lazy like the other card helpers
-    return setup_draft.draftable(state, stop)
+    return setup_draft.draftable(state, stop, cards)
 
 
 def discovery_view(context, guide, stop):
