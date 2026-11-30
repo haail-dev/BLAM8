@@ -3,7 +3,8 @@
     "Current shared trade wording or context; remove or trace to explicitly applied tenant data in this closure step. No exemption.",
     "Exact CSS -webkit-touch-callout property suppresses the browser touch menu; it is not a business service or policy. Reviewed after landing-launcher markup replacement; detector remains unchanged.",
     "Reviewed product-content port: existing marketing examples moved from help/KB Python literals into the shared article JSON, and llms.txt now resolves catalogue prices. These exact industry words remain tracked debt, not business configuration or an exemption; original U01/S1b ownership retained.",
-    "CSS structural selector positions the record form controls at narrow widths."
+    "CSS structural selector positions the record form controls at narrow widths.",
+    "DOM children collection used to retain UI nodes in order; no business, customer or booking default. Exact occurrence reviewed against deployed 48cfaa2."
   ],
   "entries": [
     {
@@ -14012,18 +14013,6 @@
     },
     {
       "path": "src/app/static/concierge.js",
-      "line": 112,
-      "kind": "asset",
-      "fingerprint": "5dfc7b12fad8094d62911f3c8d429bf353a5d3ff8417587c2a0e301287e089c7",
-      "scope": "<module>",
-      "occurrence": 0,
-      "excerpt": "// (kennels run #10: the text told an owner to enter a code into a box the",
-      "owner": "U21",
-      "closure_step": "S4b",
-      "reason": 0
-    },
-    {
-      "path": "src/app/static/concierge.js",
       "line": 1083,
       "kind": "asset",
       "fingerprint": "9a48a5d6c6e247d0f95e50726f26678e17efe9e1a2b74d8e4bba33431e0c7422",
@@ -20693,6 +20682,30 @@
       "owner": "U01",
       "closure_step": "S1b",
       "reason": 2
+    },
+    {
+      "path": "src/app/static/diary_onboarding.js",
+      "line": 335,
+      "kind": "asset",
+      "fingerprint": "d0e427d3b4dc7995cef809f20a9012cd7a0a6721a8269f43eb20665c91770e41",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "for(const chip of chips.children){",
+      "owner": "U21",
+      "closure_step": "S4b",
+      "reason": 4
+    },
+    {
+      "path": "src/app/static/guided_setup.js",
+      "line": 103,
+      "kind": "asset",
+      "fingerprint": "965595f8f69adab3a318cb5d53aa832348a51e59daba4e4d472f4e42eca089ca",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "if(stream.children[index]!==section)stream.insertBefore(section,stream.children[index]||null);",
+      "owner": "U21",
+      "closure_step": "S4b",
+      "reason": 4
     }
   ]
 }

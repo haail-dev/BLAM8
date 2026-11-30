@@ -18,6 +18,14 @@ class Client:
         return call
 
 
+def test_card_reads_use_history_aware_rpc_and_fail_closed():
+    client = Client(response={})
+    assert store.load_all('owner', client=client) == {}
+    assert client.calls == [('rpc', ('read_setup_cards', {'p_tenant': 'owner'}), {}), ('execute', (), {})]
+    with pytest.raises(RuntimeError, match='could not be read'):
+        store.load_all('owner', client=Client(response=None))
+
+
 def test_history_always_scopes_tenant_page_and_exclusive_cursor():
     client = Client(response=[])
     assert store.history("owner", "diary_settings", before=90, client=client) == []

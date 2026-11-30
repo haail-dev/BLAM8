@@ -48,6 +48,9 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
   nextButton.type = 'button';
   nextButton.textContent = 'Next';
   nextButton.className = 'h-9 rounded-xl bg-brand px-3 text-sm font-semibold text-white';
+  sendButton.textContent = 'Next';
+  sendButton.setAttribute('aria-label', 'Next');
+  sendButton.className = nextButton.className;
   sendButton.after(nextButton);
   nextButton.addEventListener('click', next);
   input.placeholder = 'Ask or answer…';

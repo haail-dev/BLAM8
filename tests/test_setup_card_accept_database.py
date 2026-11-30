@@ -84,6 +84,10 @@ def diary(cluster, monkeypatch):
     monkeypatch.setattr(security, "_BUCKETS", {})
     monkeypatch.setattr(db, "get_tenant_config", lambda tid, client=None: {"setup_cards": query(
         "select setup_cards from tenant_config where tenant_id=%s", tid)[0]})
+    # This fixture intentionally runs the historical writer before/after the
+    # Diary migration. Current history-aware reads have their own SQL tests.
+    monkeypatch.setattr(store, "load_all", lambda tid, **kw: query(
+        "select setup_cards from tenant_config where tenant_id=%s", tid)[0])
     monkeypatch.setattr(db, "get_scheduling_config", scheduling)
     monkeypatch.setattr(db, "setup_has_booking_history", lambda tid, client=None: bool(query(
         "select 1 from bookings where tenant_id=%s limit 1", tid)))
