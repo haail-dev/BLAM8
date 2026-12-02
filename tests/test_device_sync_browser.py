@@ -35,9 +35,11 @@ DRIVER = r"""
     await ready(pc);await ready(phone);
     change(pc,'title','Saved on the PC');await pc.contentWindow.Blam8DeviceSync.flush();
     await phone.contentWindow.Blam8DeviceSync.refresh();
+    await until(()=>phone.contentDocument.querySelector('[name=title]').value==='Saved on the PC');
     if(phone.contentDocument.querySelector('[name=title]').value!=='Saved on the PC')throw Error('Unfinished form did not sync');
     await pc.contentWindow.Blam8DeviceSync.transcript([{role:'user',content:'From the PC'}]);
     await phone.contentWindow.Blam8DeviceSync.refresh();
+    await until(()=>messages(phone).includes('From the PC'));
     if(!messages(phone).includes('From the PC'))throw Error('Onboarding message missing');
     await advance(phone,'/onboarding/mailbox');await follow(pc,'/onboarding/mailbox');
     await advance(pc,'/onboarding/voice');await follow(phone,'/onboarding/voice');
@@ -89,7 +91,12 @@ DRIVER = r"""
     if(fees.patches.action_two!=='keep')throw Error('Native restored FormData rejected by actual guide');
     await phone.contentWindow.Blam8DeviceSync.flush();
     await pc.contentWindow.Blam8DeviceSync.refresh();
-    await advance(pc,'/app/diary/settings');await follow(phone,'/app/diary/settings');
+    await advance(pc,'/app/diary/settings');
+    // Knowledge deliberately ignores an obsolete settings checkpoint. Exercise
+    // that protection before explicitly opening the legacy tuning fixture.
+    await phone.contentWindow.Blam8DeviceSync.refresh();
+    if(phone.contentWindow.location.pathname!=='/onboarding/knowledge')throw Error('Knowledge followed an obsolete settings checkpoint');
+    phone.src='/app/diary/settings';await until(()=>phone.contentWindow.location.pathname==='/app/diary/settings');await ready(phone);
     await advance(phone,'/app/');await follow(pc,'/app/');
     // Free navigation in the finished app must not steer the other screen.
     pc.src='/app/other';await until(()=>pc.contentWindow.location.pathname==='/app/other');await ready(pc);
@@ -97,6 +104,7 @@ DRIVER = r"""
     if(phone.contentWindow.location.pathname!=='/app/')throw Error('Free app navigation was forced');
     await phone.contentWindow.Blam8DeviceSync.transcript([{role:'user',content:'From the phone in the app'}]);
     await pc.contentWindow.Blam8DeviceSync.refresh();
+    await until(()=>messages(pc).includes('From the phone in the app'));
     if(!messages(pc).includes('From the phone in the app'))throw Error('App assistant message missing');
     result.dataset.status='PASS';result.textContent='Forms, messages, review focus, bidirectional steps, tuning, and free navigation passed';
   }catch(e){result.dataset.status='FAIL';result.textContent=e.stack;}
@@ -354,7 +362,9 @@ SNAPSHOT_DRIVER = r"""
     title.dispatchEvent(new pc.contentWindow.Event('input',{bubbles:true}));
     await pc.contentWindow.Blam8DeviceSync.flush();
     await phone.contentWindow.Blam8DeviceSync.refresh();
-    if(value(phone,'title')!=='Typed on the PC')throw Error('Ordinary field did not sync');
+    // A pageshow read may still be in flight; refresh coalesces behind it.
+    // Verify the rendered result after the queued read, not its scheduling turn.
+    await until(()=>value(phone,'title')==='Typed on the PC');
     for(const frame of [pc,phone]){
       for(const name of ['settings_snapshot','invoice_snapshot']){
         if(value(frame,name)!==frame.dataset.rendered)throw Error(name+' changed after a sync');

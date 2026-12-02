@@ -12,6 +12,11 @@ from app.telephone_provider import AmbiguousSubmission, Submission
 from xml.etree.ElementTree import fromstring
 
 
+@pytest.fixture(autouse=True)
+def internal_pilot_tenant(monkeypatch):
+    monkeypatch.setattr(live.settings, "internal_test_tenant_id", "tenant-1")
+
+
 def item(name="save_message", status="completed", tool_id="tool-1", args=None):
     return {"type": "response.output_item.done", "item": {"type": "function_call", "status": status,
         "call_id": tool_id, "name": name, "arguments": json.dumps(args if args is not None else

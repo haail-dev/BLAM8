@@ -456,6 +456,7 @@ def _ctx(active: str, ctx: TenantCtx, **extra) -> dict:
             "guided_setup_meta": guide_state.get("guide"),
             "guide_revision": guide_state.get("revision"),
             "platform_admin": platform_admin,
+            "internal_tools": _guards.internal_tools_available(ctx.tenant_id),
             "view_as_ok": view_as_ok,
             "scheduling_on": "scheduling" in mods,
             "tms_on": tms_on,

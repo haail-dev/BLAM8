@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import HTTPException
 
-from app import agent, db, disclosure, events, mailbox, usage
+from app import agent, db, disclosure, events, guards, mailbox, usage
 
 log = logging.getLogger(__name__)
 
@@ -250,6 +250,7 @@ def create_campaign(tenant_id, name, list_id, sequence_id, mailbox_id, raw):
 
 
 def enroll_list(tenant_id, campaign_id):
+    guards.require_internal_tools(tenant_id)
     c = get("outreach_campaigns", tenant_id, campaign_id)
     existing = {e["contact_id"] for e in db.crm_list_enrollments(tenant_id, sequence_id=c["sequence_id"])}
     added = 0
@@ -277,6 +278,8 @@ async def process_step(enr, seq, step, ctx, contact):
     A pending draft never advances the cadence or schedules the next message.
     """
     tid = enr["tenant_id"]
+    if not guards.internal_tools_available(tid):
+        return False
     campaigns = rows("outreach_campaigns", tid, sequence_id=seq["id"])
     if not campaigns:
         return False
@@ -345,6 +348,7 @@ async def process_step(enr, seq, step, ctx, contact):
 
 async def send_draft(tenant_id, entry, body, *, auto=False):
     """The only provider boundary for tenant outreach, including inbox approval."""
+    guards.require_internal_tools(tenant_id)
     messages = rows("outreach_messages", tenant_id, email_log_id=entry["id"])
     if not messages:
         raise HTTPException(409, "This outreach draft has no send record.")

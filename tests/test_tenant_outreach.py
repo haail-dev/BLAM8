@@ -76,6 +76,7 @@ class Fake:
 
 @pytest.fixture
 def fake(monkeypatch):
+    monkeypatch.setattr(out.guards.settings,'internal_test_tenant_id','t')
     f=Fake();monkeypatch.setattr(out.db,'db',lambda:f)
     return f
 
@@ -228,6 +229,7 @@ def test_changed_sender_refuses_before_provider(monkeypatch):
 
 @pytest.fixture
 def client(monkeypatch):
+    monkeypatch.setattr(out.guards.settings,'internal_test_tenant_id','t')
     ctx=TenantCtx(tenant_id='t',user_id='u',client=None)
     app.dependency_overrides[require_onboarded]=lambda:ctx
     app.dependency_overrides[require_subscription]=lambda:ctx

@@ -483,9 +483,10 @@ async def _start_daily_jobs() -> None:
         log.info("background jobs OFF in this process (not Render, RUN_DAILY_JOBS unset) — M29")
         return
     from app import scheduler
-    from app.admin_outreach import run as run_admin_outreach
-    app.state.admin_outreach = asyncio.create_task(
-        scheduler.run_every(60, run_admin_outreach, "admin_outreach"))
+    if settings.admin_outreach_interval_seconds > 0:
+        from app.admin_outreach import run as run_admin_outreach
+        app.state.admin_outreach = asyncio.create_task(
+            scheduler.run_every(settings.admin_outreach_interval_seconds, run_admin_outreach, "admin_outreach"))
     from app.jobs.process_sequences import run as run_process_sequences
     from app.jobs.purge_email_log import run as run_purge
     from app.jobs.send_reminders import run as run_reminders

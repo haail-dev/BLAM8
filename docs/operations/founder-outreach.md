@@ -6,6 +6,14 @@ customer-facing tenant outreach feature (`tenant_outreach_*`, CRM sequences).
 Its presence in the platform process and database is an inherited coupling,
 not a reason to present founder prospecting as a BLAM8 product feature.
 
+Automatic ticks are disabled by default (`ADMIN_OUTREACH_INTERVAL_SECONDS=0`).
+Startup does not schedule the worker, and direct non-preview invocations return
+before any database or provider access while disabled. A positive deployment
+interval explicitly opts the worker back in; campaign enablement and approval
+checks still apply. Pausing a campaign alone is different: an opted-in worker
+continues its reply/stop checks. Operator Preview remains a manual draft-only
+action. Disabling this worker does not disable normal inbox or reminder jobs.
+
 ## Egress repair
 
 The minute tick previously downloaded 45 days of full email rows and repeatedly

@@ -181,7 +181,8 @@
   // ── The stream ─────────────────────────────────────────────────────────────
   var es = new EventSource('/app/stream');
   ['device_sync', 'concierge_message'].forEach(function(name){
-    es.addEventListener(name,function(){window.dispatchEvent(new Event('blam8:device-sync'));});
+    es.addEventListener(name,function(){window.dispatchEvent(new Event(
+      name === 'concierge_message' ? 'blam8:concierge-message' : 'blam8:device-sync'));});
   });
   var firstHello = true;
 
@@ -198,6 +199,7 @@
     }
     if (firstHello) { firstHello = false; return; }  // fresh page — already current
     // Reconnect (deploy, laptop lid): repaint everything missed while away.
+    window.dispatchEvent(new Event('blam8:stream-reconnected'));
     refreshBadge(); refreshList(); refreshThread();
   });
 

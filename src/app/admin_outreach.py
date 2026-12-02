@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import httpx
 
 from app import db
+from app.config import settings
 
 DEFAULTS = {
     "name": "Admin outreach", "kind": "partner", "mode": "draft",
@@ -408,6 +409,8 @@ def digest(cfg, now, result):
 
 
 def run(*, preview=False):
+    if not preview and settings.admin_outreach_interval_seconds <= 0:
+        return {"blocked": "Automatic outreach is disabled"}
     token = str(uuid.uuid4())
     if not db.db().rpc("admin_outreach_lock", {"p_token": token}).execute().data:
         return {"blocked": "Another outreach job is running"}

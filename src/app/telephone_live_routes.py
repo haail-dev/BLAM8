@@ -11,6 +11,7 @@ from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
 from app.config import settings
+from app import guards
 from app.dashboard import _ctx
 from app.templating import templates
 from app.security import require_csrf_header, rate_limit
@@ -352,7 +353,8 @@ async def incoming_model(request: Request):
             raise HTTPException(503, "telephone_state_unavailable") from None
         return {"accepted": False, "state": "already_claimed_or_unbound"}
     client = service.realtime_factory()
-    if not settings.telephone_live_enabled or row.get("cancel_requested"):
+    if (not settings.telephone_live_enabled or row.get("cancel_requested")
+            or not guards.internal_tools_available(row.get("tenant_id"))):
         await run_in_threadpool(call, client.reject, model_id, 486)
         await run_in_threadpool(service.command, None, None, "bind_model", {"model_call_id": model_id, "state": "failed"})
         return {"accepted": False}

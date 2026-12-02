@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from app.config import settings
+from app import guards
 from app.telephone_provider import CallSpec, DefiniteFailure
 from app.telephone_store import StoreError
 from app.telephone_twilio import TwilioConfig, TwilioProvider, realtime_sip_twiml
@@ -83,6 +84,7 @@ class TelephoneLiveService:
         return self.store.command(tenant, user, action, payload or {})
 
     def dispatch(self, tenant, user, call_id):
+        guards.require_internal_tools(tenant)
         row = self.command(tenant, user, "read", {"call_id": call_id})
         if row["snapshot"].get("provider") != "twilio":
             raise StoreError("invalid_state")
@@ -136,6 +138,8 @@ class TelephoneLiveService:
             row = self.command(None, None, "admit", {"account_id": form.get("AccountSid"),
                 "provider_call_id": form.get("CallSid"), "to_number": form.get("To"),
                 "from_number": form.get("From")})
+        if not guards.internal_tools_available(row.get("tenant_id")):
+            return row, "<Response><Hangup/></Response>"
         if row.get("cancel_requested") or row["status"] in TERMINAL:
             return row, "<Response><Hangup/></Response>"
         # The carrier's total-call bound survives model-worker disconnects and
