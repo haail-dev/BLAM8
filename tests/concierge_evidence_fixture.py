@@ -28,7 +28,7 @@ class EvidenceWorld:
             self.mail("alex", self.subject + " update", f"What is happening with the {self.issue} at {self.subject}? Has Robin agreed access for Drew?"),
             self.mail("robin", self.subject + " request", f"The {self.issue} at {self.subject} needs attention. Please ask me before arranging access. I have not agreed a visit yet."),
             self.mail("drew", self.subject + " offered time", f"I can attend {self.subject} on Thursday 3 December 2026 at 10am, provided Robin agrees access. This is an offer, not an agreed appointment."),
-            self.mail("lee", self.other + " agreed visit", f"I and Quinn have both agreed Friday 4 December 2026 at 2pm at {self.other}. Access is agreed through the east entrance."),
+            self.mail("lee", self.other + " agreed visit", f"Quinn and I have both agreed Friday 4 December 2026 at 2pm at {self.other}. Quinn will attend; I will provide access through the east entrance."),
             self.mail("robin", "New photographs needed", f"There is a new mark at {self.subject}. I have not sent photos or details yet. This is separate from the completed latch work."),
             self.mail("jules", self.new + " request", f"I need help with a loose fitting at {self.new}. I am available Friday 4 December 2026 from 1pm to 4pm. Please ask before arranging a visit.", draft="Thank you. We will review your report.", status="pending"),
         ]

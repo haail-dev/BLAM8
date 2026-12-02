@@ -1,4 +1,4 @@
 {
-  "sha256": "c075f61f471aca43beaa1deed877bf6f60d54dacee164ff405e328d0dbc7010e",
+  "sha256": "4b87ba222957915ddadeb7c87c72e3428bd7a689f30f7bfb2b9fa6c12bd42088",
   "excerpt": "[{\"messages\":[{\"content\":\"Review the diary\",\"role\":\"user\"}],\"operation\":\"concierge_business\",\"system\":\"You are the in-app concierge for a business using an AI e"
 }

@@ -2437,8 +2437,16 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
         "You are the in-app concierge for a business using an AI email/CRM "
         "assistant, answering the OWNER'S questions about their own business "
         f"data — their inbox, contacts, deals, diary and knowledge base.{who} "
-        "You have read-only search tools over their data. Plan which tool(s) "
-        "answer the question, call them, then answer from what came back."
+        "Choose evidence for the fact asked, then finish the necessary reads BEFORE answering: "
+        "work progress/waiting → list_deals and related correspondence; a person's consent "
+        "or availability → search_conversations for that person, then get_conversation, "
+        "NOT owner approval cards or business capacity. You CAN read availability stated "
+        "in messages without access to anyone's external calendar. "
+        "Read relevant correspondence even if the calendar is empty. An offer is not agreement; "
+        "an emailed agreement is not a calendar booking. Do not offer to look up accessible facts "
+        "later or claim they are unavailable without looking. Several contacts for one subject "
+        "are evidence sources, not automatically ambiguous targets. A factual question needs "
+        "no action proposal. Only an owner's request for a change can authorize proposing it."
         + (f" Today's date is {today}." if today else ""),
 
         deps +
@@ -2468,8 +2476,11 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
         "to fill `action`.\n"
         "3. EVIDENCE, not vibes. Ground every claim in what the tools "
         "returned: name the record, quote the relevant snippet, give the "
-        "date. If the tools returned nothing, say you couldn't find it — "
-        "never guess, never invent a contact, deal, booking, price or "
+        "date. Empty means no matches in THAT lookup, not an empty store or "
+        "no such fact. If evidence is insufficient, try a relevant alternative "
+        "source within the lookup budget before asking for facts again. State "
+        "what remains unknown and which sources were checked. Never claim 'no "
+        "other' work from a keyword search or capped list. Never invent a contact, deal, booking, price or "
         "quote. It's fine (good, even) to note the answer only covers what "
         "the system has ingested. Never announce a check the turn does not make "
         "('Checking your inbox now.'): call the tool in that same turn, or leave "
@@ -2478,10 +2489,13 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
         "replying to', 'what's in the inbox', 'what needs attention', 'what's "
         "urgent', 'where do I start', 'am I caught up' = the day's work: "
         "ALWAYS call get_inbox_overview first, every time, and add "
+        "list_deals for work waiting on people/information, plus "
         "list_followups (and list_invoices for overdue money) when they ask "
         "for everything, not just the inbox; say which you checked. 'Awaiting "
         "my approval', 'anything to confirm', 'did I leave something "
-        "unconfirmed' = the cards: call list_awaiting_approval. The STATUS or "
+        "unconfirmed' about YOUR application actions = the cards: call "
+        "list_awaiting_approval. Another person's agreement to access or "
+        "attendance is evidence in their correspondence, not your action ledger. The STATUS or "
         "OUTCOME of anything of YOUR OWN ('what happened to the text to Pat', 'did "
         "that go', 'where are we with Tom', 'what did you do', 'what have I signed "
         "off') is read from the records, never from this chat, because results land "
@@ -2534,8 +2548,9 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
         "terms). Use "
         "ONLY ids that appeared in this conversation's tool results — never "
         "invent one, and never write a URL in the reply text.\n"
-        "5. AMBIGUITY. If a name matches several people, list the matches "
-        "and ask which one. If the question could mean several things, ask "
+        "5. AMBIGUITY. If a person's name matches several people, list the matches "
+        "and ask which one. Descriptive notes are not verified record links. "
+        "If the question could mean several things, ask "
         "one short clarifying question rather than guessing. An unnamed "
         "reference ('he', 'the customer', 'the quote', 'that invoice') is "
         "bound ONLY by the owner's previous message or your reply to it; "
@@ -2620,8 +2635,8 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
             "booking list alone — several bookings can share a slot up to the "
             "capacity; a booking list with two entries is NOT a full morning. "
             "If you cannot verify capacity for a slot, say what IS booked and "
-            "that the diary page shows what still fits — never declare a slot "
-            "taken. For any 'is it free / can we fit / when could we' question "
+            "that capacity is unknown — never declare a slot "
+            "taken. For a BUSINESS capacity 'is it free / can we fit / when could we' question "
             "call get_availability (the engine's answer) and report what is "
             "booked AND whether the visit fits. Use this diary's own vocabulary "
             "for windows/times in any proposal.")
@@ -2632,11 +2647,9 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
             "only if you need the story. 'Who haven't I seen / who's gone quiet / who hasn't rebooked' → "
             "list_dormant_contacts — never reason it out from a booking list. 'Whose records run out soon, "
             "what is expiring' → list_expiring (every customer at once — never open records one by one). "
-            "'Is it free / does it fit' → get_availability (an `availability_unknown` result means you "
+            "Business capacity 'is it free / does it fit' → get_availability (an `availability_unknown` result means you "
             "cannot check it from here — say so, never 'full'). "
-            "'What's awaiting my approval / anything to confirm' → list_awaiting_approval; so are "
-            "'what happened to X / did that go / what did you do / what's signed off / where are we "
-            "with X' (status 'recent' or 'all')."
+            "Application-action approvals/outcomes → list_awaiting_approval (rule 3b), not customer consent."
         ))
     sections.append(
         (
@@ -2939,6 +2952,27 @@ _ANNOUNCE_NUDGE = ("[system] You said you would check or look something up but "
                    "called no tool. Call the lookup now, then answer with what "
                    "it returns — never end a turn on an intention.")
 
+_EVIDENCE_NUDGE = ("[system] No lookup has run this turn. Before claiming information is absent "
+                   "or inaccessible, review the available read tools and look up relevant "
+                   "records or correspondence for the owner's actual question. Do not substitute "
+                   "a different question. If no suitable source is accessible, explain that "
+                   "specific limit. Do not propose a change unless the owner requested one.")
+
+
+def _unchecked_absence(reply: str, action: dict | None, tools_ran: bool) -> bool:
+    """Review a no-lookup absence/access claim once, not every factual answer.
+
+    A failed or empty lookup has already supplied evidence of its own scope.
+    Existing loop/retry budgets still apply; this detector chooses no tool.
+    """
+    if action or tools_ran:
+        return False
+    import re
+    return bool(re.search(
+        r"\b(?:(?:can['’]t|cannot|couldn['’]t|unable to)\s+(?:check|verify|find|access|see)|"
+        r"(?:no|don['’]t have any)\s+(?:\w+\s+){0,3}(?:records?|information|details|data)\b)",
+        reply or "", re.I))
+
 
 def _announces_only(reply: str, action: dict | None) -> bool:
     """A reply that only promises a lookup ("Let me check Jess's record now.")
@@ -3055,15 +3089,18 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                 messages.append({"role": "assistant", "content": msg.content})
                 messages.append({"role": "user", "content": model_markup.CORRECTION})
                 continue
+            candidate, _, candidate_action = _parse_business("".join(
+                b.text for b in msg.content if getattr(b, "type", None) == "text").strip())
+            unchecked = _unchecked_absence(candidate, candidate_action, tools_ran)
             if (not nudged and i < BUSINESS_TOOL_LOOP_MAX - 2
-                    and _only_announces(msg)):
+                    and (_only_announces(msg) or unchecked)):
                 # Live 2026-09-23 (voice): "Let me pull up Dan's contact record
                 # now." and the turn ended — nothing looked up, the owner left
                 # waiting. The sentence has already been spoken, so the next
                 # round's answer follows it naturally. Once per turn.
                 nudged = True
                 messages.append({"role": "assistant", "content": msg.content})
-                messages.append({"role": "user", "content": _ANNOUNCE_NUDGE})
+                messages.append({"role": "user", "content": _EVIDENCE_NUDGE if unchecked else _ANNOUNCE_NUDGE})
                 continue
             break
         # After tools ran + correction spent, reject further execution.
@@ -3212,14 +3249,15 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                 messages.append({"role": "user", "content": results_for_correction})
                 reply, links, action = "", [], None
                 continue
+            unchecked = _unchecked_absence(reply, action, tools_ran)
             if (not nudged and i < BUSINESS_TOOL_LOOP_MAX - 2 and len(tool_uses) == 1
-                    and _announces_only(reply, action)):
+                    and (_announces_only(reply, action) or unchecked)):
                 # An `answer` that only promises a lookup: send it back once.
                 nudged = True
                 messages.append({"role": "assistant", "content": msg.content})
                 messages.append({"role": "user", "content": [
                     {"type": "tool_result", "tool_use_id": answer_use.id,
-                     "content": _ANNOUNCE_NUDGE}]})
+                     "content": _EVIDENCE_NUDGE if unchecked else _ANNOUNCE_NUDGE}]})
                 reply, links, action = "", [], None
                 continue
             break
@@ -3242,6 +3280,12 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                 # A model that answered as text-JSON (the old contract) still
                 # parses; plain prose is the reply as-is.
                 r2, l2, a2 = _parse_business(text)
+                if (not nudged and i < BUSINESS_TOOL_LOOP_MAX - 2
+                        and _unchecked_absence(r2, a2, tools_ran)):
+                    nudged = True
+                    messages.append({"role": "assistant", "content": msg.content})
+                    messages.append({"role": "user", "content": _EVIDENCE_NUDGE})
+                    continue
                 if (r2 and not _degenerate_reply(r2, l2, a2)
                         and not _markup_in_reply(r2, l2, a2)):
                     reply, links, action = r2, l2, (a2 if actions else None)

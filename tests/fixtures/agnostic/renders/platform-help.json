@@ -1,1 +1,4 @@
-{"sha256":"3f08fbfb6a7c36a5db24e9b0a5b7868651142dd4a63847f0a46b874f3f3c153c","excerpt":"[{\"messages\":[{\"content\":\"Help with settings\",\"role\":\"user\"}],\"operation\":\"concierge_help\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties\":false,\"pr"}
+{
+  "sha256": "a1f3387b7f567dafc22687b3037d24d78d49e6eab82f2cddd8867b8605a52aa5",
+  "excerpt": "[{\"messages\":[{\"content\":\"Help with settings\",\"role\":\"user\"}],\"operation\":\"concierge_help\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties\":false,\"pr"
+}
