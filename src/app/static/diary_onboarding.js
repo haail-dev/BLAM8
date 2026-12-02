@@ -156,15 +156,12 @@
     const current = values();
     const missing = fields.find(f => visible(f.key,current) && current[f.key] == null);
     if (missing) return missing.label;
-    if (bookingValue(current) == null) return 'Does this diary take customer bookings?';
+    if (bookingValue() == null) return 'Does this diary take customer bookings?';
     return 'Review these details and choose Next when they look right.';
   }
-  function bookingValue(v) {
-    const explicit=edits.get('booking') ?? state.discovery.card.takes_bookings;
-    if (explicit!=null) return explicit;
-    if (['internal','from_records'].includes(v['diary.starter']) || v['diary.time_shape']==='due_by' ||
-        v['diary.occupies']?.includes('nothing')) return false;
-    return ['customers','we_arrange','both'].includes(v['diary.starter']) ? true : null;
+  function bookingValue() {
+    // Who arranges entries does not grant customer booking permission.
+    return edits.has('booking') ? edits.get('booking') : state.discovery.card.takes_bookings ?? null;
   }
   function suggestedValue(field) {
     const value=field.suggestion;
@@ -212,7 +209,7 @@
       if(resolved.has(f.key) || edits.has(f.key))return false;
       if(f.key.startsWith('requirement:'))return requirements && !lines.some(s=>s.toLowerCase()===f.suggestion.toLowerCase());
       if(requirements)return false;
-      return f.key==='services' ? bookingValue(current)!==false : visible(f.key,current);
+      return f.key==='services' ? bookingValue()!==false : visible(f.key,current);
     });
   }
   function showSuggestions(box) {
@@ -274,7 +271,7 @@
     if(state?.stop?.kind==='diary_requirements')api.onRequirementsChange?.();
   }
   function rowsChanged() {
-    const v=values(), booking=bookingValue(v);
+    const v=values(), booking=bookingValue();
     list.querySelectorAll('[data-card-key]').forEach(n=>{n.hidden=!visible(n.dataset.cardKey,v);});
     const select=list.querySelector('[data-card-booking]');
     if(select)select.value=booking==null?'':String(booking);
@@ -392,7 +389,7 @@
       if(!requirementsReady()){note('Add up to eight requirements or choose No requirements.');return;}
       return act('save_requirements',{labels:requirementLines()});
     }
-    const fields=values(), booking=bookingValue(fields);
+    const fields=values(), booking=bookingValue();
     if(booking==null){note('Choose whether this diary takes customer bookings.');list.querySelector('[data-card-booking]').focus();return;}
     return act('save_card',{value:{fields,takes_bookings:booking,services:booking?
       (edits.get('services') || state.discovery.card.selected_services).filter(n=>state.discovery.card.services.includes(n)):[]}});

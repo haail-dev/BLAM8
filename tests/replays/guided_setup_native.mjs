@@ -187,7 +187,25 @@ try{
    await click(summary+' [data-diary-proposal="diary.time_shape"] button:nth-child(2)');
    assert(await evaluate('document.querySelector("[data-diary-suggestions]").hidden'));
    await reviewBookingDiary('Weddings', true);
+   await until('document.querySelector(".guided-title")?.textContent==="Setting up Editing & delivery · 2 of 3"');
+   await until('!document.querySelector(".guided-suggestions-loading")');
+   await click('[data-diary-list] details[open] [data-card-key="diary.starter"] select');
+   await key('Home','Home',36);
+   await key('ArrowDown','ArrowDown',40);
+   await key('ArrowDown','ArrowDown',40);
+   await key('Enter','Enter',13);
+   assert.equal(await evaluate('document.querySelector(\'[data-diary-list] details[open] [data-card-key="diary.starter"] select\').value'),'we_arrange');
+   assert.equal(await evaluate('document.querySelector("[data-diary-list] details[open] [data-card-booking]").value'),'');
+   await button('Next');
+   await until('document.querySelector(".guided-status").textContent.includes("Choose whether this diary takes customer bookings")');
+   assert.equal(await evaluate('document.querySelector(".guided-title").textContent'),'Setting up Editing & delivery · 2 of 3');
    await reviewBookingDiary('Editing & delivery', false);
+   await until('document.querySelector(".guided-title")?.textContent==="Setting up Client consultations · 3 of 3"');
+   await until('!document.querySelector(".guided-suggestions-loading")');
+   await evaluate('window.Blam8DeviceSync.flush().then(()=>true)');
+   await cdp('Page.reload');
+   await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-title")?.textContent==="Setting up Client consultations · 3 of 3"');
+   await until('!document.querySelector(".guided-suggestions-loading")');
    await evaluate(`(() => {
      const gate=new Promise(resolve=>{window.releaseRequirements=resolve;});
      const original=window.fetch;
