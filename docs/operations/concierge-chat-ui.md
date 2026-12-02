@@ -20,6 +20,14 @@ panel height after subtracting controls and metadata. Longer content scrolls.
 The same sizing applies to proposed drafts and existing email drafts. Settled
 receipts remain available through their references without live action controls.
 
+When an explicit typed request to draft an email returns no review proposal,
+turn completion labels the remaining wording as text only, with no draft card
+to approve. Useful prose stays visible; the notice is saved with the reply.
+This bounded fallback recognises direct draft/compose/prepare/write requests,
+including polite prefixes, rather than classifying every possible phrasing.
+Ordinary informational answers and the separate voice/task drafting paths keep
+their existing receipts. No model retry, proposal approval or send is triggered.
+
 Narrow page and mobile modal layouts retain the two-page swipe strip for task
 lists and Waiting, with no persistent edge arrows. Opening a typed review from
 Waiting returns to the dock above the composer. Voice cards retain their
