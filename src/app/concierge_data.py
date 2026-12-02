@@ -86,7 +86,9 @@ TOOLS = [
             "Search the business's email conversations (the agent's inbox) for "
             "specific topics, people or periods — for the overall 'what needs my "
             "attention?' question use get_inbox_overview instead. Use `query` "
-            "for topic words (searches subject + body), `contact` for a "
+            "for a short literal phrase in subject/body (not a semantic question). "
+            "Prefer the known subject name; if empty, shorten the phrase or use "
+            "the relevant contact. `contact` is for a "
             "person/company name or address fragment, ISO dates to bound when the "
             "email arrived, and `status` to narrow: 'pending' = a draft is waiting "
             "for approval (needs a reply), 'sent' = answered, 'skipped' = no reply "
@@ -169,7 +171,9 @@ TOOLS = [
     {
         "name": "list_deals",
         "description": (
-            "List CRM deals (the pipeline's rows). Filter by `stage` (a stage "
+            "List work records / CRM deals, including operational work. Use for status, progress and the open work "
+            "inventory; follow up with related conversations for details/agreements. "
+            "Returns at most 50 rows, not proof of exhaustive coverage. Filter by `stage` (a stage "
             "name from get_pipeline_summary, e.g. 'Prospect'), `status` "
             "('open'|'won'|'lost'|'dormant', default open), or `stale_after_days` "
             "(only deals with no activity for at least N days — use for 'who "
@@ -196,7 +200,8 @@ TOOLS = [
         "description": (
             "Open follow-ups: promises made in email (both directions — what WE "
             "owe them and what THEY owe us) and open CRM tasks with due dates. "
-            "Use for 'what do I owe people?' / 'what's outstanding?'."),
+            "Use for 'what do I owe people?' / 'what's outstanding?'. This is not "
+            "the work inventory: list_deals reads work records and their stages."),
         "input_schema": {
             "type": "object",
             "properties": {
@@ -303,7 +308,8 @@ TOOLS += [
             "Whether a visit FITS the diary on given days — the scheduling engine's "
             "answer (capacity at once, the gap between jobs, working days, blackout "
             "dates, the customer notice rule), NOT a count of booking rows. ALWAYS use "
-            "this for 'is X free / can we fit / when could we do' questions; "
+            "this for BUSINESS capacity 'is X free / can we fit / when could we do' questions; "
+            "it cannot establish an external person's availability or consent. "
             "list_bookings alone cannot answer them. Pass the service name when the "
             "owner names one (length differs); `window` narrows to morning/afternoon. "
             "If the result carries availability_unknown, say you can't check "
@@ -377,17 +383,14 @@ TOOLS += [
     {
         "name": "list_awaiting_approval",
         "description": (
-            "THIS person's own work in hand and what became of it, read from the records — "
-            "THE call for 'what's awaiting my approval?', 'anything to confirm?', 'did I leave "
-            "something unconfirmed?', the bare 'what's waiting for me?', and also 'what did you "
-            "do?', 'what have I signed off?', 'what happened to that one?' (or 'to the text to Pat?'), "
-            "'did that go?', 'where are we with X?': results land after a turn ends, so call this for "
-            "any status or outcome, not the chat; what was only said or asked needs no call. "
+            "THIS person's application proposals/tasks and execution receipts: 'what's awaiting "
+            "my approval?', 'what did you do?', 'what have I signed off?', or a bare 'what's waiting "
+            "for me?'. Use current receipts, not chat, for action outcomes. Business work status "
+            "belongs to list_deals; another person's consent belongs to correspondence. "
             "`status`: 'open' (default) = cards waiting for their tap, expired or parked ones, tasks "
             "being worked on, drafts awaiting approval; 'recent' = what went through, was answered or "
             "was not done, prepared in the last `since_days` (default 7, at most 30); 'all'. "
-            "'recent' and 'all' also show what became of each part of a message that asked for "
-            "several things at once. `customer` narrows to one name. Each item has a plain state, and ONLY 'Went through' "
+            "'recent'/'all' include outcomes of multi-part requests. `customer` narrows to one name. ONLY 'Went through' "
             "means a change happened: nothing in any other state has happened. Shows only their own "
             "items. Emails the inbox agent drafted are get_inbox_overview's Draft Ready group. "
             "Changes nothing."),

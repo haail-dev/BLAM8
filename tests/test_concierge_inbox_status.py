@@ -181,7 +181,8 @@ def test_prompt_splits_outstanding_from_awaiting_approval():
     assert "ALWAYS call get_inbox_overview" in prompt                 # the day's work still starts there
     assert "say which you checked" in prompt
     assert "say so only about the inbox unless you also checked follow-ups and the cards" in prompt
-    assert "'What's awaiting my approval / anything to confirm' → list_awaiting_approval" in prompt
+    assert "unconfirmed' about YOUR application actions = the cards: call list_awaiting_approval" in prompt
+    assert "Another person's agreement to access or attendance is evidence in their correspondence" in prompt
     # The canned caught-up line must not say "approval" (that word now means the cards).
     assert "I checked your inbox — nothing needs a reply or a draft approved right now." in prompt
     assert "nothing needs a reply or approval right now" not in prompt

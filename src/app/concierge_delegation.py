@@ -152,8 +152,9 @@ def scoped_public_tasks(ctx, rows):
 TYPED_NOTE_HOURS = 24   # the typed path has no session to bound it: open tasks plus this many hours
 NOTE_MAX_CHARS = 6000   # the whole note rides in every call: past this the oldest requests are left out
 _NOTE_HEAD = ("Current delegated requests on THIS surface/session. Ask which one if ambiguous; never guess a task ID. "
-              "This is only what was started from here recently, not the whole record: for what became of anything "
-              "else, call list_awaiting_approval, and never answer 'no task for X' from this list alone. ")
+              "These are recently delegated application actions, not business work or customer agreements. "
+              "For other delegated action outcomes, call list_awaiting_approval; never answer 'no task for X' "
+              "from this list alone. Use work records/correspondence for business status or consent. ")
 
 
 def context_note(ctx, voice_session, *, surface="voice"):

@@ -486,8 +486,7 @@ def test_both_prompts_route_status_questions_to_the_one_tool():
         assert "make the same call with status 'recent' or 'all' (and `customer` for one name) in that turn" in prompt
         assert "'signed off' only when it says signed_off" in prompt
         assert "get_my_work" not in prompt
-        assert ("so are 'what happened to X / did that go / what did you do / what's signed off / where are we with X' "
-                "(status 'recent' or 'all')") in prompt
+        assert "Application-action approvals/outcomes → list_awaiting_approval (rule 3b), not customer consent" in prompt
     voice = " ".join(gptlive.PROMPT.split())
     assert "what you have done, what they have signed off, or where a task or request stands" in voice
     assert '"what happened to the text to Pat?"' in voice
@@ -539,9 +538,9 @@ def test_a_lookup_is_never_announced_unless_the_same_turn_makes_it():
 
 def test_the_tool_description_and_the_voice_summary_say_the_same():
     desc = " ".join(next(t for t in concierge_data.TOOLS if t["name"] == TOOL)["description"].split())
-    assert "'what happened to that one?' (or 'to the text to Pat?'), 'did that go?', 'where are we with X?'" in desc
-    assert "results land after a turn ends, so call this for any status or outcome, not the chat" in desc
-    assert "what was only said or asked needs no call" in desc
+    assert "application proposals/tasks and execution receipts" in desc
+    assert "Use current receipts, not chat, for action outcomes" in desc
+    assert "Business work status belongs to list_deals; another person's consent belongs to correspondence" in desc
     from app import gptlive
     assert '"what happened to the text to Pat?"' in " ".join(gptlive.PROMPT.split())
 
@@ -554,8 +553,9 @@ def test_the_task_note_says_it_is_not_the_whole_record(monkeypatch):
     ctx = SimpleNamespace(tenant_id="t1", user_id=U1, client=None)
     for surface, session in (("typed", None), ("voice", "vs1")):
         note = delegation.context_note(ctx, session, surface=surface)
-        assert "only what was started from here recently, not the whole record" in note
-        assert "call list_awaiting_approval, and never answer 'no task for X' from this list alone" in note
+        assert "recently delegated application actions, not business work or customer agreements" in note
+        assert "For other delegated action outcomes, call list_awaiting_approval" in note
+        assert "never answer 'no task for X' from this list alone" in note
         assert "Pat" not in note
 
 

@@ -1,4 +1,4 @@
 {
-  "sha256": "786e8b7479e3de9e4deacfd509408608c01657f57c8e31cd2e56bd5b0b1eaf4b",
+  "sha256": "bf30e3c44383fea9ba72142b135a6eda04956be282ca63852ae2e4a29d9614f9",
   "excerpt": "[{\"messages\":[{\"content\":\"My bookings?\",\"role\":\"user\"}],\"operation\":\"concierge_business\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties\":false,\"prop"
 }
