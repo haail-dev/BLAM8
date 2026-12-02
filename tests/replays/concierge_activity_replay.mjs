@@ -42,8 +42,10 @@ console.log('tool activity lifecycle and sidebar task polling passed');
 
 // A reply arriving before the sidebar import is adopted when its host attaches.
 const pending=[{id:'prepared-card'},{id:'restored-tasks'}],adopted=[];
-const attachCtx=vm.createContext({sideHost:null,messages:{querySelectorAll:()=>pending},addCard:n=>adopted.push(n.id)});
+let reviewLayouts=0;
+const attachCtx=vm.createContext({sideHost:null,messages:{querySelectorAll:()=>pending},addCard:n=>adopted.push(n.id),layoutReview:()=>reviewLayouts++});
 const hostBody=source.match(/host: function \(h\) \{([\s\S]*?)\n        \},/)[1];
 vm.runInContext('function attach(h) {'+hostBody+'}',attachCtx);
 attachCtx.attach({active:()=>false});assert.deepEqual(adopted,[]);
 attachCtx.attach({active:()=>true});assert.deepEqual(adopted,['prepared-card','restored-tasks']);
+assert.equal(reviewLayouts,2);

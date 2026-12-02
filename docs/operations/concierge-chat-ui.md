@@ -9,11 +9,22 @@ Each completed lookup stays tappable when it has lookup details. Entries are
 comma-separated and the completed turn ends with a full stop. The initial
 request status uses the same plain-text presentation.
 
-Narrow page and mobile modal layouts retain the two-page swipe strip, with no
-persistent edge arrows. Newly offered cards and task lists use Open now on the
-right and reveal that page automatically. Returning focus to the composer must
-not scroll the strip back to the chat. A card opened from Waiting remains in
-the Waiting focus view. The existing desktop modal remains a single panel.
+Typed drafts and proposals open in a review dock above the composer. The wide
+desktop page puts that same dock at the bottom of its existing sidebar. One
+original card node retains its edits and action handlers; a transcript reference
+reopens it, and the prepared-item selector switches between retained cards.
+Collapse review hides the content without dismissing or executing anything.
+New typed proposals open expanded, including recipient and subject details.
+Like the Inbox draft dock, editor height grows with content up to the available
+panel height after subtracting controls and metadata. Longer content scrolls.
+The same sizing applies to proposed drafts and existing email drafts. Settled
+receipts remain available through their references without live action controls.
+
+Narrow page and mobile modal layouts retain the two-page swipe strip for task
+lists and Waiting, with no persistent edge arrows. Opening a typed review from
+Waiting returns to the dock above the composer. Voice cards retain their
+existing stage and Waiting focus paths. Returning focus to the composer alone
+must not scroll the strip back to the chat. The desktop modal remains one panel.
 
 The narrow layout replaces the circular waiting shortcut with a compact Waiting
 count between Explore actions and Clear history, centred below the composer.
@@ -55,6 +66,13 @@ lookup trails share the presentation; this change adds no voice event transport.
 No fabricated grouping, progress percentage or live background-tool feed is added.
 
 ## Local verification
+
+`test_concierge_review_browser.py` renders the shipped panel and runs its complete
+controller and sidebar in isolated Chromium with synthetic responses. Exact
+960×1040, 1440×1040, 390×844 and 390×500 CSS viewports cover short/long drafts,
+edits, collapse/reopen, pending-card switching, repeated proposal identities,
+background refresh with history reading, and the existing proposal/draft approval
+payloads. These checks never connect to a tenant or send a real email.
 
 Focused offline coverage lives in test_concierge_full_width.py,
 test_column_on_phones.py, test_concierge_sidebar.py,

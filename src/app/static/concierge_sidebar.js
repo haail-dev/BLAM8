@@ -423,6 +423,7 @@ export function mountSidebar(root, api, doc) {
       else toChat(it);
     });
     paintOpen(); ensureLoaded();
+    if (api.reviewLayout) api.reviewLayout();
   }
   if (mq && mq.addEventListener) mq.addEventListener('change', relayout);
   if (typeof MutationObserver !== 'undefined') {
@@ -431,6 +432,8 @@ export function mountSidebar(root, api, doc) {
   }
   markBody(!mq || mq.matches);
   var host = {
+    reviewParent: function () { return mq && mq.matches ? col : null; },
+    reviewOpened: function () { if (pagerOn && !voiceUp()) { revealed = false; slideTo(0); } },
     active: function () { return pagerOn || !mq || mq.matches; },
     // A column is there to hold a card the owner tapped open: a wide window, or the phone strip.
     focusable: function () { return pagerOn || !mq || mq.matches; },

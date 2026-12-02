@@ -333,6 +333,22 @@
                      background: rgb(var(--c-bg-slate-50)); color: rgb(var(--c-tx-navy));
                      font-size: 0.9rem; line-height: 1.45; }
     .cz-draft-text:focus { outline: 2px solid rgba(37, 99, 235, 0.35); }
+    /* One Inbox-style review surface; the original card moves with its edits. */
+    .cz-review-dock { flex: none; min-width: 0; max-height: var(--cz-review-cap,60%); margin-bottom: .65rem;
+      border: 1px solid rgb(var(--c-bd-slate-200)); border-radius: 1rem; background: rgb(var(--c-bg-white));
+      display: flex; flex-direction: column; overflow: hidden; }
+    .cz-review-bar { display: flex; flex: none; align-items: center; gap: .5rem; padding: .5rem .65rem; }
+    .cz-review-bar select { flex: 1; min-width: 0; max-width: 100%; background: transparent; font-size: .8rem; }
+    .cz-review-bar button { flex: none; font-size: .75rem; color: rgb(var(--c-tx-brand)); padding: .4rem .2rem; }
+    .cz-review-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .cz-review-body[hidden], .cz-review-body > [hidden] { display: none; }
+    .cz-review-dock .cz-draft { border: 0; border-radius: 0; min-width: 0; }
+    .cz-review-dock .cz-draft-text { min-height: 48px; max-height: none; box-sizing: border-box; }
+    .cz-review-dock .cz-draft-head { position: sticky; top: 0; z-index: 1; background: rgb(var(--c-bg-white)); }
+    .cz-review-dock .cz-draft-to { white-space: normal; overflow-wrap: anywhere; }
+    .cz-review-reference { display: block; max-width: 100%; text-align: left; font-size: .8rem;
+      color: rgb(var(--c-tx-brand)); padding: .5rem; overflow-wrap: anywhere; text-decoration: underline; }
+    .cz-side > .cz-review-column { position: sticky; bottom: 0; margin-top: auto; margin-bottom: 0; flex-shrink: 0; }
     .cz-draft-open { display: inline-block; margin-top: 0.4rem; font-size: 0.75rem; color: rgb(var(--c-tx-brand)); }
     .cz-draft[data-state="sent"] .cz-draft-label { color: #15803d; }
     .cz-draft[data-state="failed"] .cz-draft-label,
