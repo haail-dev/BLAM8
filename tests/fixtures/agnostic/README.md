@@ -274,3 +274,15 @@ business defaults, tools, permissions, schemas or lexical debt changed. Native
 voice delegation is separately exercised through session creation and a real
 transcript/delegation event pair. Offline mocks verify requests and routing,
 not live model wording or complete native conversation recall.
+
+## Internal Outreach access — 2 December 2026
+
+Reviewed the complete 51,612-byte `platform-help` candidate against the main-branch
+render, including all three clock variants. Only the Outreach guide's access
+description and its derived content-version hash changed. Replacing those two
+values with the main-branch values reproduces the previous canonical JSON and
+fingerprint exactly. The guide now states that Outreach is limited to the
+deployment-selected internal test tenant; existing policy, role and delivery
+controls remain. No tools, permissions, schemas, other guides, detector rules or
+debt exemptions changed. This updates one shared render record, not three
+independent baselines.

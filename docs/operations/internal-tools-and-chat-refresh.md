@@ -32,7 +32,8 @@ its visible anchor across merges; a reader at the bottom follows appended messag
 Explicit new replies retain their existing long-reply positioning behavior.
 
 Workspace synchronization also removes its two-second idle timer. Pending event
-reads wait for local work and coalesce while a read is in flight. Reconnect and
+reads wait for local work and coalesce while a read is in flight. A read that
+finishes after local work starts retries when the editor becomes idle. Reconnect and
 visibility restore durable state. The deployed event bus must remain a single
 process or gain cross-process event delivery before horizontal scaling.
 Active task/status and audio-session timers are separate and remain unchanged.

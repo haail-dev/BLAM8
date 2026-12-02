@@ -1,7 +1,6 @@
 """Unreleased tools must fail closed before tenant data or provider access."""
 import asyncio
 from pathlib import Path
-import re
 from types import SimpleNamespace
 
 import pytest
@@ -87,7 +86,8 @@ def test_carrier_cannot_start_calls_for_other_tenant(monkeypatch):
 ])
 def test_menu_requires_both_tenant_access_and_existing_role(filename, href):
     text = (ROOT / "src/app/templates/app" / filename).read_text(encoding="utf-8")
-    block = next(m.group(0) for m in re.finditer(r"{% if [^%]+%}<a[^\n]+?{% endif %}", text) if href in m.group(0))
+    # Keep the whole guarded link: its class may contain a nested active-state if.
+    block = next(line for line in text.splitlines() if f'href="{href}"' in line)
     template = Template(block)
     assert href not in template.render(people_admin=True, internal_tools=False)
     assert href not in template.render(people_admin=False, internal_tools=True)

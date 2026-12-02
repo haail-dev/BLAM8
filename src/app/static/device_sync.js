@@ -98,8 +98,11 @@
   }
   function apply(name,state) {
     // A read started while idle may finish during a guide turn. Keep its form
-    // snapshot intact; the next poll can apply this revision after the turn.
-    if ((adapter && adapter.busy()) || (name==='flow' && window.blam8KnowledgeImportBusy)) return;
+    // snapshot intact and retry the event read once local work has finished.
+    if ((adapter && adapter.busy()) || (name==='flow' && window.blam8KnowledgeImportBusy)) {
+      refreshPending=true;
+      return;
+    }
     var old=states[name];
     if (old && old.revision>=state.revision) return;
     states[name]=state;
@@ -126,7 +129,7 @@
     refreshPending=true;
     clearTimeout(refreshRetry);
     if (polling || conflict || document.visibilityState==='hidden') return;
-    if (!initialized || (adapter && adapter.busy())) {
+    if (!initialized || (adapter && adapter.busy()) || (flow && window.blam8KnowledgeImportBusy)) {
       // One requested read waits for local work; this never polls the server.
       refreshRetry=setTimeout(refresh,250);
       return;
