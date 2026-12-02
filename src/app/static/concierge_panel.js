@@ -569,6 +569,9 @@
     };
     // Fade something out after `wait` ms, then take it away (or just hide it).
     function fadeAway(el, then, wait, keep) {
+      // Dock references retain the settled receipt; only the card's existing
+      // outcome handler can remove its action controls.
+      if (el._czReview) { if (then) then(); return; }
       setTimeout(function () {
         el.style.transition = 'opacity 500ms ease';
         el.style.opacity = '0';
@@ -905,7 +908,7 @@
       var card=proposalCardNode(p);
       card._czColumn = !!p._czColumn;   // tapped in the column's Waiting box
       card._czHint = p._czColumn && p.notice && !SILENT_NOTICE.test(p.notice) ? p.notice : '';   // only a revised card needs saying why
-      addCard(card, (p.summary || 'A change') + ' is ready, shown on the right.');
+      card = addCard(card, (p.summary || 'A change') + ' is ready, shown on the right.');
       scrollDown();return card;
     }
 
@@ -1370,9 +1373,93 @@
     // Full-screen page on a computer (Kris 2026-10-17): the big things (cards, drafts, task lists) open in
     // the right-hand column's "Open now" area instead of interrupting the chat, and the thread keeps a
     // one-line note. The card NODE is the same one built here, so Confirm / Cancel keep their own checks.
-    // sideHost is set by concierge_sidebar.js; without it (phones, the pop-up, a narrow window) the card
-    // goes into the thread exactly as before.
+    // sideHost is set by concierge_sidebar.js. Typed reviews use the dock below;
+    // task lists and voice cards retain the existing column and transcript paths.
     var sideHost = null;
+    // Typed reviews reuse their original card node and action handlers. Keeping
+    // inactive cards mounted preserves edits and makes transcript links safe to revisit.
+    var reviewDock = null, reviewBody, reviewSelect, reviewToggle, reviewItems = [], activeReview = null;
+    function layoutReview() {
+      if (!reviewDock) return;
+      var column = sideHost && sideHost.reviewParent && sideHost.reviewParent();
+      if (column) {
+        if (reviewDock.parentNode !== column) column.appendChild(reviewDock);
+      } else if (reviewDock.parentNode !== form.parentNode) form.parentNode.insertBefore(reviewDock, form);
+      reviewDock.classList.toggle('cz-review-column', !!column);
+      // As in the Inbox dock, subtract all non-editor chrome from available height.
+      var available = Math.min(root.clientHeight, window.visualViewport ? window.visualViewport.height : window.innerHeight);
+      var cap = Math.max(120, Math.floor(available * (column ? 0.72 : 0.60)));
+      reviewDock.style.setProperty('--cz-review-cap', cap + 'px');
+      if (!activeReview || reviewBody.hidden) return;
+      var ta = activeReview.querySelector('.cz-draft-text');
+      if (!ta || !ta.clientWidth) return;
+      var top = ta.scrollTop;
+      ta.style.height = 'auto';
+      var chrome = reviewDock.offsetHeight - ta.offsetHeight;
+      ta.style.height = Math.min(ta.scrollHeight, Math.max(48, cap - chrome)) + 'px';
+      ta.scrollTop = top;
+    }
+    function selectReview(node) {
+      activeReview = node;
+      reviewItems.forEach(function (item, i) {
+        item.hidden = item !== node;
+        if (item === node) reviewSelect.value = String(i);
+      });
+      reviewBody.hidden = false;
+      reviewToggle.textContent = 'Collapse review';
+      reviewToggle.setAttribute('aria-expanded', 'true');
+      layoutReview();
+      if (sideHost && sideHost.reviewOpened) sideHost.reviewOpened();
+    }
+    function dockReview(node, note) {
+      if (!reviewDock) {
+        reviewDock = document.createElement('section');
+        reviewDock.className = 'cz-review-dock';
+        reviewDock.setAttribute('aria-label', 'Review prepared items');
+        var bar = document.createElement('div'); bar.className = 'cz-review-bar';
+        reviewSelect = document.createElement('select');
+        reviewSelect.setAttribute('aria-label', 'Choose a prepared item');
+        reviewSelect.addEventListener('change', function () { selectReview(reviewItems[Number(reviewSelect.value)]); });
+        reviewToggle = document.createElement('button'); reviewToggle.type = 'button';
+        reviewToggle.addEventListener('click', function () {
+          if (reviewBody.hidden) { selectReview(activeReview); return; }
+          reviewBody.hidden = true;
+          reviewToggle.textContent = 'Open review';
+          reviewToggle.setAttribute('aria-expanded', 'false');
+        });
+        bar.appendChild(reviewSelect); bar.appendChild(reviewToggle);
+        reviewBody = document.createElement('div'); reviewBody.className = 'cz-review-body';
+        reviewDock.appendChild(bar); reviewDock.appendChild(reviewBody);
+        form.parentNode.insertBefore(reviewDock, form);
+        window.addEventListener('resize', layoutReview);
+        if (window.visualViewport) window.visualViewport.addEventListener('resize', layoutReview);
+        if (window.ResizeObserver) new ResizeObserver(layoutReview).observe(root);
+      }
+      var id = node.getAttribute('data-proposal-id') || node.getAttribute('data-log-id');
+      var existing = reviewItems.find(function (item) {
+        return id && (item.getAttribute('data-proposal-id') || item.getAttribute('data-log-id')) === id;
+      });
+      if (existing) { selectReview(existing); return existing; }
+      node._czReview = true;
+      if (node.hasAttribute('data-collapsible')) {
+        node.setAttribute('data-open', 'true');
+        node.querySelector('.cz-proposal-title').setAttribute('aria-expanded', 'true');
+      }
+      var title = node.querySelector('.cz-proposal-title, .cz-draft-to');
+      var label = title && title.textContent || note || 'Prepared item';
+      var option = document.createElement('option'); option.value = String(reviewItems.length); option.textContent = label;
+      reviewSelect.appendChild(option);
+      reviewItems.push(node); reviewBody.appendChild(node);
+      var stub = document.createElement('button'); stub.type = 'button';
+      stub.className = 'cz-side-stub cz-review-reference'; stub.textContent = 'Review: ' + label;
+      stub.addEventListener('click', function () { selectReview(node); });
+      messages.appendChild(stub); node._czStub = stub;
+      node._czReviewFit = layoutReview;
+      node.addEventListener('input', layoutReview);
+      node.addEventListener('click', function () { requestAnimationFrame(layoutReview); });
+      selectReview(node);
+      return node;
+    }
     // the server's plain "prepared it again" line (concierge_actions.REPREPARED_SILENT): said nowhere when the card opens in the Waiting box
     var SILENT_NOTICE = /^Prepared again for you to confirm\.?$/;
     var refused = {};   // proposal_id -> why a Review could not bring it back (shown on its row, not as chat bubbles)
@@ -1382,6 +1469,7 @@
       if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) return false;
       var node = root.querySelector('[data-proposal-id="' + id + '"], [data-log-id="' + id + '"]');
       if (!node || !node.isConnected) return false;
+      if (node._czReview) { selectReview(node); return true; }
       if (node.scrollIntoView) node.scrollIntoView({ block: 'nearest' });
       node.classList.add('cz-side-fresh');
       setTimeout(function () { node.classList.remove('cz-side-fresh'); }, 1700);
@@ -1401,6 +1489,11 @@
       });
     }
     function addCard(node, note) {
+      if (node.classList.contains('cz-draft') && !(voiceLiveInstance && voiceLiveInstance.isOpen())) {
+        node = dockReview(node, note);
+        recheckOthers(node);
+        return node;
+      }
       if (sideHost && node._czColumn && sideHost.focusable()) {
         // Opened from the Waiting box: it lives in that box and nowhere in the thread; Back puts it away, still waiting.
         sideHost.show(node, null, '', { focus: true, hint: node._czHint || '' });
@@ -1695,6 +1788,7 @@
       // The card is built off-screen (nothing to measure yet), so it fits
       // once it is laid out, whenever its width changes, and as you type.
       function fit() {
+        if (card._czReviewFit) { card._czReviewFit(); return; }
         if (!ta.isConnected || !ta.clientWidth) return;
         ta.style.height = 'auto';
         ta.style.height = ta.scrollHeight + 'px';
@@ -3108,6 +3202,7 @@
       // What the page's right-hand column (concierge_sidebar.js) reads and asks for. Read-only except
       // review(), which goes through the same code as a tap on a waiting chip (the card keeps its own checks).
       sidebar: {
+        reviewLayout: layoutReview,
         tasks: function () {
           return Object.keys(taskRows).map(function (id) { return taskRows[id]._task; }).filter(Boolean).map(function (t) {
             return { id: t.id, title: t.title, status: t.status, outcome: t.outcome || '', at: t.created_at ? Date.parse(t.created_at) : 0 };
@@ -3146,6 +3241,7 @@
         onChange: function (fn) { root.addEventListener('cz:side', fn); },
         host: function (h) {
           sideHost = h;
+          layoutReview();
           // A fast reply or a restored task list can arrive before the sidebar import finishes.
           if (sideHost && sideHost.active()) {
             Array.prototype.slice.call(messages.querySelectorAll('.cz-draft, [data-cz-tasks]')).forEach(function (node) {

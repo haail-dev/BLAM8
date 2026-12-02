@@ -80,7 +80,9 @@ def test_cards_open_on_the_right_and_the_thread_keeps_a_one_line_note():
     """17 Oct: on the full-screen page the big things open in the column's 'Open now' area. The panel moves
     the SAME card node it built (so Confirm/Cancel keep their own checks); without the column it is as before."""
     body = JS[JS.index("    function addCard(node, note) {"):]
-    body = body[:body.index("      return node;")]
+    body = body[:body.index("    function paintWaiting()")]
+    assert "node = dockReview(node, note);" in body
+    assert "!(voiceLiveInstance && voiceLiveInstance.isOpen())" in body
     assert "if (sideHost && node._czColumn && sideHost.focusable()) {" in body and "} else if (sideHost && sideHost.active()) {" in body and "messages.appendChild(node);" in body
     assert "shown on the right" in JS
     # proposals, resurfaced drafts, recovery cards and new task lists all go through it
