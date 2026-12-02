@@ -237,7 +237,8 @@ The Diary guide stays on the settings page through three sections.
    settings card shows its position in the list and asks about a missing detail.
 2. **Time and availability.** Each diary expands in selection order. Review the
    suggested values, enter your own settings, or leave a detail for later. Choose
-   whether this diary takes customer bookings. A booking diary can cover several
+   whether this diary takes customer bookings using the explicit Yes/No control;
+   who arranges entries and their timing never select that permission. A booking diary can cover several
    saved services. An explicit answer for the open diary fills its field, whether
    it came from this conversation or an earlier setup step. If an earlier answer
    points to a setting the owner has yet to choose, the assistant offers it in
