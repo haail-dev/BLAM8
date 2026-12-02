@@ -25,8 +25,10 @@ def test_a_waiting_row_is_only_its_title_and_what_cannot_be_opened_opens_its_rea
     assert ".cz-side-xmore[hidden]{display:none}" in SIDE
 
 
-def test_a_card_opened_from_the_waiting_box_is_never_put_in_the_thread():
-    add = PANEL[PANEL.index("    function addCard(node, note) {"):PANEL.index("      recheckOthers(node);")]
+def test_waiting_reviews_use_the_typed_dock_and_preserve_voice_column_placement():
+    add = PANEL[PANEL.index("    function addCard(node, note) {"):PANEL.index("    function paintWaiting()")]
+    assert "node = dockReview(node, note);" in add
+    assert "!(voiceLiveInstance && voiceLiveInstance.isOpen())" in add
     assert "if (sideHost && node._czColumn && sideHost.focusable()) {" in add
     assert "sideHost.show(node, null, '', { focus: true, hint: node._czHint || '' });" in add      # no stub in the thread, so nothing to go back to
     park = PANEL[PANEL.index("    function parkVoiceCard() {"):PANEL.index("    // Take the card (and the last reply's links)")]

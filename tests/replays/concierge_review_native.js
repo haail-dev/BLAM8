@@ -6,6 +6,8 @@ const ordinary = 'Dear Alex,\n\n'+paragraph+'\n\n'+paragraph+'\n\nKind regards,\
 let nextProposal, extraHistory = '';
 const existing = {type:'draft',log_id:'existing-draft',summary:'Existing reply to Robin',contact:'robin@example.test',
   subject:'Progress update',status:'pending',text:ordinary,href:'/app/drafts/existing-draft'};
+const revised = {type:'proposal',proposal_id:'revised',kind:'update_contact',summary:'Review revised contact',
+  notice:'The saved values changed. Review the revised proposal.',details:['Save the revised access instructions.']};
 const proposal = (id,text=ordinary) => ({proposal_id:id,kind:'draft_reply',summary:'Prepare reply '+id,
   details:['To: Alex <alex@example.test>','Subject: Progress update'],draft_text:text});
 window.fetch = async (url,options={}) => {
@@ -13,7 +15,8 @@ window.fetch = async (url,options={}) => {
   if(url==='/concierge/business')return new Response(JSON.stringify({type:'done',reply:'Ready for your review.',proposal:nextProposal})+'\n');
   if(url.endsWith('/history'))return Response.json({html:savedHistory+extraHistory});
   if(url.includes('context_only'))return Response.json({messages:[]});
-  if(url.endsWith('/waiting'))return Response.json({waiting:[existing]});
+  if(url.endsWith('/waiting'))return Response.json({waiting:[existing,revised]});
+  if(url.endsWith('/resurface'))return Response.json({ok:true,proposal:revised});
   if(url.includes('/status/'))return Response.json({proposal_id:url.split('/').pop(),state:'pending',ok:false,summary:'Awaiting approval.'});
   if(url.endsWith('/execute'))return Response.json({proposal_id:JSON.parse(options.body).proposal_id,state:'completed',ok:true,summary:'Draft saved.'});
   if(url.endsWith('/cancel'))return Response.json({proposal_id:JSON.parse(options.body).proposal_id,state:'cancelled',ok:false,summary:'Nothing changed.'});
@@ -93,6 +96,11 @@ window.addEventListener('load',async()=>{
     check(!suggestion.querySelector('button'),'Cancelled suggestion retained action controls');
     one('.cz-review-bar button').click();one('.cz-review-bar button').click();
     check(suggestion.isConnected && suggestion.textContent.includes('nothing changed'),'Settled receipt lost');
+    await until(()=>Array.from(document.querySelectorAll('button.cz-side-row')).some(n=>n.textContent.includes(revised.summary)));
+    Array.from(document.querySelectorAll('button.cz-side-row')).find(n=>n.textContent.includes(revised.summary)).click();
+    await until(()=>one('[data-proposal-id="revised"]'));
+    check(one('[data-proposal-id="revised"] .cz-side-hint').textContent===revised.notice,'Revised Waiting notice was lost');
+    check(actionPosts().length===4 && actionPosts()[3].url.endsWith('/resurface'),'Reviewing revised card executed it');
     check(!errors.length,errors.join('; '));
     await nativeFetch('/browser-result',{method:'POST',body:JSON.stringify({status:'PASS',viewport:[innerWidth,innerHeight],requests})});
   } catch(e) {await nativeFetch('/browser-result',{method:'POST',body:JSON.stringify({status:'FAIL',error:e.stack,viewport:[innerWidth,innerHeight],errors,requests})});}

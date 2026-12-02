@@ -1441,6 +1441,10 @@
       });
       if (existing) { selectReview(existing); return existing; }
       node._czReview = true;
+      if (node._czHint) {
+        var hint = document.createElement('p'); hint.className = 'cz-side-hint';
+        hint.textContent = node._czHint; node.insertBefore(hint, node.firstChild);
+      }
       if (node.hasAttribute('data-collapsible')) {
         node.setAttribute('data-open', 'true');
         node.querySelector('.cz-proposal-title').setAttribute('aria-expanded', 'true');
