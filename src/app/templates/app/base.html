@@ -405,7 +405,7 @@
       {% block menu_sections %}{% endblock %}
       {% if people_admin %}<a href="/app/plan" class="{{ item }} {% if active=='scheduled_plan' %}{{ on }}{% endif %}"><span class="flex-1">Scheduled plan</span></a>{% endif %}
       {# Phone (Kris 2026-10-16): the owner-only telephone page, linked here until it has a proper home. #}
-      {% if people_admin %}<a href="/app/phone" class="{{ item }}"><span class="flex-1">Phone</span></a>{% endif %}
+      {% if people_admin and internal_tools %}<a href="/app/phone" class="{{ item }}"><span class="flex-1">Phone</span></a>{% endif %}
       <a href="/app/" class="{{ strip_item }} {% if active=='home' %}{{ on }}{% endif %}">
         <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg>
         <span class="flex-1">Home</span>

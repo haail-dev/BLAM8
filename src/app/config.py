@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     # Install db/migrations/20261020_device_sync.sql before enabling.
     device_sync_enabled: bool = False
 
+    # Unreleased tenant tools are available only to this deployment-selected tenant.
+    # Empty fails closed. This grants no role, subscription or provider permission.
+    internal_test_tenant_id: str = ""
+    # Operator prospecting is separate from normal customer inbox/reminder jobs.
+    admin_outreach_interval_seconds: int = Field(default=0, ge=0)
+
     # Offline telephone pilot only. No real telephone transport is enabled here.
     telephone_pilot_enabled: bool = False
     telephone_pilot_provider: Literal["simulated"] = "simulated"

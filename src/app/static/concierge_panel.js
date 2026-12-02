@@ -316,6 +316,15 @@
       });
     }
     function mergeHistory(data) {
+      // Capture the reader before replacing/reordering rows. A background
+      // refresh must not move someone reading an earlier part of the chat.
+      var previousTop = messages.scrollTop;
+      var follow = messages.scrollHeight - previousTop - messages.clientHeight < 80;
+      var edge = messages.getBoundingClientRect().top;
+      var anchor = Array.prototype.find.call(messages.querySelectorAll('[data-cz-message-id]'), function (node) {
+        return node.getBoundingClientRect().bottom > edge;
+      });
+      var anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
       var addedMessages = false;
       var parsed=document.createElement('template');parsed.innerHTML=data.html||'';
       // Provisional observed groups are display-only and can coalesce as words arrive.
@@ -351,12 +360,15 @@
       }).forEach(function(node){messages.appendChild(node);});
       paintModeBlocks();
       if (addedMessages && discovery) discovery.hide();
-      scrollDown();
+      if (follow) scrollDown();
+      else messages.scrollTop = anchor && anchor.isConnected
+        ? messages.scrollTop + anchor.getBoundingClientRect().top - anchorTop : previousTop;
     }
     function refreshHistory(opts) {
       var generation=++historyReadGeneration;
       return fetch('/concierge/business/history',{credentials:'same-origin'}).then(function(r){if(!r.ok)throw Error('History unavailable');return r.json();}).then(function(data){
-        if(generation!==historyReadGeneration || busy || (voiceLiveInstance&&voiceLiveInstance.isOpen()))return;
+        if(generation!==historyReadGeneration)return;
+        if(busy || (voiceLiveInstance&&voiceLiveInstance.isOpen())){sharedHistoryPending=true;return;}
         var answers = messages.querySelectorAll('.cz-message-assistant').length;
         mergeHistory(data);
         // Only when the live voice screen has just closed: a new, longer-than-the-area answer lands at its top.
@@ -366,18 +378,23 @@
         }
       }).catch(function(){});
     }
-    var sharedHistoryReading=false;
+    var sharedHistoryReading=false, sharedHistoryPending=false;
     function syncSharedHistory(){
+      sharedHistoryPending=true;
       if(sharedHistoryReading || !root.isConnected || document.visibilityState==='hidden' || busy ||
           (root.getClientRects && !root.getClientRects().length) ||
           (voiceLiveInstance && voiceLiveInstance.isOpen()))return;
       sharedHistoryReading=true;
-      refreshHistory().finally(function(){sharedHistoryReading=false;});
+      sharedHistoryPending=false;
+      refreshHistory().finally(function(){
+        sharedHistoryReading=false;
+        if(sharedHistoryPending)syncSharedHistory();
+      });
     }
-    window.addEventListener('blam8:device-sync',syncSharedHistory);
+    window.addEventListener('blam8:concierge-message',syncSharedHistory);
+    window.addEventListener('blam8:stream-reconnected',syncSharedHistory);
     window.addEventListener('online',syncSharedHistory);
     document.addEventListener('visibilitychange',syncSharedHistory);
-    setInterval(syncSharedHistory,3000);
     function linkRow(links) {
       var row = document.createElement('div');
       row.className = 'mt-2 -mb-1 flex flex-wrap gap-2 whitespace-normal';
@@ -1788,6 +1805,7 @@
         bubble('assistant', 'I had trouble processing that. Could you try asking differently?', 'typed', displayTurnId);
       }
       busy = false; setComposerBusy(false);
+      if (sharedHistoryPending) syncSharedHistory();
       // Returning focus must not pull the phone strip back from the action just presented.
       input.focus({ preventScroll: true });
     }

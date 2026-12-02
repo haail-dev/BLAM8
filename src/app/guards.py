@@ -15,8 +15,20 @@ from __future__ import annotations
 from fastapi import HTTPException
 
 from app import db, people
+from app.config import settings
 
 _NO = "You don't have permission to do that. Ask whoever runs this account."
+
+
+def internal_tools_available(tenant_id: str | None) -> bool:
+    """Deployment-owned tenant gate; never infer access from a business name or role."""
+    allowed = settings.internal_test_tenant_id.strip()
+    return bool(allowed and tenant_id and str(tenant_id) == allowed)
+
+
+def require_internal_tools(tenant_id: str | None) -> None:
+    if not internal_tools_available(tenant_id):
+        raise HTTPException(404, "This feature is not available for this business.")
 
 
 def member_of(ctx) -> dict | None:

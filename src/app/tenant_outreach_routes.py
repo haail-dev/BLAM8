@@ -14,6 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 
 
 def require_outreach(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
+    guards.require_internal_tools(ctx.tenant_id)
     guards.require_admin(ctx)
     if "crm" not in db.visible_modules(ctx.tenant_id, client=ctx.client):
         raise HTTPException(404, "CRM is not available for this business.")

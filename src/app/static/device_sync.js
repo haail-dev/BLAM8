@@ -1,10 +1,11 @@
-/* Authenticated workspaces. Events accelerate reads; durable polling recovers
- * missed events, sleeping phones, restarts and multiple web processes. */
+/* Authenticated workspaces. Persisted-change events refresh active documents;
+ * visibility, online and stream reconnection recover missed updates. */
 (function () {
   'use strict';
   if (window.Blam8DeviceSync) return;
   var states = {}, queue = Promise.resolve(), adapter = null, applying = false;
   var initialized = false, dirty = false, conflict = false, timer, polling = false;
+  var refreshPending = false, refreshRetry = null;
   var submissions = new WeakSet();
   // Operations this page submitted. A refresh hint that names one of them
   // describes this device's own completed work, not a change elsewhere.
@@ -122,14 +123,22 @@
     return r.json();
   }
   async function refresh() {
-    if (polling || !initialized || conflict || (adapter && adapter.busy())) return;
+    refreshPending=true;
+    clearTimeout(refreshRetry);
+    if (polling || conflict || document.visibilityState==='hidden') return;
+    if (!initialized || (adapter && adapter.busy())) {
+      // One requested read waits for local work; this never polls the server.
+      refreshRetry=setTimeout(refresh,250);
+      return;
+    }
     polling=true;
+    refreshPending=false;
     try {
       var names=flow ? ['flow'] : ['assistant'];
       var result=await Promise.all(names.map(read));
       names.forEach(function(name,i){apply(name,result[i]);});
     } catch (_) { /* The next visible read recovers; writes always fail closed. */ }
-    finally { polling=false; }
+    finally { polling=false; if(refreshPending)refresh(); }
   }
   function serial(work) { var next=queue.catch(function(){}).then(work);queue=next;return next; }
   function waitForAssistant() {
@@ -293,11 +302,12 @@
   window.addEventListener('online',refresh);
   window.addEventListener('pageshow',refresh);
   window.addEventListener('blam8:device-sync',refresh);
+  window.addEventListener('blam8:stream-reconnected',refresh);
   // The app shell already owns its stream. The wizard needs its own listener.
   if(here.indexOf('/onboarding/')===0 && typeof EventSource!=='undefined'){
     var stream=new EventSource('/app/stream');
     stream.addEventListener('device_sync',refresh);
     stream.addEventListener('hello',refresh);
   }
-  setInterval(function(){if(document.visibilityState==='visible')refresh();},2000);
+  // Persisted changes and stream reconnection notify us; idle tabs need no poll.
 })();

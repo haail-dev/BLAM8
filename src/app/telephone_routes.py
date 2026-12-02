@@ -59,6 +59,7 @@ def get_store():
 
 
 def _owner(ctx: TenantCtx = Depends(require_onboarded)):
+    guards.require_internal_tools(ctx.tenant_id)
     if not ctx.user_id or ctx.viewing_as:
         raise HTTPException(403, "The telephone pilot requires the signed-in owner.")
     guards.require_owner(ctx)  # Fresh membership; SQL also requires an active owner row.

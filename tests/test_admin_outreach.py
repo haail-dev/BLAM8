@@ -137,6 +137,7 @@ class FakeDB:
 
 @pytest.fixture
 def fake(monkeypatch, cfg, prospect):
+    monkeypatch.setattr(outreach.settings, 'admin_outreach_interval_seconds', 60)
     f = FakeDB(cfg, prospect)
     monkeypatch.setattr(outreach.db, "db", lambda: f)
     monkeypatch.setattr(outreach, "utcnow", lambda: NOW)

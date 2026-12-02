@@ -48,16 +48,20 @@ that conversation clears its shared transcript. Unsigned public, scenario and
 draft-fix conversations retain their existing local behavior.
 
 The business Concierge reads its existing permission-filtered saved history.
-New messages trigger refresh hints. Each visible panel also checks for new
-history every three seconds, including messages from other devices. Live voice
+Persisted messages trigger their own refresh hints, independently of setup
+checkpoints. Idle panels do not poll history. Background merges preserve the
+visible message when reading earlier history and follow new messages only
+when already near the bottom. Live voice
 sessions retain their own audio connection; saved voice transcript segments
 join the same history when persisted. Microphone control and live audio are
 not transferred between devices.
 
-Workspace clients read durable state every two seconds while visible and on
-reconnect, online and visibility events. The application's existing event
-stream accelerates app refreshes; polling also works across server processes.
-Sleeping phones catch up when reopened. This is shared submitted work, not
+Workspace clients read durable state on change notifications, stream reconnect,
+online and visibility events. A notification received during a read is coalesced
+into a subsequent read; one received during local work waits until that work
+settles. There is no two-second idle polling loop. The event bus is in-process;
+this relies on the current single web process and does not establish live
+cross-process fan-out. Sleeping phones catch up when reopened. This is shared submitted work, not
 per-keystroke mirroring of the assistant composer.
 
 Claims and revisions are serialized in PostgreSQL. Replaying an operation

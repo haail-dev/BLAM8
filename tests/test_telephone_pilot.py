@@ -30,6 +30,7 @@ def api(monkeypatch):
     import uuid
 
     ctx = TenantCtx(tenant_id=str(uuid.uuid4()), user_id=str(uuid.uuid4()), client=None)
+    monkeypatch.setattr(settings,"internal_test_tenant_id",ctx.tenant_id)
     member = {"user_id": ctx.user_id, "role": "owner", "active": True}
     calls = []
     class Store:

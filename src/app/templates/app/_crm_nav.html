@@ -13,7 +13,7 @@
 <a href="/app/crm/pipeline" class="{{ item }} {% if active=='crm_pipeline' %}{{ on }}{% endif %}"><span class="flex-1">Pipeline</span></a>
 <a href="/app/crm/tasks" class="{{ item }} {% if active=='crm_tasks' %}{{ on }}{% endif %}"><span class="flex-1">Tasks</span></a>
 <a href="/app/crm/sequences" class="{{ item }} {% if active=='crm_sequences' %}{{ on }}{% endif %}"><span class="flex-1">Sequences</span></a>
-{% if people_admin %}<a href="/app/outreach" class="{{ item }} {% if active=='outreach' %}{{ on }}{% endif %}"><span class="flex-1">Outreach</span></a>{% endif %}
+{% if people_admin and internal_tools %}<a href="/app/outreach" class="{{ item }} {% if active=='outreach' %}{{ on }}{% endif %}"><span class="flex-1">Outreach</span></a>{% endif %}
 <a href="/app/crm/reports" class="{{ item }} {% if active=='crm_reports' %}{{ on }}{% endif %}"><span class="flex-1">Reports</span></a>
 {% endif %}
 <div class="my-1 border-t border-slate-100"></div>
