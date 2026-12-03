@@ -124,10 +124,21 @@ try{
    return;
  }
  if(area==='deposit_resume'){
-   await until('document.querySelector(".bc-setup-tray .bc-setup-accept")?.checkVisibility()');
+   // The tray can render before the restored panel accepts pointer input.
+   // Wait for the actual invoice consent target, then issue one native click.
+   const consent='.bc-setup-tray .bc-setup-line:has(+ .bc-setup-accept) label input[type=checkbox]';
+   await until(`(()=>{
+     if(!window.Blam8DeviceSync?.isReady() || document.documentElement.hasAttribute('data-guide-boot'))return false;
+     const box=document.querySelector(${JSON.stringify(consent)});
+     if(!box || box.disabled || !box.checkVisibility())return false;
+     box.scrollIntoView({block:'center',behavior:'instant'});
+     const r=box.getBoundingClientRect();
+     return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===box;
+   })()`);
    assert(await evaluate('document.querySelector(".bc-setup-accept").disabled'));
    assert(await evaluate('document.querySelector("[name=deposit_on_confirm][data-proposed]")?.checked===false'));
-   await click('.bc-setup-tray label input[type=checkbox]');
+   await click(consent);
+   await until('document.querySelector('+JSON.stringify(consent)+')?.checked && !document.querySelector(".bc-setup-accept").disabled');
    await button('Accept changes');
    await until('document.querySelector(".guided-title")?.textContent==="Document choices" && !document.querySelector("[name=deposit_on_confirm]").checked');
    return;
