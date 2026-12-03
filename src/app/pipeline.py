@@ -2098,7 +2098,7 @@ def redraft_is_text_only(entry: dict | None) -> bool:
 
 @actor.agent_work
 async def redraft_email_log(tenant_id: str, log_id: str, client=None,
-                            owner_instruction: str = "") -> str | None:
+                            owner_instruction: str = "", reply_evidence: list | None = None) -> str | None:
     """Re-draft an existing email_log entry against the CURRENT knowledge base, updating
     its draft + knowledge_gap in place (Phase 3 F2 — used after a KB correction). Returns
     the new draft text, or None if the entry is missing / not this tenant's.
@@ -2214,6 +2214,7 @@ async def redraft_email_log(tenant_id: str, log_id: str, client=None,
                                      tenant_id=tenant_id, log_operation="redraft",
                                      party_context=party_context,
                                      owner_instruction=owner_instruction,
+                                     **({"reply_evidence": reply_evidence} if reply_evidence else {}),
                                      images=_stored_photos(tenant_id, log_id, entry.get("from_address")))
     result = _verification_hold(result, sched_state)
     _merge_handoff_usage(result, sched_state)

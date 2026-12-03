@@ -679,7 +679,7 @@ def _get_conversation(tenant_id, client, args, member=None) -> dict:
         return {"contact": contact, "messages": [], "count": 0,
                 "message": ("No conversation for that address. If you guessed it, "
                             "search_contacts by name gives the real one.")}
-    return {"contact": contact,
+    return {"contact": contact, "reply_log_id": rows[-1].get("id"),
             **({"resolved_from_name": True,
                 "note": f"'{args.get('contact')}' matched no conversation; this is "
                         f"the one contact whose name matches — {contact}."} if resolved else {}),

@@ -20,6 +20,31 @@ panel height after subtracting controls and metadata. Longer content scrolls.
 The same sizing applies to proposed drafts and existing email drafts. Settled
 receipts remain available through their references without live action controls.
 
+## Who writes a customer reply
+
+Incoming mail continues straight through the email pipeline. Concierge can
+read the conversation when asked. Reading an existing draft requires no
+new composition.
+
+For an explicit typed reply request, Concierge looks up the recipient and
+selects supporting facts. The email writer handles the wording using that
+mailbox's settings, Knowledge and conversation. The writer has no booking
+or send tools in this path. Its additional model usage is recorded under
+`concierge_email`. Background reply tasks use the same handoff.
+
+Concierge presents the result for review. Confirmation places the edited
+reply in the inbox for approval. If the recipient, selected evidence or
+latest message cannot be verified, no replacement body is silently used.
+Booking checks can still hold a draft or require a booking decision first.
+
+Voice replies retain the inbox redraft workflow and its configured send
+policy. New voice messages retain the outbound composer. Both can receive
+selected facts from Concierge. Showing an existing voice draft leaves its
+wording unchanged. The questions-only widget cannot create a review card.
+
+See `tests/test_concierge_shared_reply.py` for synthetic handoff and review
+checks. Approval behaviour for invoices, quotes and reminders is separate.
+
 When the booking check holds a proposed reply, Concierge uses the card's
 reason and editing guidance in the chat and saved history. The draft stays
 editable. Nothing enters the inbox approval queue until the owner confirms

@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 
 from app.config import settings
 from app import concierge_intake, db, events, task_priority, concierge_delegation as delegation
+from app.concierge_reply import ReplyHandoff
 
 log = logging.getLogger(__name__)
 
@@ -365,7 +366,7 @@ async def _run_one(t: dict, *, tenant: dict, tenant_id: str, user_id: str | None
                     tool_executor=_executor,
                     business_name=tenant.get("name") or tenant.get("company"),
                     today=today, full_qa=full_qa, tenant_id=tenant_id,
-                    actions=True, question_note=TASK_NOTE)
+                    actions=True, question_note=TASK_NOTE, drafting=ReplyHandoff(None, member))
             usage.record_anthropic(tenant_id, result.model, result.usage,
                                    operation="concierge_task", module="concierge")
             if result.action:
@@ -423,10 +424,14 @@ async def _run_revision(t, *, tenant, tenant_id, user_id):
         if not allowed:
             raise RuntimeError("Allowance unavailable")
 
-        async def executor(name, args):
-            current_scope, current_member, current_modules = checkpoint()
-            if current_scope != scope:
+        def check_access():
+            current = checkpoint()
+            if current[0] != scope:
                 raise PermissionError("Access changed")
+            return current
+
+        async def executor(name, args):
+            _, current_member, current_modules = check_access()
             if name not in {tool["name"] for tool in concierge_data.tools_for("crm" in current_modules, current_member)}:
                 return {"error": "not_allowed"}
             value = await concierge_data.execute(tenant_id, None, name, args,
@@ -441,7 +446,8 @@ async def _run_revision(t, *, tenant, tenant_id, user_id):
                 t["instruction"], [], tools=concierge_data.tools_for("crm" in modules, member),
                 tool_executor=executor, business_name=tenant.get("name") or tenant.get("company"),
                 today=datetime.now(ZoneInfo("Europe/London")).strftime("%A %d %B %Y (%Y-%m-%d)"),
-                full_qa="crm" in modules, tenant_id=tenant_id, actions=True, question_note=TASK_NOTE)
+                full_qa="crm" in modules, tenant_id=tenant_id, actions=True, question_note=TASK_NOTE,
+                drafting=ReplyHandoff(None, member, check=check_access))
         usage.record_anthropic(tenant_id, answer.model, answer.usage, operation="concierge_task", module="concierge")
         current_scope, member, modules = checkpoint()
         if current_scope != scope:
@@ -529,7 +535,8 @@ async def _run_split(t: dict, *, tenant: dict, tenant_id: str, user_id: str | No
             result = await concierge.answer_business(
                 instruction, [], tools=tools, tool_executor=worker_executor(trail),
                 business_name=business, today=today, full_qa=full_qa, tenant_id=tenant_id,
-                actions=True, question_note=note, model=settings.anthropic_worker_model)
+                actions=True, question_note=note, model=settings.anthropic_worker_model,
+                drafting=ReplyHandoff(None, member))
             usage.record_anthropic(tenant_id, result.model, result.usage,
                                    operation="concierge_task", module="concierge")
             try:

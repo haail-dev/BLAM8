@@ -660,7 +660,11 @@ def _stage_draft_reply(tenant_id, client, action, member=None):
         raise ActionError(f"I couldn't find a conversation with {contact}.")
     latest = rows[-1]
     _require_their_mailbox(tenant_id, client, member, latest)
-    draft_text = _signed(tenant_id, client, draft_text)
+    if action.get("reply_log_id"):
+        if latest["id"] != action["reply_log_id"]:
+            raise ActionError("The conversation changed. Please check the latest message.")
+    else:
+        draft_text = _signed(tenant_id, client, draft_text)
     payload = {"log_id": latest["id"], "contact": contact,
                "subject": latest.get("subject") or "", "draft_text": draft_text}
     summary = f"Draft a reply to {contact}" + (
@@ -955,6 +959,8 @@ def _stage_confirm_booking(tenant_id, client, action):
             rows = db.get_conversation(tenant_id, contact, client=client) or []
             if not rows:
                 raise ActionError(f"I couldn't find a conversation with {contact}.")
+            if action.get("reply_log_id") and rows[-1]["id"] != action["reply_log_id"]:
+                raise ActionError("The conversation changed. Please check the latest message.")
             then.update(log_id=rows[-1]["id"], subject=rows[-1].get("subject") or "")
     summary = f"Confirm {ref} - {what}, {when}" + (f" and email {contact}" if then else "")
     details = [f"Booking: {ref} on {when}, now held - confirming puts it in the diary as booked"]

@@ -141,8 +141,21 @@ def test_actual_business_answer_repairs_customer_body_and_removes_stale_owner_co
         return SimpleNamespace(content=[block], usage={}, model='offline', stop_reason='end_turn')
     monkeypatch.setattr(concierge.llm, 'create', create)
     monkeypatch.setattr(concierge, 'client', lambda: None)
+    # Typed proposals now get their body from the email writer before repair.
+    # Voice drafts must use draft_email. A stray inline voice action cannot
+    # substitute its own body or trigger a corrective composition.
+    from unittest.mock import AsyncMock
+    from app.concierge_reply import ReplyHandoff
+    handoff = ReplyHandoff(None, None)
+    handoff.compose = AsyncMock(return_value=dict(action))
     result = asyncio.run(concierge.answer_business('Update Ann', tools=[], tool_executor=None,
-                                                  tenant_id='tenant', voice_mode=voice_mode))
+                                                  tenant_id='tenant', voice_mode=voice_mode,
+                                                  drafting=handoff))
+    if voice_mode:
+        handoff.compose.assert_not_awaited()
+        assert result.action is None and BAD not in result.reply and not calls
+        return
+    handoff.compose.assert_awaited_once()
     assert len(calls) == 1 and result.action['draft_text'] == replacement
     assert BAD not in result.reply and 'card' in result.reply
 
