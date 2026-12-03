@@ -1838,7 +1838,12 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
                        detail={"kind": proposal["kind"],
                                "summary": proposal["summary"],
                                "expires_s": proposal["expires_s"]})
-            if _claims_done(reply):
+            if proposal.get("hold_notice"):
+                # The model replied before validation. Use the held card's reason
+                # and next step for both the final answer and saved history.
+                correction = proposal["hold_notice"]
+                reply = correction
+            elif _claims_done(reply):
                 # Only a card was staged. Never let the words say it was done (L2, 2026-10-16: "Note added").
                 reply = ("That's ready for you to confirm: " + str(proposal["summary"]).rstrip(".") +
                          ". Tap the thumbs-up on the card to save it, or the bin to cancel.")
@@ -2919,9 +2924,10 @@ def business_resurface(body: BusinessWaitingRequest,
         return {"ok": False, "error": f"That can't be done now: {e}"}
     concierge_tasks.follow_card(ctx.tenant_id, body.proposal_id, proposal["proposal_id"])
     db.link_reprepared(proposal["proposal_id"], body.proposal_id, ctx.tenant_id)
+    notice = (concierge_actions.REPREPARED_SILENT if kind_class == "silent"
+              else concierge_actions.REPREPARED_REVISE)
     proposal = {**proposal, "reprepared_from": body.proposal_id,
-                "notice": (concierge_actions.REPREPARED_SILENT if kind_class == "silent"
-                           else concierge_actions.REPREPARED_REVISE)}
+                "notice": proposal.get("hold_notice") or notice}
     trace.emit(ctx.tenant_id, "concierge_propose", user_id=ctx.user_id,
                proposal_id=proposal["proposal_id"],
                detail={"kind": proposal["kind"], "summary": proposal["summary"],

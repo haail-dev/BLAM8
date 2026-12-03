@@ -26,6 +26,29 @@ TEMPLATE = (pathlib.Path(__file__).parent.parent / "src/app" / "templates" / "ap
             / "_concierge_panel.html").read_text(encoding="utf-8")
 
 
+def test_voice_notification_respects_a_held_proposal_before_confirm_prompts():
+    import subprocess
+    start = VOICE_JS.index("if (finalPayload.proposal.hold_notice)")
+    notice = VOICE_JS[start:VOICE_JS.index("\n        }", start)]
+    script = """
+      const assert = require('node:assert/strict');
+      const messages = [];
+      const notify = message => messages.push(message);
+      function show(finalPayload) {
+    """ + notice + """
+      }
+      show({proposal: {hold_notice: 'Check the date.'}});
+      show({proposal: {tap_only: true}});
+      show({proposal: {}});
+      assert.equal(messages.length, 3);
+      assert.match(messages[0], /on hold/);
+      assert.doesNotMatch(messages[0], /ready|confirm/i);
+      assert.match(messages[1], /tap Confirm/);
+      assert.match(messages[2], /say yes/);
+    """
+    subprocess.run(["node", "-e", script], check=True)
+
+
 def test_voice_choice_saved_reloaded_and_validated_in_actual_javascript():
     import shutil
     import subprocess

@@ -1,11 +1,15 @@
 """Turn completion tells the truth about a draft's actual review artifact."""
 from copy import deepcopy
+import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import concierge, concierge_actions as actions, concierge_booking_claims as claims
-from app import concierge_routes as routes
+from app import concierge_routes as routes, security
+from app.auth import TenantCtx
+from app.main import app
 
 
 TENANT = "draft-readiness-fixture"
@@ -117,6 +121,8 @@ def test_successful_staging_keeps_recipient_body_and_single_approval(monkeypatch
     ctx, saved = completion_world(monkeypatch)
     action = {"kind": "draft_reply", "contact": CONTACT, "draft_text": "Hi Lee, please send the approved artwork."}
     done = complete(ctx, "Prepared for your review.", action)
+    assert done["reply"] == "Prepared for your review."
+    assert "hold_notice" not in done["proposal"]
     assert done["proposal"]["draft_text"] == action["draft_text"]
     assert CONTACT in done["proposal"]["summary"] and done["proposal"]["approval"] == "confirm"
     assert saved["stage_calls"] == 1 and len(saved["proposals"]) == 1
@@ -124,16 +130,83 @@ def test_successful_staging_keeps_recipient_body_and_single_approval(monkeypatch
     assert saved["proposals"][0]["status"] == "pending" and done["correction"] is None
 
 
-def test_a_held_proposal_remains_reviewable_and_explains_the_hold(monkeypatch):
+@pytest.mark.parametrize("claim", ["Ready for your approval.", "I've sent the reply.", "Here is the proposed wording."])
+def test_a_held_proposal_remains_reviewable_and_explains_the_hold(monkeypatch, claim):
     ctx, saved = completion_world(monkeypatch)
     action = {"kind": "draft_reply", "contact": CONTACT,
               "draft_text": "A provider has offered Thursday 3 December at 10am, but access still needs agreement."}
-    done = complete(ctx, "Here is the proposed wording for your review.", action)
+    done = complete(ctx, claim, action)
     assert done["proposal"]["summary"].startswith("Held for review")
     assert "Could not verify the booking date" in done["proposal"]["details"][0]
     assert "Nothing has been queued" in done["proposal"]["details"][1]
     assert saved["proposals"][0]["payload"]["booking_hold"] == done["proposal"]["details"][0]
     assert saved["proposals"][0]["status"] == "pending" and saved["stage_calls"] == 1
+    assert done["proposal"]["draft_text"] == action["draft_text"]
+    assert done["proposal"]["hold_notice"] == done["reply"]
+    assert done["reply"] == done["correction"]
+    assert claim not in done["reply"] and "on hold" in done["reply"]
+    assert all(detail in done["reply"] for detail in done["proposal"]["details"])
+    assert saved["messages"][-1]["content"].startswith(done["reply"])
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_bulk_does_not_count_held_drafts_as_ready(monkeypatch, grouped):
+    ctx, saved = completion_world(monkeypatch)
+    items = [{"kind": "draft_reply", "contact": CONTACT,
+              "draft_text": "A provider has offered Thursday 3 December at 10am."}]
+    if grouped:
+        items.extend([{"kind": "draft_reply", "contact": CONTACT, "draft_text": "Thanks for the details."},
+                      {"kind": "draft_reply", "contact": CONTACT, "draft_text": ""}])
+    done = complete(ctx, "Everything is ready.", {"kind": "bulk", "items": items})
+    card = done["proposal"]
+    assert "ready" not in card["summary"].lower() and "ready" not in done["reply"].lower()
+    assert done["reply"] == card["hold_notice"] == done["correction"]
+    assert "Could not verify the booking date" in done["reply"]
+    assert len(saved["proposals"]) == 1
+    if grouped:
+        assert card["kind"] == "bulk" and "One draft is on hold" in card["summary"]
+        assert "couldn't prepare 1" in card["summary"]
+        assert [item["ok"] for item in card["items"]] == [True, True, False]
+    else:
+        assert card["kind"] == "draft_reply" and card["draft_text"] == items[0]["draft_text"]
+
+
+def test_held_draft_stream_and_reloaded_history_agree(monkeypatch):
+    ctx, saved = completion_world(monkeypatch)
+    # Keep this HTTP replay's request counts independent of other TestClient cases.
+    monkeypatch.setattr(security, "_BUCKETS", {})
+    owner = TenantCtx(tenant_id=TENANT, client=ctx.client, user_id=ctx.user_id)
+    monkeypatch.setitem(app.dependency_overrides, routes.require_concierge, lambda: owner)
+    monkeypatch.setitem(app.dependency_overrides, routes.require_csrf_header, lambda: None)
+    monkeypatch.setattr(routes.db, "get_member", lambda *a, **kw: None)
+    monkeypatch.setattr(routes.db, "increment_concierge_daily", lambda *a, **kw: 1)
+    monkeypatch.setattr(routes.db, "get_tenant", lambda *a, **kw: {"name": "Example"})
+    monkeypatch.setattr(routes.db, "get_tenant_config", lambda *a, **kw: {})
+    monkeypatch.setattr(routes.db, "visible_modules", lambda *a, **kw: {"crm"})
+    monkeypatch.setattr(routes.db, "list_concierge_messages", lambda *a, **kw: deepcopy(saved["messages"]))
+    claim = "Ready for your approval."
+
+    async def answer(*args, **kwargs):
+        return concierge.BusinessReply(
+            reply=claim, links=[], usage={}, model="offline-replay",
+            action={"kind": "draft_reply", "contact": CONTACT,
+                    "draft_text": "A provider has offered Thursday 3 December at 10am, but access still needs agreement."})
+
+    monkeypatch.setattr(concierge, "answer_business", answer)
+    client = TestClient(app)
+    response = client.post("/concierge/business", json={
+        "surface": "page", "question": "Please write back to Lee about the visit."})
+    assert response.status_code == 200
+    done, = [event for event in map(json.loads, response.text.splitlines()) if event["type"] == "done"]
+    assert done["proposal"] and saved["proposals"], done
+    reason = saved["proposals"][0]["payload"]["booking_hold"]
+    assert reason in done["reply"] and claim not in response.text
+    history = client.get("/concierge/business/history")
+    assert history.status_code == 200
+    restored = history.json()
+    assert restored["messages"][-1]["content"] == done["reply"] + "\n\n[Proposed: " + done["proposal"]["summary"] + "]"
+    assert reason in restored["html"] and claim not in restored["html"]
+    assert saved["stage_calls"] == 1 and len(saved["proposals"]) == 1
 
 
 @pytest.mark.parametrize("kwargs", [{"persist": False}, {"actions": False}, {"origin": "voice"},

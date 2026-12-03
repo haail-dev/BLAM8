@@ -429,6 +429,12 @@ def _check_money_permission(tenant_id, client, kind):
             raise ActionError(money_policy.REASON)
 
 
+def _draft_notice(payload, details):
+    if payload.get("booking_hold"):
+        return {"hold_notice": "This draft is on hold. " + " ".join(details)}
+    return {}
+
+
 def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on: bool,
           user_id: str | None = None, member: dict | None = None,
           spoken_ms: int = 0, park: bool = False, task_binding: dict | None = None) -> dict:
@@ -471,6 +477,7 @@ def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on:
         "summary": summary,
         "details": details,
         "draft_text": draft_text,      # editable in the card (draft_reply only)
+        **_draft_notice(payload, details),
         "expires_s": PROPOSAL_TTL_S,
         "approval": approval_mode(kind),
         **tap_flag(kind),
@@ -532,10 +539,26 @@ def _stage_bulk(tenant_id, client, action, *, allowed, user_id, member=None, spo
         return {"proposal_id": proposal_id, "kind": only["kind"], "summary": only["summary"],
                 "details": only["details"], "draft_text": only["draft_text"],
                 "expires_s": PROPOSAL_TTL_S, "approval": approval_mode(only["kind"]),
+                **_draft_notice(only["payload"], only["details"]),
                 **tap_flag(only["kind"])}
     kinds = {i["kind"] for i in ok}
     summary = (f"{len(ok)} change{'s' if len(ok) != 1 else ''} ready"
                + (f" — {len(items) - len(ok)} can't be done" if len(ok) != len(items) else ""))
+    held = [i for i in ok if i["payload"].get("booking_hold")]
+    notice = {}
+    if held:
+        summary = f"{len(items)} changes to review. " + (
+            "One draft is on hold." if len(held) == 1 else f"{len(held)} drafts are on hold.")
+        if len(ok) != len(items):
+            summary += f" I couldn't prepare {len(items) - len(ok)} of the changes."
+        for item in held:
+            # Grouped cards offer selection, not an inline editor.
+            item["details"] = [item["payload"]["booking_hold"], "Untick this draft and ask for a revised reply."]
+        reasons = [f'{i["summary"]}. {i["payload"]["booking_hold"]}' for i in held]
+        notice["hold_notice"] = " ".join([
+            summary, *reasons,
+            "Review the card and untick any held drafts before confirming other changes. Nothing has been queued.",
+        ])
     payload = {"items": [{"kind": i["kind"], "ok": i["ok"], "payload": i["payload"],
                           "summary": i["summary"], "error": i["error"]} for i in items]}
     if spoken_ms:
@@ -552,6 +575,7 @@ def _stage_bulk(tenant_id, client, action, *, allowed, user_id, member=None, spo
     return {"proposal_id": proposal_id, "kind": "bulk", "summary": summary,
             "details": ["Untick anything you don't want; one Confirm runs the rest"],
             "draft_text": None, "expires_s": PROPOSAL_TTL_S, "approval": approval_mode("bulk"),
+            **notice,
             **tap_flag("bulk", items),
             "items": [{"kind": i["kind"], "ok": i["ok"], "summary": i["summary"],
                        "details": i["details"], "error": i["error"],
