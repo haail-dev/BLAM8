@@ -60,7 +60,7 @@ DRAFT_TOOL = {
             "instruction": {"type": "string",
                             "description": "what the owner wants the email to say or do"},
             "evidence": {"type": "string",
-                         "description": "Relevant exact excerpts from this turn's reads, one per line, up to eight."},
+                         "description": "Up to eight IDs from this turn's draft_refs, one per line. Matched work detail is automatic. Omit if unnecessary."},
             "subject": {"type": "string",
                         "description": "mode='new' only: a short subject line"},
         },

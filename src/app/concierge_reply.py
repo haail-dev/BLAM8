@@ -2,6 +2,8 @@
 import asyncio
 import json
 import logging
+from copy import deepcopy
+from secrets import token_hex
 
 from app import agent, concierge_actions, db, knowledge, textfmt, usage
 from app.conversation_direction import direction, replayable_history
@@ -10,88 +12,116 @@ log = logging.getLogger(__name__)
 Error = concierge_actions.ActionError
 
 
-def _matches(value, quote, source):
-    """Keep the whole matching field (including negation) and its record identity."""
+class InvalidReference(Error):
+    """The model can correct a selection before any writer or action runs."""
+
+
+_READS = {"list_deals", "get_conversation", "get_contact_record", "get_contact_timeline",
+          "list_followups", "list_bookings", "get_availability", "search_knowledge_base",
+          "list_invoices", "list_quotes"}
+_CONTEXT = ("deal_id", "title", "contact", "subject", "date", "reply_status", "status",
+            "booking_id", "stage", "label", "activity_id", "occurred_at", "direction",
+            "truncated", "text_truncated")
+_METADATA = {"id", "deal_id", "reply_log_id", "booking_id", "activity_id", "contact_id",
+             "source_id", "key", "label", "contact", "reply_status", "direction", "draft_refs"}
+
+
+def _sources(name, result):
+    # One reference carries all recorded work fields together. A search summary
+    # cannot stand in for the exact detail checked by Coverage.writer_facts.
+    if name == "list_deals":
+        for i, row in enumerate(result.get("deals") or []):
+            if (isinstance(row, dict) and row.get("deal_id") and "recorded_fields" in row
+                    and not row.get("text_truncated") and not row.get("locked") and not row.get("error")
+                    and not any(f.get("truncated") for f in row["recorded_fields"])):
+                yield f"deals[{i}]", {"source": name, "deal_id": row["deal_id"], "work": row}
+        return
+    yield from _fields(result, {"source": name})
+
+
+def _fields(value, context, path=""):
+    """Map paths in the returned snapshot to complete fields with their parent identity."""
     if isinstance(value, list):
-        for item in value:
-            yield from _matches(item, quote, source)
+        for i, item in enumerate(value):
+            yield from _fields(item, context, f"{path}[{i}]")
     elif isinstance(value, dict):
-        context = {k: value[k] for k in ("deal_id", "title", "contact", "subject", "date",
-                                         "reply_status", "status", "booking_id", "stage", "label",
-                                         "activity_id", "occurred_at", "direction", "truncated", "text_truncated")
-                   if isinstance(value.get(k), (str, bool))}
+        if value.get("error") or value.get("locked") or value.get("truncated") or value.get("text_truncated"):
+            return
+        context = {**context, **{k: value[k] for k in _CONTEXT if isinstance(value.get(k), (str, bool))}}
         for key, item in value.items():
-            yield from _matches(item, quote, {**source, **context, "field": key})
-    elif isinstance(value, str):
-        # Models sometimes quote the displayed field label with its value.
-        # Accept only a complete, mechanically reconstructible field rendering;
-        # arbitrary prefixes, paraphrases and shortened values remain invalid.
-        labels = {source.get("field", "").replace("_", " "), source.get("label", "")}
-        labelled = {f"{label}: {value}" for label in labels if label}
-        title = source.get("title")
-        if title:
-            labelled |= {f"{title}{separator}{text}" for text in list(labelled)
-                         for separator in (" — ", " – ")}
-        prefix, colon, quoted_value = quote.partition(": ")
-        labelled_match = colon and any(
-            prefix.casefold() == text.partition(": ")[0].casefold()
-            and quoted_value == text.partition(": ")[2] for text in labelled)
-        if quote in value or labelled_match:
-            yield {**source, "value": value}
+            if key in _METADATA or (key == "agent_reply" and context.get("reply_status") != "sent"):
+                continue
+            if context["source"] == "get_conversation" and key not in {"messages", "customer_wrote", "agent_reply"}:
+                continue
+            child = f"{path}.{key}" if path else key
+            if isinstance(item, (list, dict)):
+                yield from _fields(item, context, child)
+            elif isinstance(item, str) and item.strip() and not item.rstrip().endswith(("…", "...")):
+                yield child, {**context, "field": key, "value": item}
 
 
 class Evidence:
-    """Only selected excerpts from successful, permission-filtered reads cross the handoff."""
+    """Issue opaque, turn-local handles only after a permitted read succeeds."""
 
     def __init__(self):
-        self.reads = []
+        self._prefix = token_hex(5)
+        self._facts = {}
         self.targets = {}
         self.coverage = None
 
     def record(self, name, result):
-        if not isinstance(result, dict) or result.get("error") or result.get("locked"):
-            return
+        if name not in _READS or not isinstance(result, dict) or result.get("error") or result.get("locked"):
+            return result
         if name == "get_conversation" and result.get("reply_log_id"):
             self.targets[str(result["contact"]).lower()] = result["reply_log_id"]
-        if name in {"list_deals", "get_conversation", "get_contact_record", "get_contact_timeline",
-                    "list_followups", "list_bookings", "get_availability", "search_knowledge_base",
-                    "list_invoices", "list_quotes"}:
-            self.reads.append((name, result))
-
-    def track(self, execute):
-        async def tracked(name, args):
-            result = await execute(name, args)
-            self.record(name, result)
-            return result
-        return tracked
+        # Keep metadata out of the original result, the coverage ledger and the writer.
+        shown = {k: v for k, v in result.items() if k != "draft_refs"}
+        refs = {}
+        for path, fact in _sources(name, result):
+            if len(refs) >= 24 or len(self._facts) >= 128:
+                shown["draft_refs_limited"] = True
+                break
+            if len(path) > 160 or len(json.dumps(fact, ensure_ascii=False)) > 6000:
+                shown["draft_refs_limited"] = True
+                continue
+            ref = f"@{self._prefix}.{len(self._facts) + 1}"
+            self._facts[ref] = deepcopy(fact)
+            refs[path] = ref
+        if refs:
+            shown["draft_refs"] = refs
+        return shown
 
     def select(self, lines):
-        quotes = list(dict.fromkeys(q.strip() for q in (lines or "").splitlines() if q.strip()))
-        if len(quotes) > 8:
-            raise Error("Please narrow the supporting details for this reply.")
-        facts = []
-        for quote in quotes:
-            matches = [m for name, result in self.reads
-                       for m in _matches(result, quote, {"source": name})]
-            unique = [dict(items) for items in dict.fromkeys(tuple(m.items()) for m in matches)]
-            # A work value can be repeated in its stage and a recorded field,
-            # or in both summary and exact reads. Preserve every field meaning
-            # when the full value and stable work identity agree. Different
-            # records or different full values are still ambiguous.
-            same_work = bool(unique and unique[0].get("deal_id")) and all(
-                (m.get("source"), m.get("deal_id"), m.get("value")) ==
-                (unique[0].get("source"), unique[0]["deal_id"], unique[0].get("value"))
-                for m in unique)
-            if not unique or (len(unique) > 1 and not same_work):
-                raise Error("I couldn't match a supporting detail to one source. Please clarify the record.")
-            if any(m.get("field") == "agent_reply" and m.get("reply_status") != "sent" for m in unique):
-                raise Error("An unsent draft is not evidence of an agreement or completed action.")
-            facts.extend(m for m in unique if m not in facts)
-        if len(facts) > 8:
-            raise Error("Please narrow the supporting details for this reply.")
+        if lines is not None and not isinstance(lines, str):
+            raise InvalidReference("Use only the current draft_refs IDs, one per line.")
+        refs = list(dict.fromkeys((lines or "").split()))
+        if len(refs) > 8:
+            raise InvalidReference("Please narrow the supporting details for this reply.")
+        if any(ref not in self._facts for ref in refs):
+            raise InvalidReference("I couldn't verify a supporting reference for this reply.")
+        facts = [deepcopy(self._facts[ref]) for ref in refs]
         if len(json.dumps(facts, ensure_ascii=False)) > 6000:
-            raise Error("The supporting details are too long. Please narrow the request.")
+            raise InvalidReference("The supporting details are too long. Please narrow the request.")
         return facts
+
+    def work_title(self, lines):
+        # Only a hint. Coverage still requires an owner-grounded identity and
+        # checks completeness, ambiguity and the exact row before composition.
+        try:
+            facts = self.select(lines)
+        except InvalidReference:
+            return None
+        work = [f["work"] for f in facts if f.get("source") == "list_deals"]
+        return work[0].get("title") if len(work) == 1 else None
+
+    def needs_repair(self, action):
+        if not self._facts or not action or action.get("kind") != "draft_reply":
+            return False
+        try:
+            self.select(action.get("content"))
+        except InvalidReference:
+            return True
+        return False
 
 
 class ReplyHandoff(Evidence):
@@ -173,6 +203,11 @@ async def finish(result, *, tenant_id, question, handoff):
         if handoff is None or not tenant_id:
             return result._replace(action=None, reply="I couldn't prepare a reply here. No reply was queued.")
         try:
+            # Reject a bad reference anywhere in a batch before paying for its first writer.
+            if bulk:
+                for item in items:
+                    if item.get("kind") == "draft_reply":
+                        handoff.select(item.get("content"))
             prepared = [await handoff.compose(tenant_id, question, i)
                         if i.get("kind") == "draft_reply" else i for i in items]
         except Error as exc:

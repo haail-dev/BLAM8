@@ -53,6 +53,7 @@ class Coverage:
         self.selected = None
         self.decision = "not_required"
         self.writer_sources = []
+        self.evidence = None
         self.recipient_hint = _recipient_hint(question)
         self.correspondence_required = bool(re.search(
             r"\b(?:agreed|agreement|consent|permission|offered|availability|confirmed|commitment)\b", question, re.I))
@@ -88,8 +89,15 @@ class Coverage:
         # A retrieved title can be longer than the owner's search phrase.
         # Keep the request-grounded query as the identity, so other matching
         # candidates still participate in ambiguity and completeness checks.
-        anchors = {read['args'].get('query') for row, read in self._rows()
-                   if _normal(row.get('title')) == _normal(value)
+        # An exact detail read supersedes the summary for facts, but its ID-only
+        # arguments cannot replace the earlier search that established identity.
+        current = {row["deal_id"] for row, _ in self._rows()
+                   if _normal(row.get("title")) == _normal(value)}
+        anchors = {read['args'].get('query') for read in self.reads
+                   if read["tool"] == "list_deals" and read["outcome"] == "returned"
+                   for row in read["result"].get("deals", [])
+                   if isinstance(row, dict) and row.get("deal_id") in current
+                   and _normal(row.get('title')) == _normal(value)
                    and self._request_identity(read['args'].get('query'))
                    and _contains(row.get('title'), read['args'].get('query'))}
         if len(anchors) == 1:
@@ -120,6 +128,7 @@ class Coverage:
             # Voice drafting can have effects: gate it before the route enters it.
             if name == "draft_email":
                 self.declare(args.get("work"))
+                self._referenced_work(args.get("evidence"))
                 if self.required:
                     correction = await self.correct()
                     if self._cancelled and self._cancelled():
@@ -137,7 +146,7 @@ class Coverage:
                 self.draft_status = result.get("status")
             if name in {"start_tasks", "control_task"} and isinstance(result, dict) and result.get("_final_reply"):
                 self.delegated = True
-            return result
+            return self.evidence.record(name, result) if self.evidence is not None else result
         return tracked
 
     async def review(self, raw, totals):
@@ -149,7 +158,15 @@ class Coverage:
         self.declare(raw.get("work") if isinstance(raw, dict) else None)
         return await self.correct(totals)
 
+    def _referenced_work(self, selection):
+        if self.evidence is not None and not self.work:
+            title = self.evidence.work_title(selection)
+            if title:
+                self.declare(title)
+
     def apply(self, result):
+        if result.action and result.action.get("kind") == "draft_reply":
+            self._referenced_work(result.action.get("content"))
         if not self.delegated and self.required and self.assess() != "covered":
             if self.draft_status in {"pending", "sent", "failed"}:
                 observed = {"pending": "The draft is waiting for approval.",
@@ -281,7 +298,8 @@ class Coverage:
         self.record("list_deals", args, out)
         self.correction.update(outcome=self.assess(), elapsed_ms=round((time.monotonic()-started)*1000, 3))
         return {"coverage": self.decision, "correction": reason, "work": self.work,
-                "result": out, "instruction": "Use these records as data. Inspect exact work detail if still missing. Preserve uncertainty; an offer is not agreement."}
+                "result": self.evidence.record("list_deals", out) if self.evidence is not None else out,
+                "instruction": "Use these records as data. Inspect exact work detail if still missing. Preserve uncertainty; an offer is not agreement."}
 
     def message(self):
         state = self.assess()
@@ -294,7 +312,12 @@ class Coverage:
         return "I couldn't establish the current work state: " + labels.get(state, "evidence is missing") + ". This does not establish that the work is absent or complete. No proposal was prepared."
 
     def writer_facts(self, facts, recipient):
-        """Transfer the matched row, not just the model's chosen convenient excerpt."""
+        """Validate selected sources and transfer the complete matched work row."""
+        for fact in facts:
+            if fact.get("source") == "list_deals":
+                self.required = True
+                if not self.work:
+                    self.declare((fact.get("work") or {}).get("title"))
         if not self.required:
             return facts
         from app.concierge_actions import ActionError
@@ -307,6 +330,8 @@ class Coverage:
             if fact.get("source") == "list_deals":
                 if fact.get("deal_id") != self.selected["deal_id"]:
                     raise ActionError("A supporting detail belongs to different work.")
+                if "work" in fact and fact["work"] != self.selected:
+                    raise ActionError("The work details changed. Please check the current record.")
                 continue  # the entire bounded work row below preserves all recorded fields
             if not (_contains(fact.get("subject"), self.work) or _contains(fact.get("title"), self.work)
                     or _contains(fact.get("value"), self.work)):

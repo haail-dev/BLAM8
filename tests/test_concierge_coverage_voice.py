@@ -47,6 +47,10 @@ def test_voice_route_checks_work_before_entering_writer(voice_client, monkeypatc
             assert "evidence_correction" in json.dumps(kw["messages"][-1])
             assert ID in json.dumps(kw["messages"][-1])
         msg = next(sequence)
+        if found is True and msg is drafting:
+            outputs = [json.loads(block["content"]) for block in kw["messages"][-1]["content"]]
+            work = next(out for out in outputs if "deals" in out)
+            msg.content[0].input["evidence"] = work["draft_refs"]["deals[0]"]
         for block in msg.content:
             if block.type == "text":
                 await on_delta(block.text)
