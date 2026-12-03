@@ -286,3 +286,12 @@ deployment-selected internal test tenant; existing policy, role and delivery
 controls remain. No tools, permissions, schemas, other guides, detector rules or
 debt exemptions changed. This updates one shared render record, not three
 independent baselines.
+# Work retrieval review — 3 December 2026
+
+Reviewed complete before/after renders for Concierge typed, voice, questions,
+task, warm, corrective-action and route inputs. Only `list_deals` description
+and argument schema change. The platform-help render changes only derived
+content/definition fingerprints. The system prompts, other tools, model settings,
+business outcomes and vocabulary debt are unchanged. Ten affected render records
+were updated; the fixed-prefix budget remains 14,000 estimated tokens. The
+external Phase 1 report retains the full inputs and structural diff.

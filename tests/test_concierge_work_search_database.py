@@ -38,6 +38,10 @@ def inventory(cluster):
         for name in ("companies", "contacts", "stages", "deals", "activities", "field_definitions"):
             statement = re.search(r"create table if not exists crm_" + name + r" \([\s\S]*?\n\);", schema)[0]
             conn.execute(statement)
+        for name in ("crm_deals_tenant_idx", "crm_deals_stage_idx", "crm_contacts_tenant_idx",
+                     "crm_companies_tenant_idx", "crm_stages_tenant_idx", "crm_activities_deal_idx",
+                     "crm_field_definitions_tenant_idx"):
+            conn.execute(re.search(r"create index if not exists " + name + r"\s[\s\S]*?;", schema)[0])
         conn.execute("alter table crm_field_definitions add column staff_can_see boolean")
         conn.execute("insert into tenants values (%s),(%s)", (TENANT, OTHER))
         conn.execute("insert into crm_companies(id,tenant_id,name) values (%s,%s,'Estate group')", (uid(10), TENANT))
