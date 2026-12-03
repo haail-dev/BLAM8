@@ -9,6 +9,10 @@ that a real model understands every request or produces a factually complete rep
 The existing final-answer and voice-draft contracts require `work`: an empty string for unrelated requests, or a title or ID
 quoted from the owner's current request. It is an identity hint, not evidence.
 The application validates that it occurs in the request and matches returned work.
+If the model declares a full returned title, the gate may recover the shorter
+identity from the lookup's query when that query occurs in the owner's request
+and uniquely anchors that returned title. It still assesses every candidate for
+that query; a full title cannot hide ambiguity or an incomplete result window.
 Generic progress/waiting phrases provide a conservative omission backstop; there
 is no industry catalogue or separate classification call. Unrecognised phrasing
 still depends on the model's declaration. An unresolved reference to earlier work
@@ -41,6 +45,9 @@ extends the existing ten-round loop. A corrective search may require a subsequen
 ordinary exact-detail call selected by the model. That is still within the same
 loop; there is no second automatic recovery. Exhaustion or unavailable evidence
 produces an explicit limit without a proposal. Unresolved identity asks a question.
+After an automatic correction, typed turns must continue through a supported
+lookup or the final-answer tool. Plain prose cannot silently replace the action
+contract. This uses the existing rounds and permits further ordinary lookups.
 
 The existing `tools_ran` effect-safety flag retains its meaning. Coverage is
 separate. Existing background workers inherit the same gate; the configured split
@@ -60,6 +67,15 @@ contact, subject and date; source coverage alone is not writer coverage. Unrelat
 or supporting text without a verifiable connection is refused. The existing
 eight-item/6000-character evidence bound is retained; oversized input is refused,
 not silently chopped. An offer remains quoted as an offer, never a consent flag.
+The answer-tool content argument describes the exact-excerpt format explicitly;
+paraphrased or invented supporting text remains rejected. Exact stored field labels
+may accompany their complete value, optionally qualified by the exact work title.
+The selector reconstructs that rendering from one returned field and retains the
+original identity and full value; field-label casing is immaterial. Repeated full
+values on the same stable work ID retain each field meaning within the original
+eight-item bound. Different work IDs or different full values remain ambiguous. If no draft proposal
+was produced, a claim that the draft was queued, saved or sent is replaced with
+an honest missing-draft status rather than persisted beside a contradictory warning.
 
 Voice uses the same coverage object before entering its effectful `draft_email`
 route, then passes supporting records to the existing reply/new-message writer.

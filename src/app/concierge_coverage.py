@@ -80,8 +80,25 @@ class Coverage:
         self.required = True
         # A model cannot change the requested work by declaring an unrelated ID.
         value = " ".join(value.split())
-        if len(value) <= 200 and _contains(self.question, value):
+        if len(value) > 200:
+            return
+        if self._request_identity(value):
             self.work = value
+            return
+        # A retrieved title can be longer than the owner's search phrase.
+        # Keep the request-grounded query as the identity, so other matching
+        # candidates still participate in ambiguity and completeness checks.
+        anchors = {read['args'].get('query') for row, read in self._rows()
+                   if _normal(row.get('title')) == _normal(value)
+                   and self._request_identity(read['args'].get('query'))
+                   and _contains(row.get('title'), read['args'].get('query'))}
+        if len(anchors) == 1:
+            self.work = next(iter(anchors))
+
+    def _request_identity(self, value):
+        if not isinstance(value, str) or not value.strip():
+            return False
+        return _contains(self.question, value)
 
     def record(self, name, args, result):
         if not name.startswith(("get_", "list_", "search_")):

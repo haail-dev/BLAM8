@@ -86,6 +86,19 @@ def test_missing_review_proposal_preserves_text_but_names_missing_artifact(monke
     assert saved["messages"][-1]["content"] == done["reply"]
 
 
+@pytest.mark.parametrize('claim', [
+    'The draft is queued for your approval. The work is waiting for source tables.',
+    'The reply has been saved for review.',
+    "I've prepared a draft for approval.",
+])
+def test_missing_card_does_not_preserve_a_contradictory_readiness_claim(monkeypatch, claim):
+    ctx, saved = completion_world(monkeypatch)
+    done = complete(ctx, claim)
+    assert done['proposal'] is None and saved['stage_calls'] == 0
+    assert done['reply'] == 'No reviewable email draft was prepared. There is no draft card to approve.'
+    assert saved['messages'][-1]['content'] == done['reply']
+
+
 @pytest.mark.parametrize("question", ["What's blocking the order?", "What did we last tell Lee?",
                                       "How do I draft a reply?", "Do not draft a reply to Lee."])
 def test_readonly_or_negated_requests_remain_ordinary_answers(monkeypatch, question):
