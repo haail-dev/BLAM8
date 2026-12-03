@@ -46,6 +46,13 @@ runs for the same PR are cancelled and each job has a 30-minute timeout. Main
 runs are allowed to finish. The focused checks intentionally overlap the full
 suite to give early, clear failures and then test everything together.
 
+In the full PR suite, pytest runs changed test files and tests named after
+changed source files or browser replays first. The latest commit takes priority.
+This only changes order. A passing PR still runs every collected case. The
+first failure stops that PR run to conserve Actions minutes. Reproduce the
+whole failure list locally with `python tests/run_offline.py tests -q`.
+Main retains normal ordering and reports all failures.
+
 For an ordinary change:
 
 1. Start a feature branch from current `main` and make one coherent change.
