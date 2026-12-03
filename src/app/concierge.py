@@ -2649,7 +2649,8 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
     sections.append(
         (
             "12. ONLY WHAT THIS MESSAGE NEEDS. Every lookup serves the owner's NEWEST message. When they "
-            "move to a new subject, drop earlier offers they didn't take up. Reuse verified identities. "
+            "move to a new subject, drop any earlier offer they didn't take up and never re-run its lookups "
+            "or bring it back up. Reuse verified identities. "
             "Refresh changing facts and read the recipient's current conversation for a reply."
         ))
     if not voice_mode:
