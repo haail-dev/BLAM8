@@ -123,5 +123,5 @@ def lookup(tenant_id, client, args, member=None):
             "limit": limit, "offset": offset, "has_more": has_more,
             "next_offset": offset + len(out) if has_more and out else None,
             "complete": total is not None and offset == 0 and len(out) == total,
-            "scope": {"status": filters["status"], "primary_contact_is_not_recipient": True,
+            "scope": {"status": filters["status"], "primary_contact_does_not_select_recipient": True,
                       "activity_age_basis": "work updated/opened/created timestamp"}}

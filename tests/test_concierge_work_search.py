@@ -91,7 +91,7 @@ def test_exact_detail_preserves_field_permission_and_explicit_links(monkeypatch)
     assert [f["key"] for f in detail["recorded_fields"]] == ["blocker"]
     assert detail["activities"][0]["source_id"] == "synthetic-message"
     assert detail["more_activities"] is None and detail["more_visible_fields"] is None
-    assert detail["contact_id"] == CONTACT and result["scope"]["primary_contact_is_not_recipient"]
+    assert detail["contact_id"] == CONTACT and result["scope"]["primary_contact_does_not_select_recipient"]
     assert len(seen)==1
 
 

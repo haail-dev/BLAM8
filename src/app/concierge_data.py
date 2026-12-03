@@ -172,8 +172,8 @@ TOOLS = [
         "name": "list_deals",
         "description": (
             "Work progress/blockers: query=title words; stage=pipeline stage. Default open; status=all includes history. "
-            "deal_id=UUID fields/activity; contact=name/email, company=name, *_id=UUID. Primary contact is not reply "
-            "recipient; agreements need correspondence. Bounded results; follow next_offset."),
+            "deal_id=UUID fields/activity; contact=name/email, company=name, *_id=UUID. Primary contact may differ "
+            "from recipient; agreements need correspondence. Bounded results; follow next_offset."),
         "input_schema": {
             "type": "object",
             "properties": {
