@@ -6,6 +6,19 @@ from app import crypto, db, navcache
 
 
 @pytest.fixture(autouse=True)
+def _fresh_request_limits():
+    """Requests within a test share real limits; independent tests do not.
+
+    Changed-first CI ordering otherwise shares the default TestClient IP's
+    process-global burst bucket across unrelated route scenarios.
+    """
+    from app import security
+    security._BUCKETS.clear()
+    yield
+    security._BUCKETS.clear()
+
+
+@pytest.fixture(autouse=True)
 def _booking_scenario_contact_fields(request, monkeypatch):
     """These booking fakes have no contact ladders unless a test sets them.
 

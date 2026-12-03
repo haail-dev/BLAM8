@@ -10,7 +10,7 @@ from tests.test_concierge_coverage import ID, ROW, QUESTION, result, response, c
 from tests.test_voice_live import client as voice_client
 
 
-@pytest.mark.parametrize("found", [True, False])
+@pytest.mark.parametrize("found", [True, False, "omitted"])
 def test_voice_route_checks_work_before_entering_writer(voice_client, monkeypatch, found):
     db = concierge_routes.db
     for name, value in (("visible_modules", {"crm"}), ("get_tenant", {"name": "Synthetic"}),
@@ -25,19 +25,27 @@ def test_voice_route_checks_work_before_entering_writer(voice_client, monkeypatc
     def lookup(tenant, client, args, member=None):
         assert tenant == "t1" and client is None
         reads.append(args)
+        if found == "omitted" and not args.get("deal_id"):
+            return result({k: v for k, v in ROW.items() if k != "recorded_fields"})
         return result(ROW) if found else result()
     monkeypatch.setitem(concierge_data._EXECUTORS, "list_deals", lookup)
     monkeypatch.setitem(concierge_data._EXECUTORS, "search_contacts", lambda *a, **k: {
         "contacts": [{"name": "Mara", "email": "mara@example.test"}], "count": 1})
     draft = AsyncMock(return_value=({"status": "pending"}, {"status": "pending", "log_id": "synthetic"}))
     monkeypatch.setattr(concierge_draft, "draft", draft)
-    sequence = iter([
-        response(call("search_contacts", query="Mara"), call("list_deals", deal_id=ID)),
-        response(call("draft_email", contact="mara@example.test", mode="reply", work="Harbour catalogue",
-                      instruction=QUESTION)),
+    drafting = response(call("draft_email", contact="mara@example.test", mode="reply", work="Harbour catalogue",
+                             instruction=QUESTION))
+    initial = [call("search_contacts", query="Mara")]
+    if found != "omitted":
+        initial.append(call("list_deals", deal_id=ID))
+    sequence = iter([response(*initial), drafting] +
+        ([response(call("list_deals", deal_id=ID)), drafting] if found == "omitted" else []) + [
         response(NS(type="text", text=json.dumps({"reply": "The draft is waiting for approval.",
                   "work": "Harbour catalogue", "links": [], "action": {"kind": "", "fields": "{}"}})), stop="end_turn")])
     async def stream(*, on_delta, **kw):
+        if found == "omitted" and len(reads) == 1:
+            assert "evidence_correction" in json.dumps(kw["messages"][-1])
+            assert ID in json.dumps(kw["messages"][-1])
         msg = next(sequence)
         for block in msg.content:
             if block.type == "text":
@@ -50,7 +58,7 @@ def test_voice_route_checks_work_before_entering_writer(voice_client, monkeypatc
     assert not [f for f in frames if f["t"] == "error"], frames
     done = next(f for f in frames if f["t"] == "done")
     if found:
-        assert draft.await_count == 1 and len(reads) == 1
+        assert draft.await_count == 1 and len(reads) == (2 if found == "omitted" else 1)
         facts = draft.await_args.kwargs["reply_evidence"]
         assert facts[0]["work"]["deal_id"] == ID
         assert "Revised vector logo" in json.dumps(facts)

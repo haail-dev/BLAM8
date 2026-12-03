@@ -104,11 +104,12 @@ class Coverage:
             if name == "draft_email":
                 self.declare(args.get("work"))
                 if self.required:
-                    await self.correct()
+                    correction = await self.correct()
                     if self._cancelled and self._cancelled():
                         return {"error": "cancelled"}
                     if self.assess() != "covered":
-                        return {"error": "evidence_incomplete", "message": self.message()}
+                        return {"error": "evidence_incomplete", "message": self.message(),
+                                **({"evidence_correction": correction} if correction else {})}
             try:
                 result = await executor(name, args)
             except Exception:
