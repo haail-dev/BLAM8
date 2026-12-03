@@ -980,10 +980,27 @@ try{
      assert(await evaluate('!document.querySelector(".bc-setup-tray .bc-setup-problem") && document.querySelector("#add-group.guided-target")'));
      const cards=await(await fetch(`http://127.0.0.1:${appPort}/concierge/setup-cards`)).json();
      const card=cards.cards.find(c=>c.page==='dependants'),line=card.lines.find(l=>l.name==='field');
-     const selector='[data-line-id="'+line.id+'"]';
-     await evaluate(`document.querySelector(${JSON.stringify(selector)}).querySelectorAll('button').forEach(b=>{if(b.textContent==='Edit')b.dataset.nativeTarget=''})`);
-     await evaluate('document.querySelector("[data-native-target]").scrollIntoView({block:"center"})');
-     await click('[data-native-target]');await type('[data-field=label]','Owner reference');await button('Keep changes');
+     const selector='.bc-setup-tray [data-line-id="'+line.id+'"] .bc-setup-actions > button:first-child';
+     // Scroll inside the conversation as an owner would. A wheel gesture also
+     // tells the guide to stop following the current question during layout.
+     const target=JSON.stringify(selector);
+     const wheel=await evaluate(`(()=>{
+       const edit=document.querySelector(${target});
+       if(!edit || edit.textContent!=='Edit')throw Error('Missing Edit action for the proposed field');
+       const stream=edit.closest('.guided-stream').getBoundingClientRect();
+       const rect=edit.getBoundingClientRect();
+       const x=stream.left+stream.width/2, y=stream.top+stream.height/2;
+       return {x,y,deltaX:0,deltaY:rect.top+rect.height/2-y};
+     })()`);
+     await cdp('Input.dispatchMouseEvent',{type:'mouseWheel',...wheel});
+     await until(`(()=>{
+       const edit=document.querySelector(${target});
+       if(!edit)return false;
+       const rect=edit.getBoundingClientRect();
+       return edit.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+     })()`);
+     await click(selector);
+     await type('[data-field=label]','Owner reference');await button('Keep changes');
      await until('document.querySelector(".bc-setup-tray").innerText.includes("Owner reference")');
      await until('document.querySelector("[data-pending-rows~=group]")?.innerText.includes("Owner reference")');
    }else{
@@ -1101,9 +1118,9 @@ try{
  await shot('04-saved');
  // Device sync defers refresh while the follower tab is hidden.
  await cdp('Page.bringToFront',{},follower);
- await until('document.visibilityState==="visible" && window.Blam8DeviceSync?.isReady()',follower);
- await evaluate('window.Blam8DeviceSync.refresh()',follower);
- await until('window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"',follower);
+ // The visibility handler refreshes and can replace the document. Wait for
+ // the restored page instead of calling into the outgoing document.
+ await until('document.visibilityState==="visible" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"',follower);
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelectorAll("[data-proposed]").length===0',follower));
  await cdp('Target.closeTarget',{targetId:other.targetId});
  const measured=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth+1,composer:document.getElementById("bc-input").getBoundingClientRect().toJSON(),viewport:{width:innerWidth,height:innerHeight}})');
