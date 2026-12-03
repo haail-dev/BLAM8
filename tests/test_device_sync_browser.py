@@ -30,7 +30,15 @@ DRIVER = r"""
   const change=(frame,name,value)=>{let el=frame.contentDocument.querySelector('[name="'+name+'"]');el.value=value;el.dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));};
   const messages=frame=>frame.contentDocument.getElementById('messages').textContent;
   const advance=async(frame,path)=>{frame.contentDocument.querySelector('form').requestSubmit();await until(()=>frame.contentWindow.location.pathname===path);await ready(frame);};
-  const follow=async(frame,path)=>{await frame.contentWindow.Blam8DeviceSync.refresh();await until(()=>frame.contentWindow.location.pathname===path);await ready(frame);};
+  const follow=async(frame,path)=>{
+    // The follower may already be loading the destination after a sync event.
+    // Only request a refresh if it still needs to move and has a loaded client.
+    const arrived=()=>frame.contentWindow.location.pathname===path;
+    await until(()=>arrived() || frame.contentWindow.Blam8DeviceSync?.isReady());
+    if(!arrived())await frame.contentWindow.Blam8DeviceSync.refresh();
+    await until(arrived);
+    await ready(frame);
+  };
   try{
     await ready(pc);await ready(phone);
     change(pc,'title','Saved on the PC');await pc.contentWindow.Blam8DeviceSync.flush();
