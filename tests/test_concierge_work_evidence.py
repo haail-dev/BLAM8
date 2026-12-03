@@ -51,6 +51,7 @@ def test_guessed_name_is_rejected_without_alias_or_database_read(monkeypatch):
     world = work_world(monkeypatch, CASES[0])
     def forbidden(*args, **kwargs): raise AssertionError("Unknown tool must not read work records")
     monkeypatch.setattr(db, "crm_list_deals", forbidden)
+    monkeypatch.setattr(db, "crm_search_deals", forbidden)
     result = asyncio.run(world.execute("search_deals", {}))
     assert result == {"error": "unknown tool: search_deals"}
 

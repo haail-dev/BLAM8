@@ -171,20 +171,23 @@ TOOLS = [
     {
         "name": "list_deals",
         "description": (
-            "List work records / CRM deals, including operational work. Use for status, progress and the open work "
-            "inventory; follow up with related conversations for details/agreements. "
-            "Returns at most 50 rows, not proof of exhaustive coverage. Filter by `stage` (a stage "
-            "name from get_pipeline_summary, e.g. 'Prospect'), `status` "
-            "('open'|'won'|'lost'|'dormant', default open), or `stale_after_days` "
-            "(only deals with no activity for at least N days — use for 'who "
-            "haven't I followed up with?')."),
+            "Work progress/blockers: query=title words; stage=pipeline stage. Default open; status=all includes history. "
+            "deal_id=UUID fields/activity; contact=name/email, company=name, *_id=UUID. Primary contact is not reply "
+            "recipient; agreements need correspondence. Bounded results; follow next_offset."),
         "input_schema": {
             "type": "object",
             "properties": {
+                "query": {"type": "string"},
+                "deal_id": {"type": "string"},
+                "contact": {"type": "string"},
+                "contact_id": {"type": "string"},
+                "company": {"type": "string"},
+                "company_id": {"type": "string"},
                 "stage": {"type": "string"},
-                "status": {"type": "string", "enum": ["", "open", "won", "lost", "dormant"]},
+                "status": {"type": "string", "enum": ["", "open", "won", "lost", "dormant", "all"]},
                 "stale_after_days": {"type": "integer"},
                 "limit": {"type": "integer"},
+                "offset": {"type": "integer"},
             },
         },
     },
@@ -771,47 +774,9 @@ def _get_contact_timeline(tenant_id, client, args) -> dict:
     }
 
 
-def _list_deals(tenant_id, client, args) -> dict:
-    rows = db.crm_list_deals(tenant_id, client=client) or []
-    status = _s(args, "status", 20) or "open"
-    rows = [r for r in rows if (r.get("status") or "open") == status]
-    stage = (_s(args, "stage", 60) or "").lower()
-    if stage:
-        rows = [r for r in rows
-                if stage in ((r.get("crm_stages") or {}).get("name") or "").lower()]
-    stale = 0
-    try:
-        stale = max(0, int((args or {}).get("stale_after_days") or 0))
-    except (TypeError, ValueError):
-        pass
-    out = []
-    now = datetime.now(timezone.utc)
-    for r in rows[:_limit(args)]:
-        contact = r.get("crm_contacts") or {}
-        last = r.get("updated_at") or r.get("opened_at") or r.get("created_at")
-        days_quiet = None
-        if last:
-            try:
-                days_quiet = (now - datetime.fromisoformat(str(last).replace("Z", "+00:00"))).days
-            except ValueError:
-                pass
-        if stale and (days_quiet is None or days_quiet < stale):
-            continue
-        out.append({
-            "deal_id": r.get("id"),
-            "title": r.get("title"),
-            "stage": (r.get("crm_stages") or {}).get("name"),
-            "status": r.get("status"),
-            "value": r.get("value_estimate"),
-            "currency": r.get("currency"),
-            "contact_id": contact.get("id"),
-            "contact_name": contact.get("name"),
-            "contact_email": contact.get("email"),
-            "company": (r.get("crm_companies") or {}).get("name"),
-            "opened": r.get("opened_at"),
-            "days_since_activity": days_quiet,
-        })
-    return {"deals": out, "count": len(out)}
+def _list_deals(tenant_id, client, args, member=None) -> dict:
+    from app import concierge_work
+    return concierge_work.lookup(tenant_id, client, args, member)
 
 
 def _get_pipeline_summary(tenant_id, client, args) -> dict:
@@ -1187,6 +1152,7 @@ _ONE_CUSTOMER = ("get_contact_timeline", "get_contact_record")
 # these after the fact is not possible: the rows are already folded into a
 # shape that has lost the mailbox by then.
 _MEMBER_AWARE = frozenset(("get_inbox_overview", "search_conversations", "get_conversation",
+                           "list_deals",  # exact work detail respects field visibility
                            # narrowed like the Diary page (plan step 4, G4)
                            "list_bookings", "get_product_help",
                            # the asker's own cards
