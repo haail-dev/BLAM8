@@ -20,6 +20,13 @@ panel height after subtracting controls and metadata. Longer content scrolls.
 The same sizing applies to proposed drafts and existing email drafts. Settled
 receipts remain available through their references without live action controls.
 
+When the booking check holds a proposed reply, Concierge uses the card's
+reason and editing guidance in the chat and saved history. The draft stays
+editable. Nothing enters the inbox approval queue until the owner confirms
+and the current wording passes validation. Sending still requires inbox approval.
+Grouped cards identify held replies so the owner can leave them unticked.
+Reopening a waiting reply checks it again and reports any current hold.
+
 When an explicit typed request to draft an email returns no review proposal,
 turn completion labels the remaining wording as text only, with no draft card
 to approve. Useful prose stays visible; the notice is saved with the reply.

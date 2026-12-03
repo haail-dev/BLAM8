@@ -58,6 +58,18 @@ def test_a_safe_kind_is_prepared_again_as_a_new_card_and_says_so(parked, kind):
     assert row["status"] == "resurfaced"
 
 
+def test_reprepared_draft_reports_the_current_hold_instead_of_asking_for_confirmation(parked, monkeypatch):
+    notice = "This draft is on hold. Please check the diary."
+    stage = concierge_actions.stage
+
+    def held(*args, **kwargs):
+        return {**stage(*args, **kwargs), "hold_notice": notice}
+
+    monkeypatch.setattr(concierge_actions, "stage", held)
+    result = _tap(parked, _park(parked, "draft_reply"))
+    assert result["ok"] and result["proposal"]["notice"] == notice
+
+
 def test_the_old_card_can_never_be_confirmed_after_it_was_prepared_again(parked):
     old = _park(parked, "block_date")
     assert _tap(parked, old)["ok"]

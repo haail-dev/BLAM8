@@ -1312,7 +1312,8 @@ export function createVoiceLive(deps) {
           spokenSinceCard = 0;
         }
         if (finalPayload.proposal && finalPayload.proposal.proposal_id) {
-          notify(finalPayload.proposal.tap_only ? "1 change ready — tap Confirm on the card" : "1 change ready — say yes to confirm");
+          if (finalPayload.proposal.hold_notice) notify("Draft on hold. Review the card.");
+          else notify(finalPayload.proposal.tap_only ? "1 change ready — tap Confirm on the card" : "1 change ready — say yes to confirm");
         }
         // "Show while it speaks": a reply that carries something visual slides
         // its page in; the voice keeps talking over it.
