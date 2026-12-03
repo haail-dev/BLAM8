@@ -165,6 +165,39 @@ def test_evidence_preserves_negation_and_rejects_failed_reads():
         reads.select("restricted")
 
 
+@pytest.mark.parametrize('quote', [
+    'stage: Awaiting source tables',
+    'Orchid translation — stage: Awaiting source tables',
+    'Outstanding requirement: Awaiting source tables',
+])
+def test_exact_recorded_field_labels_preserve_source_identity(quote):
+    reads = concierge_reply.Evidence()
+    reads.record('list_deals', {'deals': [{'deal_id': 'one', 'title': 'Orchid translation',
+        'stage': 'Awaiting source tables', 'recorded_fields': [
+            {'label': 'Outstanding requirement', 'value': 'Awaiting source tables', 'truncated': False}]}]})
+    facts = reads.select(quote)
+    assert len(facts) == 1
+    assert facts[0]['deal_id'] == 'one' and facts[0]['value'] == 'Awaiting source tables'
+
+
+@pytest.mark.parametrize('quote', [
+    'stage: agreed', 'status: Not yet agreed', 'Another work — stage: Not yet agreed',
+    'Completed: Not yet agreed', 'stage: Confirmed',
+])
+def test_field_rendering_does_not_accept_invented_labels_values_or_identity(quote):
+    reads = concierge_reply.Evidence()
+    reads.record('list_deals', {'deals': [{'deal_id': 'one', 'title': 'Work', 'stage': 'Not yet agreed'}]})
+    with pytest.raises(concierge_actions.ActionError):
+        reads.select(quote)
+
+
+def test_identical_labelled_values_on_distinct_work_remain_ambiguous():
+    reads = concierge_reply.Evidence()
+    reads.record('list_deals', {'deals': [dict(deal_id=id, stage='Not yet agreed') for id in ['one', 'two']]})
+    with pytest.raises(concierge_actions.ActionError):
+        reads.select('stage: Not yet agreed')
+
+
 def test_prompts_delegate_by_surface():
     typed = concierge.build_business_prompt()
     voice = concierge.build_business_prompt(voice_mode=True)

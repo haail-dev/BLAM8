@@ -22,8 +22,18 @@ def _matches(value, quote, source):
                    if isinstance(value.get(k), (str, bool))}
         for key, item in value.items():
             yield from _matches(item, quote, {**source, **context, "field": key})
-    elif isinstance(value, str) and quote in value:
-        yield {**source, "value": value}
+    elif isinstance(value, str):
+        # Models sometimes quote the displayed field label with its value.
+        # Accept only a complete, mechanically reconstructible field rendering;
+        # arbitrary prefixes, paraphrases and shortened values remain invalid.
+        labels = {source.get("field", "").replace("_", " "), source.get("label", "")}
+        labelled = {f"{label}: {value}" for label in labels if label}
+        title = source.get("title")
+        if title:
+            labelled |= {f"{title}{separator}{text}" for text in list(labelled)
+                         for separator in (" — ", " – ")}
+        if quote in value or quote in labelled:
+            yield {**source, "value": value}
 
 
 class Evidence:

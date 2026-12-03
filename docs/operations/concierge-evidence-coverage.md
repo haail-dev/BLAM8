@@ -68,7 +68,10 @@ or supporting text without a verifiable connection is refused. The existing
 eight-item/6000-character evidence bound is retained; oversized input is refused,
 not silently chopped. An offer remains quoted as an offer, never a consent flag.
 The answer-tool content argument describes the exact-excerpt format explicitly;
-paraphrased or invented supporting text remains rejected. If no draft proposal
+paraphrased or invented supporting text remains rejected. Exact stored field labels
+may accompany their complete value, optionally qualified by the exact work title.
+The selector reconstructs that rendering from one returned field and retains the
+original identity and full value; ambiguous sources still fail. If no draft proposal
 was produced, a claim that the draft was queued, saved or sent is replaced with
 an honest missing-draft status rather than persisted beside a contradictory warning.
 
