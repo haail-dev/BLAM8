@@ -11,9 +11,13 @@ from app import agent, concierge, concierge_actions, concierge_data, concierge_r
 CONTACT = "reader@example.test"
 ROW = dict(id="last", from_address=CONTACT, mailbox_id="box", thread_id="thread", kind="inbound",
            subject="Progress", body_in="Any news?", status="pending")
-QUESTION = "Reply to the customer about progress."
-WORK = {"records": [{"title": "Current", "stage": "Waiting for approval"},
-                    {"title": "Other", "stage": "Unrelated private information"}]}
+QUESTION = "Reply to the customer about progress on the Annual review."
+# Work coverage needs a stable identity and recorded detail, not an anonymous
+# stage excerpt. The existing writer/permission assertions below are unchanged.
+WORK_ID = "00000000-0000-0000-0000-000000000137"
+WORK = {"deals": [{"deal_id": WORK_ID, "title": "Annual review", "status": "open",
+                   "stage": "Waiting for approval", "recorded_fields": [], "activities": []}],
+        "count": 1, "complete": True}
 
 
 def response(kind, **fields):
@@ -62,7 +66,7 @@ def run(rig, action, *, writer=None, read=True, handoff=True):
     if writer is None:
         writer = response("text", text=json.dumps({"reply": "We are waiting for approval.",
                                                  "deferred": False, "missing": ""}))
-    rig.provider.side_effect = ([tool("get_conversation", contact=CONTACT), tool("list_deals")] if read else []) + [final, writer]
+    rig.provider.side_effect = ([tool("get_conversation", contact=CONTACT), tool("list_deals", deal_id=WORK_ID)] if read else []) + [final, writer]
 
     async def execute(name, args):
         if name == "list_deals":
@@ -230,7 +234,8 @@ def test_typed_route_surfaces_writer_card_without_queueing(rig, monkeypatch):
 
     async def turn():
         ctx = TenantCtx(tenant_id="tenant", user_id="user", client=None)
-        stream = await routes.business(routes.BusinessRequest(question=QUESTION, surface="page"), ctx)
+        stream = await routes.business(routes.BusinessRequest(
+            question="Reply thanking the customer for their enquiry.", surface="page"), ctx)
         return [json.loads(line) async for line in stream.body_iterator]
 
     done = asyncio.run(turn())[-1]

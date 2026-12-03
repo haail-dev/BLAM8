@@ -2096,6 +2096,7 @@ BUSINESS_SCHEMA = {
     "type": "object",
     "properties": {
         "reply": {"type": "string"},
+        "work": {"type": "string", "description": "Work title or ID quoted from the owner's request; empty if unrelated."},
         # No maxItems: the structured-output schema subset rejects it (400 on
         # EVERY call — found live 2026-07-25). _parse_business caps to 10 instead.
         "links": {
@@ -2183,6 +2184,7 @@ def answer_tool(actions: bool = True) -> dict:
     skeleton the schema forced on every turn is gone — `action` is optional
     and carries only the fields its kind needs."""
     props = {
+        "work": {"type": "string", "description": "Work title or ID quoted from the owner's request; empty if unrelated."},
         "reply": {"type": "string",
                   "description": "The finished answer for the owner — full sentences, "
                                  "**bold** and '- ' bullets allowed, no URLs."},
@@ -2434,8 +2436,8 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
         "You are the in-app concierge for a business using an AI email/CRM "
         "assistant, answering the OWNER'S questions about their own business "
         f"data — their inbox, contacts, deals, diary and knowledge base.{who} "
-        "Choose evidence for the fact asked, then finish the necessary reads BEFORE answering: "
-        "work progress/waiting → list_deals and related correspondence; a person's consent "
+        "Before answering work progress/waiting, set work to the requested title/ID and read "
+        "list_deals exact detail plus relevant correspondence. A person's consent "
         "or availability → search_conversations for that person, then get_conversation, "
         "NOT owner approval cards or business capacity. You CAN read availability stated "
         "in messages without access to anyone's external calendar. "
@@ -2994,7 +2996,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                           question_note: str | None = None,
                           tasks_on: bool = False,
                           settings_guidance: dict | None = None,
-                          cancelled=None, drafting=None,
+                          cancelled=None, drafting=None, coverage=None,
                           model: str | None = None,
                           goals: str | None = None) -> BusinessReply:   # None = anthropic_model
     """One business-Q&A turn: a manual tool loop over the read-only catalogue
@@ -3019,22 +3021,40 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
     content = f"{question}\n\n{question_note}" if question_note else question
     messages = (history or []) + [{"role": "user", "content": content}]
     totals = metering.Totals()
-    from app import concierge_reply
+    from app import concierge_reply, concierge_coverage
+    coverage = coverage or concierge_coverage.Coverage(question)
+    coverage.totals = totals
     if not actions or voice_mode:
         drafting = None
     if drafting is not None:
+        drafting.coverage = coverage
         tool_executor = drafting.track(tool_executor)
+    tool_executor = coverage.bind(tool_executor, on_tool=on_tool, cancelled=cancelled)
+
+    async def finish(result):
+        if cancelled and cancelled():
+            return result._replace(reply="", links=[], action=None)
+        result = coverage.apply(result)
+        result = await concierge_reply.finish(result, tenant_id=tenant_id, question=question, handoff=drafting)
+        receipt = coverage.receipt(totals)
+        totals.coverage = receipt
+        if coverage.required:
+            from app import trace
+            await asyncio.to_thread(trace.emit, tenant_id, "concierge_evidence", detail=receipt)
+        return result
 
     if on_delta is None and not voice_mode:
         result = await _answer_business_via_tool(
             system, messages, totals, tools=tools, tool_executor=tool_executor,
-            on_tool=on_tool, tenant_id=tenant_id, actions=actions, model=model)
-        return await concierge_reply.finish(result, tenant_id=tenant_id, question=question, handoff=drafting)
+            on_tool=on_tool, tenant_id=tenant_id, actions=actions, model=model,
+            coverage=coverage, cancelled=cancelled)
+        return await finish(result)
     msg = None
     nudged = False
     markup_retried = False
     tools_ran = False
     for i in range(BUSINESS_TOOL_LOOP_MAX):
+        coverage.remaining = BUSINESS_TOOL_LOOP_MAX - i - 1
         if cancelled and cancelled():
             return BusinessReply(reply="", links=[], action=None, usage=totals,
                                  model=getattr(msg, "model", settings.anthropic_model))
@@ -3064,16 +3084,29 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
             # runs. The FINAL text/actions still come from the accumulated
             # message below, so both paths persist the same.
             round_no = i
+            pending_deltas = []
 
             async def _forward(text, _round=round_no):
-                result = on_delta(text, _round)
-                if hasattr(result, "__await__"):
-                    await result
+                # The work declaration can follow the reply in structured JSON.
+                # Hold this round until it is known whether evidence gates it.
+                pending_deltas.append(text)
 
             # Live voice only: the fixed prompt stays cached for an hour
             # (owners talk in bursts more than 5 min apart) and a stalled call
             # is raced by a second one (llm.HEDGE_AFTER_S).
             msg = await llm.stream(on_delta=_forward, system_ttl="1h", **request)
+            raw_round = "".join(b.text for b in msg.content if getattr(b, "type", None) == "text")
+            try:
+                declaration = json.loads(raw_round)
+            except (ValueError, TypeError):
+                declaration = {}
+            if isinstance(declaration, dict):
+                coverage.declare(declaration.get("work"))
+            if not coverage.required and not (cancelled and cancelled()):
+                for delta in pending_deltas:
+                    forwarded = on_delta(delta, round_no)
+                    if hasattr(forwarded, "__await__"):
+                        await forwarded
         metering.add(totals, msg.usage)
         if cancelled and cancelled():
             return BusinessReply(reply="", links=[], action=None, usage=totals,
@@ -3092,6 +3125,12 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                 continue
             candidate, _, candidate_action = _parse_business("".join(
                 b.text for b in msg.content if getattr(b, "type", None) == "text").strip())
+            raw = "".join(b.text for b in msg.content if getattr(b, "type", None) == "text").strip()
+            correction = await coverage.review(raw, totals)
+            if correction is not None:
+                messages.append({"role": "assistant", "content": msg.content})
+                messages.append({"role": "user", "content": json.dumps(correction, ensure_ascii=False, default=str)})
+                continue
             unchecked = _unchecked_absence(candidate, candidate_action, tools_ran)
             if (not nudged and i < BUSINESS_TOOL_LOOP_MAX - 2
                     and (_only_announces(msg) or unchecked)):
@@ -3172,13 +3211,19 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
     if cancelled and cancelled():
         return BusinessReply(reply="", links=[], action=None, usage=totals, model=msg.model)
     result = BusinessReply(reply=reply, links=links, action=action, usage=totals, model=msg.model)
-    return await concierge_reply.finish(result, tenant_id=tenant_id, question=question, handoff=drafting)
+    result = await finish(result)
+    if on_delta is not None and coverage.required:
+        forwarded = on_delta(json.dumps({"reply": result.reply, "links": result.links,
+                                        "action": {"kind": "", "fields": "{}"}}), BUSINESS_TOOL_LOOP_MAX)
+        if hasattr(forwarded, "__await__"):
+            await forwarded
+    return result
 
 
 async def _answer_business_via_tool(system: str, messages: list, totals: dict, *,
                                     tools: list[dict], tool_executor, on_tool,
                                     tenant_id: str | None, actions: bool,
-                                    model: str | None = None) -> BusinessReply:
+                                    model: str | None = None, coverage=None, cancelled=None) -> BusinessReply:
     """The typed concierge's loop since 2026-09-06: no output schema on any
     round — the answer is the `answer` tool (see answer_tool). Lookups and
     the answer are the same kind of act, so a model that wants one more
@@ -3194,6 +3239,10 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
     tools_ran = False
     forced = {"type": "tool", "name": ANSWER_TOOL_NAME}
     for i in range(BUSINESS_TOOL_LOOP_MAX):
+        if cancelled and cancelled():
+            return BusinessReply("", [], None, totals, model or settings.anthropic_model)
+        if coverage is not None:
+            coverage.remaining = BUSINESS_TOOL_LOOP_MAX - i - 1
         last = i == BUSINESS_TOOL_LOOP_MAX - 1
         # Round 1 may batch independent lookups (contact + bookings + invoices
         # at once). From round 2 the model has its facts and tends to answer —
@@ -3217,6 +3266,8 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
             system=system, messages=messages, tools=round_tools,
             tool_choice=choice)
         metering.add(totals, msg.usage)
+        if cancelled and cancelled():
+            return BusinessReply("", [], None, totals, getattr(msg, "model", settings.anthropic_model))
         if msg.stop_reason == "max_tokens":
             reply, links, action = RUNAWAY_FALLBACK, [], None
             break
@@ -3227,6 +3278,17 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                 json.dumps(dict(answer_use.input or {}), ensure_ascii=False))
             if not actions:
                 action = None
+            if coverage is not None and not _markup_in_reply(reply, links, action):
+                correction = await coverage.review(dict(answer_use.input or {}), totals)
+                if correction is not None:
+                    messages.append({"role": "assistant", "content": msg.content})
+                    messages.append({"role": "user", "content": [
+                        {"type": "tool_result", "tool_use_id": tu.id,
+                         "content": json.dumps(correction if tu.id == answer_use.id else
+                                               {"note": "Not executed during evidence correction."},
+                                               ensure_ascii=False, default=str)} for tu in tool_uses]})
+                    reply, links, action = "", [], None
+                    continue
             if _markup_in_reply(reply, links, action):
                 saw_markup = True
             if (not markup_retried and i < BUSINESS_TOOL_LOOP_MAX - 1
@@ -3278,6 +3340,12 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                 # A model that answered as text-JSON (the old contract) still
                 # parses; plain prose is the reply as-is.
                 r2, l2, a2 = _parse_business(text)
+                if coverage is not None and not _markup_in_reply(r2, l2, a2):
+                    correction = await coverage.review(text, totals)
+                    if correction is not None:
+                        messages.append({"role": "assistant", "content": msg.content})
+                        messages.append({"role": "user", "content": json.dumps(correction, ensure_ascii=False, default=str)})
+                        continue
                 if (not nudged and i < BUSINESS_TOOL_LOOP_MAX - 2
                         and _unchecked_absence(r2, a2, tools_ran)):
                     nudged = True

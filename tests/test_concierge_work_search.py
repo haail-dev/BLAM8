@@ -121,6 +121,8 @@ def test_existing_access_gates_apply_before_search_or_exact_detail(monkeypatch):
 def test_scripted_lookup_reaches_next_model_round_with_distinct_identities(monkeypatch):
     requests=[]
     monkeypatch.setattr(db,"crm_search_deals",lambda *a,**k:([row()],1))
+    monkeypatch.setattr(db,"crm_list_field_definitions",lambda *a,**k:[])
+    monkeypatch.setattr(db,"crm_activities_for_deal",lambda *a,**k:[])
     usage=NS(input_tokens=0,output_tokens=0,cache_read_input_tokens=0,cache_creation_input_tokens=0)
     async def model(**kwargs):
         requests.append(deepcopy({k:v for k,v in kwargs.items() if k!="client"}))
@@ -138,4 +140,9 @@ def test_scripted_lookup_reaches_next_model_round_with_distinct_identities(monke
     assert evidence["deals"][0]["deal_id"]==WORK
     assert evidence["deals"][0]["contact_email"]=="nico@example.test"
     assert evidence["deals"][0]["stage"]=="Awaiting revised vector logo"
-    assert len(requests)==2
+    # Phase 2 retains the search evidence and inspects exact detail before the
+    # final work-status answer; it does not silently claim search is complete.
+    assert len(requests)==3
+    correction=json.loads(requests[2]["messages"][-1]["content"][0]["content"])
+    assert correction["coverage"]=="covered"
+    assert correction["result"]["deals"][0]["recorded_fields"]==[]

@@ -3526,6 +3526,8 @@ async def voice_chat(body: VoiceChatRequest,
     from app import concierge_draft
     drafted: dict = {}
     evidence = concierge_reply.Evidence()
+    from app.concierge_coverage import Coverage
+    coverage = Coverage(question)
     # A task list by voice too (docs/plan-concierge-task-list.md).
     starter = concierge_tasks.Starter(ctx, surface="voice", source_turn=turn_id,
                                       voice_session=body.voice_session or None, question=question)
@@ -3552,6 +3554,8 @@ async def voice_chat(body: VoiceChatRequest,
         if name == concierge_draft.TOOL_NAME:
             try:
                 facts = evidence.select(args.get("evidence"))
+                facts = coverage.writer_facts(facts, args.get("contact"))
+                coverage.writer_started("passed_to_voice_draft_path")
                 result, card = await concierge_draft.draft(
                     ctx, args, member=asker, spoken_ms=spoken_ms,
                     **({"reply_evidence": facts} if facts else {}),
@@ -3672,6 +3676,7 @@ async def voice_chat(body: VoiceChatRequest,
                     tenant_id=ctx.tenant_id,
                     on_delta=_on_delta, voice_mode=True, tasks_on=True,
                     cancelled=lambda: turn_state.status == "cancelled",
+                    coverage=coverage,
                     question_note=question_note)
                 if turn_state.status == "cancelled":
                     usage.record_anthropic(ctx.tenant_id, result.model, result.usage,

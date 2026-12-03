@@ -54,6 +54,7 @@ DRAFT_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
+            "work": {"type": "string", "description": "Work title or ID quoted from the owner's request; empty if unrelated."},
             "contact": {"type": "string", "description": "the customer's email address"},
             "mode": {"type": "string", "enum": ["reply", "new"]},
             "instruction": {"type": "string",

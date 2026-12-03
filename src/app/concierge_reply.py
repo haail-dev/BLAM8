@@ -32,6 +32,7 @@ class Evidence:
     def __init__(self):
         self.reads = []
         self.targets = {}
+        self.coverage = None
 
     def record(self, name, result):
         if not isinstance(result, dict) or result.get("error") or result.get("locked"):
@@ -60,6 +61,8 @@ class Evidence:
                        for m in _matches(result, quote, {"source": name})]
             if not matches or any(m != matches[0] for m in matches):
                 raise Error("I couldn't match a supporting detail to one source. Please clarify the record.")
+            if matches[0].get("field") == "agent_reply" and matches[0].get("reply_status") != "sent":
+                raise Error("An unsent draft is not evidence of an agreement or completed action.")
             facts.append(matches[0])
         if len(json.dumps(facts, ensure_ascii=False)) > 6000:
             raise Error("The supporting details are too long. Please narrow the request.")
@@ -89,6 +92,8 @@ class ReplyHandoff(Evidence):
         if direction(entry) not in {"inbound", "outbound"} or (entry.get("channel") or "email") != "email":
             raise Error("I couldn't verify the email to reply to in this conversation.")
         facts = self.select(item.get("content"))
+        if self.coverage is not None:
+            facts = self.coverage.writer_facts(facts, contact)
         mailbox = entry.get("mailbox_id")
         rows = db.get_conversation(tenant_id, contact, client=self.client, thread_id=entry.get("thread_id"))
         rows = [r for r in rows if r.get("mailbox_id") == mailbox
@@ -111,6 +116,10 @@ class ReplyHandoff(Evidence):
                                            mailbox_id=mailbox, whole_if_small=True)
         if self.check:
             await asyncio.to_thread(self.check)
+        if self.coverage is not None:
+            self.coverage.record("search_knowledge_base", {"via": "writer", "mailbox_id": mailbox},
+                                 {"count": len(sources), "sources": sources})
+            self.coverage.writer_started()
         result = await agent.draft_reply(
             cfg, email, history=history, knowledge=knowledge.render_for_prompt(sources),
             owner_instruction=question, reply_evidence=facts, tenant_id=tenant_id,
