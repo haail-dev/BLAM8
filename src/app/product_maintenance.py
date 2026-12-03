@@ -35,6 +35,7 @@ SOURCE_CAPABILITIES = {
     'src/app/setup_field_suggestions.py': 'product.help',
     'src/app/money_policy.py': 'money',
     'src/app/concierge_draft.py': 'email',
+    'src/app/concierge_reply.py': 'owner.assistant',
     'src/app/record_edits.py': 'scheduling',
     'src/app/deposits.py': 'money',
     'src/app/invoice_chase.py': 'money',

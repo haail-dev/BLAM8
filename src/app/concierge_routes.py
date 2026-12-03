@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from fastapi.routing import APIRoute
 
 from app import concierge, concierge_actions, concierge_data, concierge_intake, concierge_tasks, concierge_delegation, db, fairuse, llm, support, trace, trial, usage
+from app import concierge_reply
 from app import knowledge as kb
 from app import settings_recommend, setup_handoff, onboarding_contract
 from app import debrief_walk
@@ -2029,6 +2030,10 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
     # background (docs/plan-concierge-task-list.md) — wherever cards can be set up.
     starter = concierge_tasks.Starter(ctx, surface="typed", question=question) if actions else None
 
+    def check_direct_reply():
+        if starter and starter.batch:
+            raise concierge_actions.ActionError("The task list is already handling this request.")
+
     async def _executor(name: str, args: dict) -> dict:
         if starter and name == concierge_tasks.TOOL_NAME:
             return await starter.start(args)
@@ -2080,6 +2085,8 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
                 business_name=tenant.get("name") or tenant.get("company"),
                 today=today, full_qa=full_qa, voice=voice, goals=goals, tenant_id=ctx.tenant_id,
                 actions=actions, diary_shape=diary_shape,
+                drafting=(concierge_reply.ReplyHandoff(ctx.client, asker, check=check_direct_reply)
+                          if actions and not getattr(ctx, "viewing_as", None) else None),
                 settings_guidance=settings_guidance,
                 question_note="\n".join(filter(None, [
                     _people_note(ctx, asker, full_qa, scheduling_on),
@@ -3518,6 +3525,7 @@ async def voice_chat(body: VoiceChatRequest,
     # Drafting agent writes, the card for the screen rides the done frame.
     from app import concierge_draft
     drafted: dict = {}
+    evidence = concierge_reply.Evidence()
     # A task list by voice too (docs/plan-concierge-task-list.md).
     starter = concierge_tasks.Starter(ctx, surface="voice", source_turn=turn_id,
                                       voice_session=body.voice_session or None, question=question)
@@ -3543,9 +3551,13 @@ async def voice_chat(body: VoiceChatRequest,
                                "is drafted while they're viewing."}
         if name == concierge_draft.TOOL_NAME:
             try:
+                facts = evidence.select(args.get("evidence"))
                 result, card = await concierge_draft.draft(
                     ctx, args, member=asker, spoken_ms=spoken_ms,
+                    **({"reply_evidence": facts} if facts else {}),
                     known_addresses=drafted.setdefault("seen", set()))
+            except concierge_actions.ActionError as exc:
+                return {"error": "draft_failed", "message": str(exc)}
             except Exception:
                 log.exception("voice draft_email failed (tenant %s)", ctx.tenant_id)
                 return {"error": "draft_failed",
@@ -3571,6 +3583,7 @@ async def voice_chat(body: VoiceChatRequest,
             return result
         out = await concierge_data.execute(ctx.tenant_id, ctx.client, name, args,
                                            full_qa=full_qa, member=asker, user_id=ctx.user_id)
+        evidence.record(name, out)
         drafted.setdefault("seen", set()).update(concierge_draft.addresses_in(out))
         # What the lookup FOUND rides on its trail line, so the next turn can
         # reuse it (test run 4.2b, 24 Sep: "yes, anyway" re-ran the contact
