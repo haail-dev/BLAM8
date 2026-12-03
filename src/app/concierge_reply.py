@@ -32,7 +32,11 @@ def _matches(value, quote, source):
         if title:
             labelled |= {f"{title}{separator}{text}" for text in list(labelled)
                          for separator in (" — ", " – ")}
-        if quote in value or quote in labelled:
+        prefix, colon, quoted_value = quote.partition(": ")
+        labelled_match = colon and any(
+            prefix.casefold() == text.partition(": ")[0].casefold()
+            and quoted_value == text.partition(": ")[2] for text in labelled)
+        if quote in value or labelled_match:
             yield {**source, "value": value}
 
 
@@ -69,11 +73,22 @@ class Evidence:
         for quote in quotes:
             matches = [m for name, result in self.reads
                        for m in _matches(result, quote, {"source": name})]
-            if not matches or any(m != matches[0] for m in matches):
+            unique = [dict(items) for items in dict.fromkeys(tuple(m.items()) for m in matches)]
+            # A work value can be repeated in its stage and a recorded field,
+            # or in both summary and exact reads. Preserve every field meaning
+            # when the full value and stable work identity agree. Different
+            # records or different full values are still ambiguous.
+            same_work = bool(unique and unique[0].get("deal_id")) and all(
+                (m.get("source"), m.get("deal_id"), m.get("value")) ==
+                (unique[0].get("source"), unique[0]["deal_id"], unique[0].get("value"))
+                for m in unique)
+            if not unique or (len(unique) > 1 and not same_work):
                 raise Error("I couldn't match a supporting detail to one source. Please clarify the record.")
-            if matches[0].get("field") == "agent_reply" and matches[0].get("reply_status") != "sent":
+            if any(m.get("field") == "agent_reply" and m.get("reply_status") != "sent" for m in unique):
                 raise Error("An unsent draft is not evidence of an agreement or completed action.")
-            facts.append(matches[0])
+            facts.extend(m for m in unique if m not in facts)
+        if len(facts) > 8:
+            raise Error("Please narrow the supporting details for this reply.")
         if len(json.dumps(facts, ensure_ascii=False)) > 6000:
             raise Error("The supporting details are too long. Please narrow the request.")
         return facts

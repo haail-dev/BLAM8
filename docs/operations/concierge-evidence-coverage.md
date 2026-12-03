@@ -71,7 +71,9 @@ The answer-tool content argument describes the exact-excerpt format explicitly;
 paraphrased or invented supporting text remains rejected. Exact stored field labels
 may accompany their complete value, optionally qualified by the exact work title.
 The selector reconstructs that rendering from one returned field and retains the
-original identity and full value; ambiguous sources still fail. If no draft proposal
+original identity and full value; field-label casing is immaterial. Repeated full
+values on the same stable work ID retain each field meaning within the original
+eight-item bound. Different work IDs or different full values remain ambiguous. If no draft proposal
 was produced, a claim that the draft was queued, saved or sent is replaced with
 an honest missing-draft status rather than persisted beside a contradictory warning.
 
