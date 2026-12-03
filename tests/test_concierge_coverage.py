@@ -108,6 +108,49 @@ def test_search_only_gets_one_exact_detail_correction(rig):
     assert out.usage.coverage["correction"]["reason"] == "detail_missing"
 
 
+@pytest.mark.parametrize("question,query,title", [
+    (QUESTION, "Harbour catalogue", "Harbour catalogue production"),
+    ("How is the Orchid translation progressing?", "Orchid translation", "Orchid translation assignment"),
+    ("What is the progress on the Cedar House repair?", "Cedar House repair", "Cedar House repair assessment"),
+])
+def test_returned_longer_title_keeps_request_grounded_search_identity(rig, question, query, title):
+    row = dict(ROW, title=title)
+    summary = {k: v for k, v in row.items() if k not in {"recorded_fields", "activities"}}
+    out = rig.run([response(call("list_deals", query=query)), answer(title), answer(title)],
+                  [result(summary), result(row)], question=question)
+    assert out.usage.coverage["work"] == query
+    assert out.usage.coverage["decision"] == "covered"
+    assert rig.calls == [{"query": query}, {"deal_id": ID}]
+    assert rig.provider.await_args_list[-1].kwargs['tool_choice']['type'] == 'any'
+
+
+def test_declared_returned_title_does_not_bypass_ambiguity_or_partial_window():
+    for complete, second, expected in [(True, True, 'ambiguous'), (False, False, 'partial')]:
+        gate = coverage.Coverage(QUESTION)
+        rows = [ROW] + ([dict(ROW, deal_id=OTHER)] if second else [])
+        gate.record('list_deals', {'query': 'Harbour catalogue'}, result(*rows, complete=complete))
+        gate.declare(ROW['title'])
+        assert gate.assess() == expected
+
+
+def test_unrelated_search_cannot_supply_a_declared_work_identity():
+    gate = coverage.Coverage(QUESTION)
+    gate.record('list_deals', {'query': 'Other work'}, result(dict(ROW, title='Other work production')))
+    gate.declare('Other work production')
+    assert gate.assess() == 'identity_missing'
+
+
+def test_correction_still_allows_another_lookup_before_answer(rig):
+    summary = {k: v for k, v in ROW.items() if k not in {"recorded_fields", "activities"}}
+    out = rig.run([response(call('list_deals', query='Harbour catalogue')), answer(),
+                   response(call('list_deals', deal_id=ID)), answer()],
+                  [result(summary), result(ROW), result(ROW)])
+    assert out.usage.coverage['decision'] == 'covered'
+    for call_args in rig.provider.await_args_list[2:]:
+        assert call_args.kwargs['tool_choice']['type'] == 'any'
+        assert 'list_deals' in [t['name'] for t in call_args.kwargs['tools']]
+
+
 @pytest.mark.parametrize("lookup,decision", [
     ({"error": "lookup_failed"}, "failed"),
     ({"locked": True}, "restricted"),

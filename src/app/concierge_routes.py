@@ -1875,7 +1875,14 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
         # receipts and are deliberately outside this typed-proposal fallback.
         correction = ("No reviewable email draft was prepared. Any wording below is text only; "
                       "there is no draft card to approve.")
-        reply = f"{correction}\n\n{reply}"
+        if re.search(r"\b(?:draft|reply|email)\s+(?:is|was|has been)\s+"
+                     r"(?:queued|ready|saved|sent|prepared)\b|"
+                     r"\bI(?:'ve| have)\s+(?:queued|saved|sent|prepared)\s+(?:a |the )?(?:draft|reply|email)\b",
+                     reply, re.I):
+            correction = "No reviewable email draft was prepared. There is no draft card to approve."
+            reply = correction
+        else:
+            reply = f"{correction}\n\n{reply}"
     # Persist the exchange (best-effort) so /app/concierge reloads with it —
     # unless the owner struck it out (tapped the heard words): usage and trace still count.
     if persist and not getattr(ctx, "viewing_as", None):   # View as saves nothing under their name

@@ -2158,6 +2158,10 @@ class BusinessReply(NamedTuple):
 
 
 ANSWER_TOOL_NAME = "answer"
+_ACTION_CONTENT_DESCRIPTION = (
+    "For draft_reply: copy up to 8 exact source excerpts, one per line. "
+    "No labels, quotation marks, paraphrases or conclusions. Use an empty string "
+    "if no additional excerpt is needed. Other actions use their own content rules.")
 
 # A tool result carrying this key ENDS the turn with that line as the reply —
 # no further model round (2026-09-25: a task list's "I'm on all three" was a
@@ -2208,12 +2212,14 @@ def answer_tool(actions: bool = True) -> dict:
                            "the owner untick any before one Confirm.",
             "properties": {"kind": {"type": "string",
                                     "enum": [k for k in BUSINESS_ACTION_KINDS if k]},
-                           **{f: {"type": "string"} for f in _ACTION_FIELDS},
+                           **{f: {"type": "string", **({"description": _ACTION_CONTENT_DESCRIPTION}
+                                  if f == "content" else {})} for f in _ACTION_FIELDS},
                            "items": {"type": "array",
                                      "description": "kind 'bulk' only: one action per record",
                                      "items": {"type": "object",
                                                "properties": {"kind": {"type": "string", "enum": single},
-                                                              **{f: {"type": "string"} for f in _ACTION_FIELDS}},
+                                                              **{f: {"type": "string", **({"description": _ACTION_CONTENT_DESCRIPTION}
+                                                                     if f == "content" else {})} for f in _ACTION_FIELDS}},
                                                "required": ["kind"]}}},
             "required": ["kind"],
         }
@@ -3254,6 +3260,7 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
     nudged = False
     markup_retried = saw_markup = False
     tools_ran = False
+    evidence_corrected = False
     forced = {"type": "tool", "name": ANSWER_TOOL_NAME}
     for i in range(BUSINESS_TOOL_LOOP_MAX):
         if cancelled and cancelled():
@@ -3272,6 +3279,12 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
             round_tools = [answer_tool(actions)]
         elif last:
             choice = forced
+            round_tools = all_tools
+        elif evidence_corrected:
+            # A corrective answer result did not stage the proposed action.
+            # Continue through a lookup or the final answer contract, rather
+            # than accepting prose that can silently lose the pending intent.
+            choice = {"type": "any", "disable_parallel_tool_use": True}
             round_tools = all_tools
         else:
             choice = ({"type": "auto"} if i == 0
@@ -3298,6 +3311,7 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
             if coverage is not None and not _markup_in_reply(reply, links, action):
                 correction = await coverage.review(dict(answer_use.input or {}), totals)
                 if correction is not None:
+                    evidence_corrected = True
                     messages.append({"role": "assistant", "content": msg.content})
                     messages.append({"role": "user", "content": [
                         {"type": "tool_result", "tool_use_id": tu.id,

@@ -173,6 +173,10 @@ def test_prompts_delegate_by_surface():
     assert "call the draft_email tool" in voice and "email agent writes the body" not in voice
     assert "PROPOSING PROPERLY" not in widget
     assert all("COMPLETE email body in draft_text" not in p for p in (typed, voice, widget))
+    fields = concierge.answer_tool()['input_schema']['properties']['action']['properties']
+    for content in (fields['content'], fields['items']['items']['properties']['content']):
+        assert 'exact source excerpts' in content['description']
+        assert 'No labels' in content['description'] and 'paraphrases' in content['description']
 
 
 def test_selected_custom_value_keeps_its_meaning_and_limits():
