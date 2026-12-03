@@ -1,5 +1,20 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Concierge request evidence coverage (3 December 2026; scripted offline evidence)
+
+Work-status turns distinguish invoked tools from matched work detail, missing,
+restricted, failed, partial and ambiguous evidence. One targeted corrective work
+read uses the existing scoped dispatcher and loop budget. Current work, primary
+contact and intended recipient remain distinct; named-person correspondence is
+required for applicable agreement questions. Shared-writer handoffs retain the
+matched recorded blockers, qualified excerpts and existing evidence size bound;
+unsent drafts cannot establish agreements or completed actions. Streaming work
+answers wait for the coverage decision. Existing approval and booking validators
+are retained. Guards: `test_concierge_coverage.py`, `test_concierge_shared_reply.py`,
+and the existing work/permission/booking suites. This verifies enforcement with
+scripted transports, not model classification recall, factual completeness or
+customer-facing quality. See [coverage boundaries](operations/concierge-evidence-coverage.md).
+
 ## Concierge work retrieval (3 December 2026; offline evidence)
 
 `list_deals` searches CRM work by title, stable ID, primary contact, company,

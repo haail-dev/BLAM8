@@ -70,6 +70,10 @@ try{
    };`});
  if(area.startsWith('recovery_')){
    await until('document.readyState==="complete" && !!window.Blam8GuidedSetup');
+   const draftFailed='document.querySelector(".guided-status")?.textContent.includes("saved conversation could not be checked")';
+   // Reloading during the response body triggers device sync's lost-receipt
+   // retry. This scenario exercises a received rejection on each document.
+   if(area==='recovery_draft_failure')await until(draftFailed);
    await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
      localStorage.setItem('blam8-theme',${JSON.stringify(theme)});
      window.recoveryFrames=[];
@@ -82,6 +86,8 @@ try{
        if(recoveryFrames.length<500)requestAnimationFrame(sample);
      }requestAnimationFrame(sample);`});
    await cdp('Page.reload',{ignoreCache:true});
+   // Page.reload can return while the old document still satisfies active().
+   await until('!!window.recoveryFrames');
    if(area==='recovery_loading_failure'){
      await until('document.querySelector("[data-guide-loading-note]")?.textContent.includes("could not be loaded")');
    }else{
@@ -100,7 +106,7 @@ try{
    }
    await shot('00-recovered-first-paint');
    if(area==='recovery_draft_failure'){
-     await until('document.querySelector(".guided-status")?.textContent.includes("saved conversation could not be checked")');
+     await until(draftFailed);
      assert(!await evaluate('document.querySelector(".guided-suggestions-loading")'));
      await shot('01-visible-draft-failure');
      return;

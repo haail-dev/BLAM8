@@ -101,7 +101,9 @@ def test_answer_tool_shape_matches_the_structured_output_subset():
     t = concierge.answer_tool(actions=True)
     walk(t["input_schema"])
     assert t["name"] == "answer"
-    assert t["input_schema"]["required"] == ["reply"]
+    # Explicit turn classification is compact; unrelated requests use "".
+    assert t["input_schema"]["required"] == ["reply", "work"]
+    assert t["input_schema"]["properties"]["work"]["type"] == "string"
     assert t["input_schema"]["properties"]["action"]["required"] == ["kind"]
     # questions-only surface: no action property at all
     assert "action" not in concierge.answer_tool(actions=False)["input_schema"]["properties"]

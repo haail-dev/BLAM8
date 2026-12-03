@@ -295,3 +295,10 @@ content/definition fingerprints. The system prompts, other tools, model settings
 business outcomes and vocabulary debt are unchanged. Ten affected render records
 were updated; the fixed-prefix budget remains 14,000 estimated tokens. The
 external Phase 1 report retains the full inputs and structural diff.
+# Request-specific work evidence (Phase 2)
+
+Ten Concierge caller snapshots intentionally add the owner-anchored `work`
+identity field and replace the existing work-evidence clause with exact-detail
+guidance. Complete baseline/candidate structures were compared recursively;
+no other text, caller inputs, outcome records or vocabulary debt changed.
+Scripted snapshots verify the contract, not independent model reasoning.

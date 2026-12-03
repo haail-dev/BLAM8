@@ -500,6 +500,10 @@ async def _run_split(t: dict, *, tenant: dict, tenant_id: str, user_id: str | No
     today = datetime.now(ZoneInfo("Europe/London")).strftime("%A %d %B %Y (%Y-%m-%d)")
     tools = concierge_data.tools_for(full_qa, member)
     detail: dict = {"loop": "split", "verdict": None, "retries": 0}
+    # A reviewer retry is still the same task request: fresh evidence, one
+    # shared automatic-retrieval allowance across both worker attempts.
+    from app.concierge_coverage import Coverage
+    correction_allowance = {"used": False}
 
     def worker_executor(trail: task_loop.Trail):
         async def _executor(name: str, args: dict) -> dict:
@@ -536,6 +540,7 @@ async def _run_split(t: dict, *, tenant: dict, tenant_id: str, user_id: str | No
                 instruction, [], tools=tools, tool_executor=worker_executor(trail),
                 business_name=business, today=today, full_qa=full_qa, tenant_id=tenant_id,
                 actions=True, question_note=note, model=settings.anthropic_worker_model,
+                coverage=Coverage(instruction, correction_allowance=correction_allowance),
                 drafting=ReplyHandoff(None, member))
             usage.record_anthropic(tenant_id, result.model, result.usage,
                                    operation="concierge_task", module="concierge")

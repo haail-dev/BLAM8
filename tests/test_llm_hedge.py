@@ -111,7 +111,10 @@ def test_an_answer_without_an_action_writes_no_empty_action():
     # of 27 blank fields. The action is optional; present, its fields are required.
     from app import concierge
     schema = concierge.BUSINESS_SCHEMA
-    assert schema["required"] == ["reply", "links", "action"]   # tiny now: kind "" + fields "{}" when idle
+    # Work scope is explicit; an unrelated turn declares "". The action still
+    # uses only kind "" + fields "{}" when idle, not a blank-field skeleton.
+    assert schema["required"] == ["reply", "links", "action", "work"]
+    assert schema["properties"]["work"]["type"] == "string"
     action = schema["properties"]["action"]
     # kind + ONE fields string (only the fields that kind uses) — not 27 properties
     assert action["required"] == ["kind", "fields"] and set(action["properties"]) == {"kind", "fields"}
