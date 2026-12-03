@@ -7677,6 +7677,67 @@ def crm_list_deals(tenant_id: str, contact_id: str | None = None,
     return q.execute().data or []
 
 
+def crm_search_deals(tenant_id: str, *, query: str | None = None,
+                     deal_id: str | None = None, contact: str | None = None,
+                     contact_id: str | None = None, company: str | None = None,
+                     company_id: str | None = None, stage: str | None = None,
+                     status: str = "open", inactive_before: str | None = None,
+                     limit: int = 20, offset: int = 0,
+                     client: Client | None = None) -> tuple[list[dict], int | None]:
+    """Bounded work search: filter the relation before paging, never a local inventory.
+
+    Text is literal, case-insensitive ordered terms. Exact IDs and relationship
+    filters are conjunctive. Embedded tenant predicates also protect callers
+    using a server client from malformed cross-tenant foreign-key associations.
+    Exact count makes server-side response caps visible to the caller.
+    """
+    def like(text):
+        return "%" + "%".join(word.replace("\\", "\\\\").replace("%", "\\%")
+                               .replace("_", "\\_") for word in text.split()) + "%"
+
+    def quoted(value):
+        # PostgREST logic values must quote commas, parentheses, quotes and slashes.
+        return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+    stage_join = "!inner" if stage else ""
+    contact_join = "!inner" if contact else ""
+    company_join = "!inner" if company else ""
+    columns = "id,title,status,value_estimate,currency,opened_at,closed_at,created_at,updated_at"
+    if deal_id:
+        columns += ",custom_data"
+    q = ((client or db()).table("crm_deals")
+         .select(columns + f",crm_stages{stage_join}(id,name,stage_type),"
+                 f"crm_contacts{contact_join}(id,name,email),crm_companies{company_join}(id,name,domain)",
+                 count="exact")
+         .eq("tenant_id", tenant_id)
+         .eq("crm_stages.tenant_id", tenant_id)
+         .eq("crm_contacts.tenant_id", tenant_id)
+         .eq("crm_companies.tenant_id", tenant_id))
+    for column, value in (("id", deal_id), ("primary_contact_id", contact_id),
+                          ("company_id", company_id)):
+        if value:
+            q = q.eq(column, value)
+    if status != "all":
+        q = q.eq("status", status)
+    if query:
+        q = q.ilike("title", like(query))
+    if stage:
+        q = q.ilike("crm_stages.name", like(stage))
+    if company:
+        q = q.ilike("crm_companies.name", like(company))
+    if contact:
+        value = quoted(like(contact))
+        q = q.or_(f"name.ilike.{value},email.ilike.{value}", reference_table="crm_contacts")
+    if inactive_before:
+        # Preserve the old updated/opened/created fallback, now BEFORE the limit.
+        q = q.or_(f"updated_at.lte.{inactive_before},"
+                  f"and(updated_at.is.null,opened_at.lte.{inactive_before}),"
+                  f"and(updated_at.is.null,opened_at.is.null,created_at.lte.{inactive_before})")
+    res = (q.order("status").order("opened_at", desc=True).order("id")
+           .range(offset, offset + limit - 1).execute())
+    return res.data or [], res.count
+
+
 def crm_get_deal(deal_id: str, tenant_id: str, client: Client | None = None) -> dict | None:
     res = (
         (client or db()).table("crm_deals")

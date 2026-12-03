@@ -261,6 +261,7 @@ class World:
             "shop_list_products": [],
             "get_invoice_settings": {}, "crm_open_promises": [], "job_party_memberships": [],
             "list_job_parties": [], "crm_activities_for_contact": [], "crm_list_deals": [],
+            "crm_search_deals": ([], 0),
             "list_requirement_instances": [], "crm_list_field_definitions": [],
             "crm_contact_by_email": None, "crm_contact_by_phone": None,
             "crm_get_or_create_contact": {"id": "contact-a", "email": EMAIL["from_address"]},

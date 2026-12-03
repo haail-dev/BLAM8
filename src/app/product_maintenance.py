@@ -23,6 +23,9 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/concierge_work.py': 'owner.assistant',
+    'src/app/concierge_discovery.py': 'owner.assistant',
+    'docs/operations/concierge-work-retrieval.md': 'owner.assistant',
     'src/app/guards.py': 'owner.assistant',
     'src/app/telephone_routes.py': 'owner.assistant',
     'src/app/telephone_live_routes.py': 'owner.assistant',

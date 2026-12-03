@@ -1,4 +1,4 @@
 {
-  "sha256": "4331325e8f84ee34df1150266c10e4e9f88d654de521200c00ac1b0cd3dcfbcc",
+  "sha256": "e9d445b9f94cfd9d1b2e75b875d1a99816cfc9d74a39a53283c520713738582e",
   "excerpt": "[{\"messages\":[{\"content\":\"Review the diary\",\"role\":\"user\"}],\"operation\":\"concierge_business\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties\":false,\""
 }

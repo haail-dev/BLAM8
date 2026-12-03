@@ -45,6 +45,7 @@ class EvidenceWorld:
         monkeypatch.setattr(db, "crm_contacts_by_known_name", self.contacts_for)
         monkeypatch.setattr(db, "crm_contacts_by_dependant_name", self.related)
         monkeypatch.setattr(db, "crm_list_deals", self.deals)
+        monkeypatch.setattr(db, "crm_search_deals", self.search_deals)
         monkeypatch.setattr(db, "search_email_log", self.search_mail)
         monkeypatch.setattr(db, "get_conversation", self.conversation)
         monkeypatch.setattr(db, "crm_activities_for_contact", self.activities)
@@ -99,6 +100,18 @@ class EvidenceWorld:
     def deals(self, tenant, client=None):
         self.guard(tenant, client)
         return deepcopy(self.work)
+
+    def search_deals(self, tenant, *, client=None, status="open", query=None,
+                     stage=None, limit=20, offset=0, **filters):
+        """In-memory response seam; SQL filtering is proved in database tests."""
+        self.guard(tenant, client)
+        assert not filters, filters
+        rows = [r for r in self.work if status == "all" or r["status"] == status]
+        if query:
+            rows = [r for r in rows if query.lower() in r["title"].lower()]
+        if stage:
+            rows = [r for r in rows if stage.lower() in r["crm_stages"]["name"].lower()]
+        return deepcopy(rows[offset:offset+limit]), len(rows)
 
     def search_mail(self, tenant, q=None, contact=None, status=None, limit=50, client=None, **kw):
         self.guard(tenant, client)

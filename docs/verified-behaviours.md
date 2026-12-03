@@ -1,5 +1,19 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Concierge work retrieval (3 December 2026; offline evidence)
+
+`list_deals` searches CRM work by title, stable ID, primary contact, company,
+stage and operational status before applying its result limit. Older matching
+work survives inventories above 1,000 records. Exact-ID inspection exposes
+permitted custom fields and explicitly linked activity; primary work contact
+does not establish the intended reply recipient or disclosure permission.
+Empty, failed, restricted and bounded lookups remain distinguishable.
+Guards: `test_concierge_work_search.py`, `test_concierge_work_search_database.py`,
+`test_concierge_work_evidence.py`. The database tests use disposable PostgreSQL
+with a narrow SDK transport adapter, not a running PostgREST server. Scripted
+orchestration verifies evidence delivery, not autonomous model tool choice or
+factual completeness. See [the retrieval contract](operations/concierge-work-retrieval.md).
+
 ## Onboarding save recovery (30 November 2026; local evidence)
 
 Cleared setup cards continue above retained history under the existing transaction
