@@ -1757,6 +1757,19 @@ def tool_detail(args: dict) -> str:
     return ""
 
 
+def _requests_email_draft(question: str) -> bool:
+    """Recognise explicit typed drafting requests, not questions about drafts.
+
+    This narrow fallback only explains a missing review artifact. It neither
+    infers an action nor retries one; other drafting surfaces own their receipts.
+    """
+    return bool(re.match(
+        r"^\s*(?:(?:please|can you|could you|would you|will you)\s+)*"
+        r"(?:(?:draft|compose|prepare|write)\s+(?:(?:me|us)\s+)?"
+        r"(?:(?:a|an|the)\s+)?(?:email|reply|response)\b|write\s+back\b)",
+        question or "", re.I))
+
+
 def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
                          tools_called: list, t0: float,
                          full_qa: bool, scheduling_on: bool,
@@ -1847,6 +1860,16 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
             trace.emit(ctx.tenant_id, "concierge_propose", outcome="error",
                        user_id=ctx.user_id,
                        detail={"kind": str((result.action or {}).get("kind") or "")[:40]})
+    if (origin == "typed" and persist and actions and not tasks
+            and not getattr(ctx, "viewing_as", None) and not proposal and not correction
+            and _requests_email_draft(question)):
+        # A model can write useful email prose with action=None. The completed
+        # turn knows there is no card; keep the prose but name that boundary
+        # before displaying and saving it. Native voice drafts have their own
+        # receipts and are deliberately outside this typed-proposal fallback.
+        correction = ("No reviewable email draft was prepared. Any wording below is text only; "
+                      "there is no draft card to approve.")
+        reply = f"{correction}\n\n{reply}"
     # Persist the exchange (best-effort) so /app/concierge reloads with it —
     # unless the owner struck it out (tapped the heard words): usage and trace still count.
     if persist and not getattr(ctx, "viewing_as", None):   # View as saves nothing under their name
