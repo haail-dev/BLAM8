@@ -66,5 +66,6 @@ jobs:
           npm ci --ignore-scripts
           npm run build:css
       # Includes tests/speech (fake models, no downloads). No separate repeat needed.
+      # Prioritise changed tests and stop on the first PR failure. Main collects all failures.
       - name: Full offline suite
-        run: python tests/run_offline.py tests -q --tb=short --disable-warnings --basetemp=.cache/pytest-full
+        run: python tests/run_offline.py tests -q --tb=short --disable-warnings --basetemp=.cache/pytest-full ${{ github.event_name == 'pull_request' && '-x -p tests.pr_test_order' || '' }}
