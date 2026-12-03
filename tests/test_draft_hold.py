@@ -170,6 +170,7 @@ def test_a_broken_config_write_still_lets_signup_finish(finishing_owner, monkeyp
     assert attempts == [("t1", {"draft_hold": True})]
 
 
+def test_a_brand_new_tenant_is_born_held(monkeypatch):
     """Julius 2026-09-02: the hold starts at tenant CREATION, not wizard
     finish — mail arriving mid-wizard (or after an abandoned wizard) must be
     held too. The finish-step stamp stays as belt-and-braces."""
