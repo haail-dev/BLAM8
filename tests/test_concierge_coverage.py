@@ -140,6 +140,37 @@ def test_unrelated_search_cannot_supply_a_declared_work_identity():
     assert gate.assess() == 'identity_missing'
 
 
+@pytest.mark.parametrize("complete,second,expected", [
+    (True, False, "covered"), (False, False, "partial"), (True, True, "ambiguous"),
+])
+def test_detail_reference_preserves_search_scope_after_id_lookup(complete, second, expected):
+    gate = coverage.Coverage(QUESTION)
+    gate.evidence = concierge_reply.Evidence()
+    summary = {k: v for k, v in ROW.items() if k != "recorded_fields"}
+    rows = [summary] + ([dict(summary, deal_id=OTHER)] if second else [])
+    gate.record("list_deals", {"query": "Harbour catalogue"}, result(*rows, complete=complete))
+    gate.record("list_deals", {"deal_id": ID}, result(ROW))
+    ref = gate.evidence.record("list_deals", result(ROW))["draft_refs"]["deals[0]"]
+    action = {"kind": "draft_reply", "content": ref}
+    out = gate.apply(concierge.BusinessReply("Review it.", [], action, {}, "scripted"))
+    assert gate.work == "Harbour catalogue"
+    assert gate.assess() == expected
+    assert bool(out.action) == (expected == "covered")
+
+
+def test_automatic_detail_result_issues_refs_without_polluting_coverage():
+    gate = coverage.Coverage(QUESTION)
+    gate.evidence = concierge_reply.Evidence()
+    gate.declare("Harbour catalogue")
+    gate.remaining = 1
+    gate.record("list_deals", {"query": gate.work}, result({k:v for k,v in ROW.items() if k != "recorded_fields"}))
+    gate.bind(AsyncMock(return_value=result(ROW)))
+    out = asyncio.run(gate.correct())
+    ref = out["result"]["draft_refs"]["deals[0]"]
+    assert gate.evidence.select(ref)[0]["work"] == ROW
+    assert "draft_refs" not in json.dumps(gate.reads)
+
+
 def test_correction_still_allows_another_lookup_before_answer(rig):
     summary = {k: v for k, v in ROW.items() if k not in {"recorded_fields", "activities"}}
     out = rig.run([response(call('list_deals', query='Harbour catalogue')), answer(),
@@ -241,13 +272,14 @@ def test_wrong_work_and_unrelated_support_cannot_enter_writer():
 
 def test_offer_stays_qualified_and_unsent_draft_is_not_agreement():
     reads = concierge_reply.Evidence()
-    reads.record("get_conversation", {"contact": "emery@example.test", "messages": [
+    shown = reads.record("get_conversation", {"contact": "emery@example.test", "messages": [
         {"subject": "Harbour catalogue", "customer_wrote": "We can offer Friday provided the artwork arrives. Nothing is confirmed.",
          "agent_reply": "Friday is confirmed.", "reply_status": "pending"}]})
-    fact = reads.select("offer Friday")
+    assert "messages[0].agent_reply" not in shown["draft_refs"]
+    fact = reads.select(shown["draft_refs"]["messages[0].customer_wrote"])
     assert fact[0]["value"].endswith("Nothing is confirmed.")
     from app.concierge_actions import ActionError
-    with pytest.raises(ActionError, match="unsent draft"):
+    with pytest.raises(ActionError, match="reference"):
         reads.select("Friday is confirmed.")
 
 

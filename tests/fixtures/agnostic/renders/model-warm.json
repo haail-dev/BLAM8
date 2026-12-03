@@ -1,4 +1,4 @@
 {
-  "sha256": "1a15104b5bbeb501792a340bee9f3137a7f03315f61fd202ade1309526c7e809",
+  "sha256": "4b647494ceb76fed6ca04e693da7bb1481ab106efcb590cc9a6bfbe1ee323d72",
   "excerpt": "[{\"messages\":[{\"content\":\"ok\",\"role\":\"user\"}],\"operation\":\"concierge_warm\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties\":false,\"properties\":{\"acti"
 }

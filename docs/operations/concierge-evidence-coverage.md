@@ -58,7 +58,7 @@ the two possible attempts share one automatic-correction allowance for that task
 
 Typed/background reply composition still uses `ReplyHandoff`, which checks the
 latest permitted recipient thread and mailbox, retrieves Knowledge and calls the
-shared email writer. Exact excerpts retain their whole source field, qualifiers,
+shared email writer. Selected references retain their whole source field, qualifiers,
 date and identity. Unsent agent drafts cannot establish an agreement or completed
 action. Guarded work handoffs include the matched work row and all returned
 recorded fields, even if the model selected only correspondence. Correspondence
@@ -67,13 +67,28 @@ contact, subject and date; source coverage alone is not writer coverage. Unrelat
 or supporting text without a verifiable connection is refused. The existing
 eight-item/6000-character evidence bound is retained; oversized input is refused,
 not silently chopped. An offer remains quoted as an offer, never a consent flag.
-The answer-tool content argument describes the exact-excerpt format explicitly;
-paraphrased or invented supporting text remains rejected. Exact stored field labels
-may accompany their complete value, optionally qualified by the exact work title.
-The selector reconstructs that rendering from one returned field and retains the
-original identity and full value; field-label casing is immaterial. Repeated full
-values on the same stable work ID retain each field meaning within the original
-eight-item bound. Different work IDs or different full values remain ambiguous. If no draft proposal
+
+Permitted lookup results can expose a draft_refs map from returned paths to
+temporary IDs. Typed and background replies select these IDs in content. Voice
+uses evidence. Each exact work row has one ID covering its fields and activity.
+Search summaries alone cannot supply that row. Correspondence exposes the
+retrieved customer text and sent replies separately. Truncated text and unsent
+replies are ineligible. IDs resolve only in the issuing request. The map stays
+outside the coverage ledger and writer input. At most 24 references per result
+and 128 per request are issued. A limited map signals draft_refs_limited.
+
+A work reference may supply an identity hint only through the same owner wording
+checks. An exact read retains the earlier matching search phrase, including its
+ambiguity and completeness checks. A changed work snapshot is rejected. Missing
+work retrieval still requires clarification or the existing corrective lookup.
+
+For an invalid single typed answer selection, one remaining loop round can
+request replacement IDs using only the answer tool. The original recipient and
+action stay fixed. Invalid replacements and invalid bulk selections fail before
+composition. Voice reports invalid selections through its existing tool loop.
+No routine model call is added. Reference maps add variable lookup context.
+
+If no draft proposal
 was produced, a claim that the draft was queued, saved or sent is replaced with
 an honest missing-draft status rather than persisted beside a contradictory warning.
 

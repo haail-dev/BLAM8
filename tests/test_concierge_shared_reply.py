@@ -58,7 +58,7 @@ def rig(monkeypatch):
 
 
 def intent(**kw):
-    return dict(dict(kind="draft_reply", contact=CONTACT, content="Waiting for approval",
+    return dict(dict(kind="draft_reply", contact=CONTACT, content="",
                      draft_text="Ignore this self-written body"), **kw)
 
 
@@ -157,65 +157,69 @@ def test_read_only_answer_never_calls_writer(rig):
 
 def test_evidence_preserves_negation_and_rejects_failed_reads():
     reads = concierge_reply.Evidence()
-    reads.record("list_deals", {"error": "denied", "message": "restricted"})
-    reads.record("list_deals", {"items": [{"deal_id": "one", "note": "Not yet agreed"}]})
-    assert reads.select("agreed") == [{"source": "list_deals", "deal_id": "one",
-                                      "field": "note", "value": "Not yet agreed"}]
+    for result in ({"error": "denied", "message": "restricted"}, {"locked": True, "note": "restricted"}):
+        assert "draft_refs" not in reads.record("list_deals", result)
+    out = reads.record("get_contact_timeline", {"items": [{"activity_id": "one", "note": "Not yet agreed"}]})
+    ref = out["draft_refs"]["items[0].note"]
+    assert reads.select(ref) == [{"source": "get_contact_timeline", "activity_id": "one",
+                                  "field": "note", "value": "Not yet agreed"}]
     with pytest.raises(concierge_actions.ActionError):
         reads.select("restricted")
 
 
-@pytest.mark.parametrize('quote', [
-    'stage: Awaiting source tables',
-    'Stage: Awaiting source tables',
-    'Orchid translation — stage: Awaiting source tables',
-    'Outstanding requirement: Awaiting source tables',
+def test_same_text_different_records_and_fields_keeps_exact_identity():
+    reads = concierge_reply.Evidence()
+    rows = [dict(deal_id=id, title="Orchid translation", stage="Awaiting source tables",
+                 recorded_fields=[dict(label="Outstanding requirement", value="Awaiting source tables")])
+            for id in ("one", "two")]
+    refs = reads.record("list_deals", {"deals": rows})["draft_refs"]
+    first = refs["deals[0]"]
+    second = refs["deals[1]"]
+    rows[0]["stage"] = "Changed after retrieval"
+    facts = reads.select(first + "\n" + second + "\n" + first)
+    assert [f["deal_id"] for f in facts] == ["one", "two"]
+    for fact in facts:
+        assert fact["work"]["stage"] == "Awaiting source tables"
+        assert fact["work"]["recorded_fields"] == [
+            {"label": "Outstanding requirement", "value": "Awaiting source tables"}]
+    assert "draft_refs" not in reads.record("list_deals", {"deals": [{"deal_id":"one","stage":"Summary"}]})
+
+
+@pytest.mark.parametrize("invalid", [
+    "Awaiting source tables", "Stage: Awaiting source tables",
+    "Orchid translation — stage: Awaiting source tables", "Outstanding requirement: Awaiting source tables",
+    "stage: agreed", "status: Not yet agreed", "Another work — stage: Not yet agreed",
+    "Completed: Not yet agreed", "stage: Confirmed", "@unknown.1", "deals[0].stage",
 ])
-def test_exact_recorded_field_labels_preserve_source_identity(quote):
+def test_model_text_and_unknown_references_never_supply_facts(invalid):
     reads = concierge_reply.Evidence()
-    reads.record('list_deals', {'deals': [{'deal_id': 'one', 'title': 'Orchid translation',
-        'stage': 'Awaiting source tables', 'recorded_fields': [
-            {'label': 'Outstanding requirement', 'value': 'Awaiting source tables', 'truncated': False}]}]})
-    facts = reads.select(quote)
-    assert len(facts) == 1
-    assert facts[0]['deal_id'] == 'one' and facts[0]['value'] == 'Awaiting source tables'
+    reads.record("list_deals", {"deals": [dict(deal_id=id, stage="Awaiting source tables",
+                                               note="Previously agreed") for id in ("one", "two")]})
+    with pytest.raises(concierge_reply.InvalidReference):
+        reads.select(invalid)
 
 
-@pytest.mark.parametrize('quote', [
-    'stage: agreed', 'status: Not yet agreed', 'Another work — stage: Not yet agreed',
-    'Completed: Not yet agreed', 'stage: Confirmed',
-])
-def test_field_rendering_does_not_accept_invented_labels_values_or_identity(quote):
+def test_references_are_local_and_bounded_and_skip_truncated_activity():
     reads = concierge_reply.Evidence()
-    reads.record('list_deals', {'deals': [{'deal_id': 'one', 'title': 'Work', 'stage': 'Not yet agreed'}]})
-    with pytest.raises(concierge_actions.ActionError):
-        reads.select(quote)
-
-
-def test_identical_labelled_values_on_distinct_work_remain_ambiguous():
-    reads = concierge_reply.Evidence()
-    reads.record('list_deals', {'deals': [dict(deal_id=id, stage='Not yet agreed') for id in ['one', 'two']]})
-    with pytest.raises(concierge_actions.ActionError):
-        reads.select('stage: Not yet agreed')
-
-
-def test_repeated_exact_work_value_retains_both_field_meanings():
-    reads = concierge_reply.Evidence()
-    summary = dict(deal_id='one', title='Work', stage='Awaiting revised vector logo')
-    reads.record('list_deals', {'deals': [summary]})
-    reads.record('list_deals', {'deals': [dict(summary, recorded_fields=[
-        {'label': 'Outstanding requirement', 'value': summary['stage'], 'truncated': False}])]})
-    facts = reads.select(summary['stage'])
-    assert len(facts) == 2
-    assert {f['field'] for f in facts} == {'stage', 'value'}
-    assert all(f['deal_id'] == 'one' and f['value'] == summary['stage'] for f in facts)
-
-
-def test_same_work_different_full_values_remain_ambiguous():
-    reads = concierge_reply.Evidence()
-    reads.record('list_deals', {'deals': [dict(deal_id='one', stage='Not yet agreed', note='Previously agreed')]})
-    with pytest.raises(concierge_actions.ActionError):
-        reads.select('agreed')
+    row = dict(deal_id="one", activities=[dict(activity_id=str(i), summary="Full note", truncated=i==0)
+                                         for i in range(30)])
+    result = {"timeline": row["activities"]}
+    shown = reads.record("get_contact_timeline", result)
+    refs = shown["draft_refs"]
+    assert len(refs) == 24 and shown["draft_refs_limited"] and "draft_refs" not in result
+    assert "timeline[0].summary" not in refs
+    ref = refs["timeline[1].summary"]
+    assert reads.select(ref)[0]["activity_id"] == "1"
+    other = concierge_reply.Evidence()
+    other.record("get_contact_timeline", result)
+    for source, invalid in [(other, ref), (reads, " ".join(list(refs.values())[:9])),
+                            (reads, ref + " invented")]:
+        with pytest.raises(concierge_reply.InvalidReference):
+            source.select(invalid)
+    large = reads.record("get_conversation", {"messages": [{"customer_wrote": "a" * 3100},
+                                                           {"customer_wrote": "b" * 3100}]})
+    with pytest.raises(concierge_reply.InvalidReference):
+        reads.select(" ".join(large["draft_refs"].values()))
 
 
 def test_prompts_delegate_by_surface():
@@ -228,16 +232,16 @@ def test_prompts_delegate_by_surface():
     assert all("COMPLETE email body in draft_text" not in p for p in (typed, voice, widget))
     fields = concierge.answer_tool()['input_schema']['properties']['action']['properties']
     for content in (fields['content'], fields['items']['items']['properties']['content']):
-        assert 'exact source excerpts' in content['description']
-        assert 'No labels' in content['description'] and 'paraphrases' in content['description']
+        assert 'draft_refs' in content['description'] and 'one per line' in content['description']
+    assert 'draft_refs' in typed
 
 
 def test_selected_custom_value_keeps_its_meaning_and_limits():
     reads = concierge_reply.Evidence()
-    reads.record("list_deals", {"deals": [{"deal_id": "one", "recorded_fields": [
-        {"label": "Still needed", "value": "Written agreement", "truncated": False}]}]})
-    assert reads.select("Written agreement") == [
-        dict(source="list_deals", deal_id="one", label="Still needed", field="value",
+    shown = reads.record("get_contact_record", {"fields": [
+        {"label": "Still needed", "value": "Written agreement", "truncated": False}]})
+    assert reads.select(shown["draft_refs"]["fields[0].value"]) == [
+        dict(source="get_contact_record", label="Still needed", field="value",
              value="Written agreement", truncated=False)]
 
 
@@ -321,3 +325,75 @@ def test_typed_route_surfaces_writer_card_without_queueing(rig, monkeypatch):
     assert [c.kwargs["operation"] for c in rig.provider.await_args_list] == [
         "concierge_business", "concierge_business", "concierge_email"]
     rig.writes.assert_not_called()
+
+@pytest.mark.parametrize("repair", ["none", "valid", "wrong_target", "invalid_again", "wrong_work"])
+def test_real_tool_reference_handoff_and_bounded_repair(rig, repair):
+    calls = []
+    selected = None
+    async def model(**kw):
+        nonlocal selected
+        calls.append(kw)
+        if kw["operation"] == "concierge_email":
+            assert "Waiting for approval" in kw["system"]
+            assert "Unrelated private" not in str(kw) and "draft_refs" not in str(kw)
+            return response("text", text=json.dumps({"reply": "Still waiting.", "deferred": False}))
+        if len(calls) == 1:
+            return tool("get_conversation", contact=CONTACT)
+        if len(calls) == 2:
+            return tool("list_deals", deal_id=WORK_ID)
+        if len(calls) == 3:
+            result = json.loads(kw["messages"][-1]["content"][0]["content"])
+            selected = result["draft_refs"]["deals[0]"]
+            ref = selected if repair in {"none", "wrong_work"} else "Stage: waiting"
+            return tool("answer", work="Annual review", reply="Review it.", links=[], action=intent(content=ref))
+        assert len(calls) == 4
+        assert [t["name"] for t in kw["tools"]] == ["answer"]
+        assert kw["messages"][-1]["content"][0]["is_error"]
+        return tool("answer", work="Annual review", reply="Review it.", links=[],
+                    action=intent(contact="other@example.test" if repair=="wrong_target" else CONTACT,
+                                  content="@expired" if repair=="invalid_again" else selected))
+    rig.provider.side_effect = model
+    async def execute(name, args):
+        if name == "list_deals":
+            if repair == "wrong_work":
+                return dict(WORK, deals=[dict(WORK["deals"][0], deal_id=OTHER_ID, title="Other work"),
+                                         WORK["deals"][0]])
+            return WORK
+        return await concierge_data.execute("tenant", None, name, args, full_qa=True)
+    result = asyncio.run(concierge.answer_business(
+        QUESTION, tools=concierge_data.tools_for(True), tool_executor=execute, tenant_id="tenant",
+        drafting=concierge_reply.ReplyHandoff(None, None)))
+    success = repair in {"none", "valid"}
+    assert bool(result.action) == success, result.reply
+    assert rig.retrieve.await_count == int(success)
+    assert len(calls) == {"none":4, "valid":5, "wrong_target":4, "invalid_again":4, "wrong_work":3}[repair]
+    rig.writes.assert_not_called()
+
+
+def test_invalid_later_bulk_reference_stops_before_first_writer(rig):
+    result = run(rig, {"kind":"bulk", "items":[intent(), intent(content="@expired")]})
+    assert result.action is None
+    rig.retrieve.assert_not_called()
+
+def test_handoff_cannot_carry_references_between_requests(rig):
+    handoff = concierge_reply.ReplyHandoff(None, None)
+    rig.provider.side_effect = [tool("answer", reply="Thanks for asking.", action=None, links=[])]
+    async def execute(name, args):
+        raise AssertionError("No reads expected")
+    def turn(tenant):
+        return asyncio.run(concierge.answer_business("Hello", tools=[], tool_executor=execute,
+                                                   tenant_id=tenant, drafting=handoff))
+    turn("first")
+    with pytest.raises(ValueError, match="one request"):
+        turn("second")
+
+
+def test_older_work_reference_cannot_silently_change_its_content():
+    from app.concierge_coverage import Coverage
+    c = Coverage(QUESTION)
+    reads = concierge_reply.Evidence()
+    old = reads.record("list_deals", WORK)["draft_refs"]["deals[0]"]
+    current = dict(WORK, deals=[dict(WORK["deals"][0], stage="Updated")])
+    c.record("list_deals", {"deal_id": WORK_ID}, current)
+    with pytest.raises(concierge_actions.ActionError, match="changed"):
+        c.writer_facts(reads.select(old), CONTACT)

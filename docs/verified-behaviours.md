@@ -6,9 +6,10 @@ Work-status turns distinguish invoked tools from matched work detail, missing,
 restricted, failed, partial and ambiguous evidence. One targeted corrective work
 read uses the existing scoped dispatcher and loop budget. Current work, primary
 contact and intended recipient remain distinct; named-person correspondence is
-required for applicable agreement questions. Shared-writer handoffs retain the
-matched recorded blockers, qualified excerpts and existing evidence size bound;
-unsent drafts cannot establish agreements or completed actions. Streaming work
+required for applicable agreement questions. Concierge selects additional evidence
+by temporary references to this request's permitted reads. The writer receives
+the matched work record and original fields within the existing size bound.
+Unsent drafts cannot establish agreements or completed actions. Streaming work
 answers wait for the coverage decision. Existing approval and booking validators
 are retained. Guards: `test_concierge_coverage.py`, `test_concierge_shared_reply.py`,
 and the existing work/permission/booking suites. This verifies enforcement with

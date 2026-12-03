@@ -3535,6 +3535,7 @@ async def voice_chat(body: VoiceChatRequest,
     evidence = concierge_reply.Evidence()
     from app.concierge_coverage import Coverage
     coverage = Coverage(question)
+    coverage.evidence = evidence
     # A task list by voice too (docs/plan-concierge-task-list.md).
     starter = concierge_tasks.Starter(ctx, surface="voice", source_turn=turn_id,
                                       voice_session=body.voice_session or None, question=question)
@@ -3542,7 +3543,7 @@ async def voice_chat(body: VoiceChatRequest,
     async def _executor(name: str, args: dict) -> dict:
         if turn_state.status == "cancelled":
             return {"error": "cancelled", "_final_reply": "Turn cancelled."}
-        if name in {concierge_tasks.TOOL_NAME, concierge_tasks.CONTROL_NAME, concierge_draft.TOOL_NAME, concierge_draft.SHOW_TOOL_NAME}:
+        if name in {concierge_tasks.TOOL_NAME, concierge_tasks.CONTROL_NAME, concierge_draft.SHOW_TOOL_NAME}:
             # These helpers write internally, sometimes after awaiting a model.
             # Once entered, a discard must truthfully report too_late.
             voice_turn_state.commit(turn_state, name)
@@ -3562,11 +3563,15 @@ async def voice_chat(body: VoiceChatRequest,
             try:
                 facts = evidence.select(args.get("evidence"))
                 facts = coverage.writer_facts(facts, args.get("contact"))
+                voice_turn_state.commit(turn_state, name)
                 coverage.writer_started("passed_to_voice_draft_path")
                 result, card = await concierge_draft.draft(
                     ctx, args, member=asker, spoken_ms=spoken_ms,
                     **({"reply_evidence": facts} if facts else {}),
                     known_addresses=drafted.setdefault("seen", set()))
+            except concierge_reply.InvalidReference:
+                return {"error": "invalid_evidence", "message": "No draft was prepared. Use only relevant "
+                        "draft_refs IDs from this turn, one per line, or ask for clarification."}
             except concierge_actions.ActionError as exc:
                 return {"error": "draft_failed", "message": str(exc)}
             except Exception:
@@ -3594,7 +3599,6 @@ async def voice_chat(body: VoiceChatRequest,
             return result
         out = await concierge_data.execute(ctx.tenant_id, ctx.client, name, args,
                                            full_qa=full_qa, member=asker, user_id=ctx.user_id)
-        evidence.record(name, out)
         drafted.setdefault("seen", set()).update(concierge_draft.addresses_in(out))
         # What the lookup FOUND rides on its trail line, so the next turn can
         # reuse it (test run 4.2b, 24 Sep: "yes, anyway" re-ran the contact
