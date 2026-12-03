@@ -89,7 +89,9 @@ def _details(tenant_id, client, row, member):
         fields.append({"key": str(key)[:100], "label": str(definition.get("label") or "")[:200],
                        "value": text[:500] if truncated else value, "truncated": truncated})
     activities = db.crm_activities_for_deal(row["id"], tenant_id, limit=11, client=client)
-    return {"recorded_fields": fields, "fields_bounded": True, "more_visible_fields": omitted,
+    # These existing detail readers have no total count. Absence of an overflow
+    # row cannot prove completeness when the API itself may cap the response.
+    return {"recorded_fields": fields, "fields_bounded": True, "more_visible_fields": True if omitted else None,
             "activities": [{"activity_id": a.get("id"), "type": a.get("activity_type"),
                             "source_id": a.get("source_id"), "contact_id": a.get("contact_id"),
                             "occurred_at": a.get("occurred_at"), "direction": a.get("direction"),
@@ -97,7 +99,7 @@ def _details(tenant_id, client, row, member):
                             "summary": str(a.get("summary") or "")[:400],
                             "truncated": len(str(a.get("subject") or "")) > 200 or len(str(a.get("summary") or "")) > 400}
                            for a in activities[:10]],
-            "activities_bounded": True, "more_activities": len(activities) > 10}
+            "activities_bounded": True, "more_activities": True if len(activities) > 10 else None}
 
 
 def lookup(tenant_id, client, args, member=None):

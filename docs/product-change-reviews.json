@@ -1527,7 +1527,7 @@
       }
     },
     "owner.assistant": {
-      "signature": "83043c0f038a6545f5a5689582954b70645a84404cb9995893f79dabbef98c97",
+      "signature": "a291d03b2bf0bbf547a2fbf76c87998579a5ebe37768c1eefa522fa9d55ec48e",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",

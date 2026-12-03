@@ -90,8 +90,18 @@ def test_exact_detail_preserves_field_permission_and_explicit_links(monkeypatch)
     detail, = result["deals"]
     assert [f["key"] for f in detail["recorded_fields"]] == ["blocker"]
     assert detail["activities"][0]["source_id"] == "synthetic-message"
+    assert detail["more_activities"] is None and detail["more_visible_fields"] is None
     assert detail["contact_id"] == CONTACT and result["scope"]["primary_contact_is_not_recipient"]
     assert len(seen)==1
+
+
+def test_exact_detail_reports_observed_overflow_without_claiming_completeness(monkeypatch):
+    monkeypatch.setattr(db,"crm_search_deals",lambda *a,**k:([row(custom_data={str(i):"value" for i in range(21)})],1))
+    monkeypatch.setattr(db,"crm_list_field_definitions",lambda *a,**k:[{"key":str(i)} for i in range(21)])
+    monkeypatch.setattr(db,"crm_activities_for_deal",lambda *a,**k:[{"id":str(i)} for i in range(11)])
+    detail=execute({"deal_id":WORK})["deals"][0]
+    assert len(detail["recorded_fields"])==20 and detail["more_visible_fields"] is True
+    assert len(detail["activities"])==10 and detail["more_activities"] is True
 
 
 def test_existing_access_gates_apply_before_search_or_exact_detail(monkeypatch):

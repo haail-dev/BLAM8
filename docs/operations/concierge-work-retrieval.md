@@ -40,6 +40,8 @@ custom fields (500-character value bound) and 10 explicitly deal-linked activity
 summaries. Internal and undefined custom keys are omitted. Activity source IDs
 support a separate correspondence lookup; a summary is not the complete enquiry.
 These detail collections are bounded, not a complete history or checklist.
+Their `more_*` flags are true when extra rows were observed, otherwise null
+(unknown): the existing detail readers do not expose a total count.
 
 `total_matches` is the database count before paging; `count` is returned rows.
 `result` distinguishes no matches, matches, multiple matches and an incomplete
