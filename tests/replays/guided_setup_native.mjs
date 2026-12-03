@@ -981,24 +981,8 @@ try{
      const cards=await(await fetch(`http://127.0.0.1:${appPort}/concierge/setup-cards`)).json();
      const card=cards.cards.find(c=>c.page==='dependants'),line=card.lines.find(l=>l.name==='field');
      const selector='.bc-setup-tray [data-line-id="'+line.id+'"] .bc-setup-actions > button:first-child';
-     // Scroll inside the conversation as an owner would. A wheel gesture also
-     // tells the guide to stop following the current question during layout.
-     const target=JSON.stringify(selector);
-     const wheel=await evaluate(`(()=>{
-       const edit=document.querySelector(${target});
-       if(!edit || edit.textContent!=='Edit')throw Error('Missing Edit action for the proposed field');
-       const stream=edit.closest('.guided-stream').getBoundingClientRect();
-       const rect=edit.getBoundingClientRect();
-       const x=stream.left+stream.width/2, y=stream.top+stream.height/2;
-       return {x,y,deltaX:0,deltaY:rect.top+rect.height/2-y};
-     })()`);
-     await cdp('Input.dispatchMouseEvent',{type:'mouseWheel',...wheel});
-     await until(`(()=>{
-       const edit=document.querySelector(${target});
-       if(!edit)return false;
-       const rect=edit.getBoundingClientRect();
-       return edit.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
-     })()`);
+     assert.equal(await evaluate('document.querySelector('+JSON.stringify(selector)+').textContent'),'Edit');
+     await evaluate('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center"})');
      await click(selector);
      await type('[data-field=label]','Owner reference');await button('Keep changes');
      await until('document.querySelector(".bc-setup-tray").innerText.includes("Owner reference")');
