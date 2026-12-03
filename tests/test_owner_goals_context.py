@@ -47,12 +47,16 @@ def test_business_assistant_gets_goals_outside_the_truncated_voice_block(voice):
 def test_long_goals_keep_late_qualifiers_and_engine_forwards_them(monkeypatch):
     goals = "Draft and collect details. " * 100 + "No real contracts; every decision stays with the team."
     assert goals in agent.build_system_prompt({"goals": goals}, today=date(2026, 10, 18))
+    prompts = []
+
     async def capture(system, *a, **k):
-        return system
+        prompts.append(system)
+        return concierge.BusinessReply(reply="Recorded goals", links=[], action=None, usage={}, model="offline")
+
     monkeypatch.setattr(concierge, "_answer_business_via_tool", capture)
-    prompt = asyncio.run(concierge.answer_business("What are my goals?", tools=[],
-                         tool_executor=None, goals=goals))
-    assert goals in prompt
+    asyncio.run(concierge.answer_business("What are my goals?", tools=[],
+                                         tool_executor=None, goals=goals))
+    assert len(prompts) == 1 and goals in prompts[0]
 
 
 def test_fix_context_can_explain_goals_without_claiming_an_applied_setting():
