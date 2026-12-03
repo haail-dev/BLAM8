@@ -953,10 +953,14 @@ try{
    assert.deepEqual(await evaluate('Array.from(Blam8ProposalForms.data(document.querySelector("#scheduling")).getAll("working_days"))'),original);
    assert(await evaluate('[...document.querySelectorAll("[name=working_days]")].every(e=>e.disabled)'));
    await shot('02-exact-weekdays');
+   await evaluate("window.nativeBeforeAccept='old-document'");
    await button('Accept changes');
-   // The saved receipt and the native form refresh arrive independently.
-   // Wait for both; keep the exact UI and durable SQL assertions below.
-   await until('window.Blam8GuidedSetup?.currentStop()!=="diary_settings/working_days" && document.querySelectorAll("[data-proposed]").length===0 && [...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value).join(",")==="mon,wed"');
+   // The checked boxes can render before the guide is restored. A missing
+   // stop during reload must not count as advancing to the next question.
+   await until(`window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady()
+     && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/working_days"
+     && document.querySelector(".guided-stream") && !document.querySelector("[data-proposed]")
+     && [...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value).join(",")==="mon,wed"`);
    assert.deepEqual(await evaluate('[...document.querySelectorAll("[name=working_days]:checked")].map(e=>e.value)'),['mon','wed']);
    await shot('04-weekdays-saved');
  }else if(area!=='diary'){
