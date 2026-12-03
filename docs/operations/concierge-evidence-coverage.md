@@ -6,7 +6,7 @@ that a real model understands every request or produces a factually complete rep
 
 ## Scope and identity
 
-The existing final-answer and voice-draft contracts accept `work`: a title or ID
+The existing final-answer and voice-draft contracts require `work`: an empty string for unrelated requests, or a title or ID
 quoted from the owner's current request. It is an identity hint, not evidence.
 The application validates that it occurs in the request and matches returned work.
 Generic progress/waiting phrases provide a conservative omission backstop; there
@@ -25,7 +25,7 @@ The primary contact and recipient can legitimately be the same person.
 
 `concierge_coverage.Coverage` wraps the same scoped executor used by the model.
 It separates invocation, returned/empty/error/restricted results, identity matches,
-bounded results and exact recorded detail. Up to40 read receipts stay in memory
+bounded results and exact recorded detail. Up to 40 read receipts stay in memory
 for one request. No new table, cache, model or provider is introduced.
 
 A search summary is not the full work evidence. Recorded state includes stage
@@ -44,7 +44,8 @@ produces an explicit limit without a proposal. Unresolved identity asks a questi
 
 The existing `tools_ran` effect-safety flag retains its meaning. Coverage is
 separate. Existing background workers inherit the same gate; the configured split
-planner/reviewer pathway is unchanged. Each worker attempt has its own evidence.
+planner/reviewer pathway is unchanged. Each worker attempt has its own evidence;
+the two possible attempts share one automatic-correction allowance for that task.
 
 ## Writer and channel boundaries
 
@@ -53,7 +54,9 @@ latest permitted recipient thread and mailbox, retrieves Knowledge and calls the
 shared email writer. Exact excerpts retain their whole source field, qualifiers,
 date and identity. Unsent agent drafts cannot establish an agreement or completed
 action. Guarded work handoffs include the matched work row and all returned
-recorded fields, even if the model selected only correspondence. Unrelated work
+recorded fields, even if the model selected only correspondence. Correspondence
+required by the request also crosses the handoff with its full retrieved text,
+contact, subject and date; source coverage alone is not writer coverage. Unrelated work
 or supporting text without a verifiable connection is refused. The existing
 eight-item/6000-character evidence bound is retained; oversized input is refused,
 not silently chopped. An offer remains quoted as an offer, never a consent flag.

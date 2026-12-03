@@ -25,6 +25,7 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 SOURCE_CAPABILITIES = {
     'src/app/concierge_work.py': 'owner.assistant',
     'src/app/concierge_coverage.py': 'owner.assistant',
+    'docs/operations/concierge-evidence-coverage.md': 'owner.assistant',
     'src/app/concierge_discovery.py': 'owner.assistant',
     'docs/operations/concierge-work-retrieval.md': 'owner.assistant',
     'src/app/guards.py': 'owner.assistant',

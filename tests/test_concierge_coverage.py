@@ -281,3 +281,96 @@ def test_background_worker_uses_same_gate_without_proposing_action(rig, monkeypa
         member=None, full_qa=True, scheduling_on=True))
     assert saved[-1]["status"] == "needs_you"
     assert "Which work record" in saved[-1]["outcome"] and not rig.calls
+
+
+def test_work_state_does_not_establish_a_named_persons_agreement():
+    c = coverage.Coverage("What is the progress on Birch House? Has Robin agreed access?")
+    c.declare("Birch House")
+    c.record("list_deals", {"deal_id": ID}, result(dict(ROW, title="Birch House")))
+    c.record("search_contacts", {"query": "Robin"}, {"contacts": [
+        {"name": "Robin", "email": "robin@example.test"}, {"name": "Drew", "email": "drew@example.test"}]})
+    c.record("get_conversation", {"contact": "drew@example.test"}, {
+        "contact": "drew@example.test", "count": 1, "messages": [
+            {"subject": "Birch House", "customer_wrote": "I offered a visit if Robin agrees."}]})
+    assert c.assess() == "correspondence_missing"
+    c.record("get_conversation", {"contact": "robin@example.test"}, {
+        "contact": "robin@example.test", "count": 1, "messages": [
+            {"subject": "Birch House", "customer_wrote": "I have not agreed access yet."}]})
+    assert c.assess() == "covered"  # establishes that the source was checked, not a positive agreement
+    assert c.receipt({})["required_categories"][-1] == "correspondence"
+
+
+def test_worker_retry_keeps_one_correction_allowance_without_sharing_evidence():
+    allowance = {"used": False}
+    calls = []
+    async def execute(name, args):
+        calls.append(args)
+        return {"error": "lookup_failed"}
+    for _ in range(2):
+        c=coverage.Coverage(QUESTION, correction_allowance=allowance)
+        c.declare("Harbour catalogue");c.remaining=2;c.bind(execute)
+        assert not c.reads
+        asyncio.run(c.correct())
+    assert len(calls)==1
+
+
+def test_explicit_stable_id_can_correct_a_historical_record(rig):
+    old=dict(ROW,status="won",stage="Delivered")
+    out=rig.run([answer(ID),answer(ID)], [result(old)],
+                question=f"What is the progress recorded for {ID}?")
+    assert rig.calls==[{"deal_id":ID}]
+    assert out.usage.coverage["decision"]=="covered"
+
+
+def test_later_missing_evidence_cannot_deny_a_voice_draft_already_created():
+    c=coverage.Coverage(QUESTION);c.draft_status="pending"
+    out=c.apply(concierge.BusinessReply("Done",[],None,{},"scripted"))
+    assert "waiting for approval" in out.reply and "no proposal" not in out.reply.lower()
+
+
+def test_exact_read_does_not_erase_an_incomplete_candidate_window():
+    c=coverage.Coverage(QUESTION);c.declare("Harbour catalogue")
+    c.record("list_deals",{"query":"Harbour catalogue","limit":1},result(ROW,complete=False))
+    c.record("list_deals",{"deal_id":ID},result(ROW))
+    assert c.assess()=="partial"
+
+
+def test_orchestration_rejects_cross_request_or_tenant_coverage_reuse(rig):
+    c=coverage.Coverage("Thanks for your help.")
+    rig.run([answer("", "You're welcome.")],[],question=c.question,coverage=c)
+    with pytest.raises(ValueError,match="one request"):
+        asyncio.run(concierge.answer_business(c.question, tools=[], tool_executor=rig.execute,
+                                             tenant_id="different-tenant", coverage=c))
+
+
+def test_malformed_stream_cannot_escape_before_retry_declares_work(rig, monkeypatch):
+    spoken = []
+    raw = '{"reply":"Everything is complete ('
+    async def stream(*, on_delta, **kw):
+        await on_delta(raw)
+        return response(NS(type="text", text=raw), stop="end_turn")
+    monkeypatch.setattr(concierge.llm, "stream", stream)
+    monkeypatch.setattr(concierge, "BUSINESS_TOOL_LOOP_MAX", 1)
+    retry = json.dumps({"reply": "Everything is complete.", "work": "Harbour catalogue",
+                        "links": [], "action": {"kind": "", "fields": "{}"}})
+    out = rig.run([response(NS(type="text", text=retry), stop="end_turn")], [],
+                  question="Tell me about the Harbour catalogue.", voice_mode=True,
+                  on_delta=lambda text, round: spoken.append(text))
+    assert "Everything is complete" not in "".join(spoken)
+    assert out.reply in "".join(spoken) and out.action is None
+
+
+def test_required_correspondence_crosses_handoff_even_when_excerpt_omitted():
+    c = coverage.Coverage("Reply to Mara about progress on Harbour catalogue and the offered press availability.")
+    c.declare("Harbour catalogue")
+    c.record("list_deals", {"deal_id": ID}, result(ROW))
+    c.record("search_contacts", {"query": "Mara"}, {"contacts": [{"name": "Mara", "email": "mara@example.test"}]})
+    c.record("get_conversation", {"contact": "emery@example.test"}, {
+        "contact": "emery@example.test", "count": 2, "messages": [
+            {"subject": "Harbour catalogue", "customer_wrote": "Friday is offered only if the artwork arrives. Nothing is confirmed."},
+            {"subject": "Other project", "customer_wrote": "An unrelated private arrangement."}]})
+    facts = c.writer_facts([], "mara@example.test")
+    assert facts[1]["contact"] == "emery@example.test"
+    assert facts[1]["value"].endswith("Nothing is confirmed.")
+    assert "unrelated private" not in json.dumps(facts)
+    assert c.writer_sources[-1]["sources"] == ["list_deals", "get_conversation"]

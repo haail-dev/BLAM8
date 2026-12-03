@@ -2140,7 +2140,7 @@ BUSINESS_SCHEMA = {
     # is nothing to do (~10 tokens). Optional, the model skipped the card more
     # often — replaying a real stay-change turn 10 times each: old 27-field
     # schema 6/10 cards (5.8 s), lean optional 5/10, lean required 8/10 (4.3 s).
-    "required": ["reply", "links", "action"],
+    "required": ["reply", "links", "action", "work"],
     "additionalProperties": False,
 }
 
@@ -2220,7 +2220,7 @@ def answer_tool(actions: bool = True) -> dict:
     return {"name": ANSWER_TOOL_NAME,
             "description": ("Deliver your finished answer to the owner. Call this exactly "
                             "once per turn, AFTER every lookup you need — it ends the turn."),
-            "input_schema": {"type": "object", "properties": props, "required": ["reply"]}}
+            "input_schema": {"type": "object", "properties": props, "required": ["reply", "work"]}}
 
 
 _RUNAWAY_MIN_REPEATS = 3
@@ -3023,6 +3023,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
     totals = metering.Totals()
     from app import concierge_reply, concierge_coverage
     coverage = coverage or concierge_coverage.Coverage(question)
+    coverage.start(question, tenant_id)
     coverage.totals = totals
     if not actions or voice_mode:
         drafting = None
@@ -3053,6 +3054,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
     nudged = False
     markup_retried = False
     tools_ran = False
+    last_round_forwarded = False
     for i in range(BUSINESS_TOOL_LOOP_MAX):
         coverage.remaining = BUSINESS_TOOL_LOOP_MAX - i - 1
         if cancelled and cancelled():
@@ -3079,12 +3081,11 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
         if on_delta is None:
             msg = await llm.create(**request)
         else:
-            # Each round streams — including the pre-lookup 'Let me check…'
-            # sentence, which is the point: it is spoken while the tool round
-            # runs. The FINAL text/actions still come from the accumulated
-            # message below, so both paths persist the same.
+            # Buffer until the full declaration is known; an unchecked work
+            # claim must not escape through spoken provisional text.
             round_no = i
             pending_deltas = []
+            last_round_forwarded = False
 
             async def _forward(text, _round=round_no):
                 # The work declaration can follow the reply in structured JSON.
@@ -3102,11 +3103,14 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                 declaration = {}
             if isinstance(declaration, dict):
                 coverage.declare(declaration.get("work"))
-            if not coverage.required and not (cancelled and cancelled()):
+            if (isinstance(declaration, dict) and "work" in declaration
+                    and not _degenerate_reply(*_parse_business(raw_round))
+                    and not coverage.required and not (cancelled and cancelled())):
                 for delta in pending_deltas:
                     forwarded = on_delta(delta, round_no)
                     if hasattr(forwarded, "__await__"):
                         await forwarded
+                last_round_forwarded = True
         metering.add(totals, msg.usage)
         if cancelled and cancelled():
             return BusinessReply(reply="", links=[], action=None, usage=totals,
@@ -3178,7 +3182,11 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
             for tu, out in zip(tool_uses, outs)]})
     text = "".join(b.text for b in msg.content if getattr(b, "type", None) == "text").strip()
     reply, links, action = _parse_business(text)
-    if _degenerate_reply(reply, links, action):
+    try:
+        complete_output = isinstance(json.loads(text), dict)
+    except (ValueError, TypeError):
+        complete_output = False
+    if _degenerate_reply(reply, links, action) or (on_delta is not None and not complete_output):
         # Seen live: a structurally valid reply whose text stops mid-sentence
         # ('The Velox Velcee deal ('). One corrective retry produces the full
         # answer; without it the customer sees the glitch verbatim.
@@ -3202,8 +3210,17 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                                  model=getattr(msg, "model", settings.anthropic_model))
         text = "".join(b.text for b in msg.content
                        if getattr(b, "type", None) == "text").strip()
+        try:
+            declaration = json.loads(text)
+        except (ValueError, TypeError):
+            declaration = {}
+            if on_delta is not None:
+                reply, links, action = "I couldn't finish a complete answer. Please try again.", [], None
+        if isinstance(declaration, dict):
+            coverage.declare(declaration.get("work"))
+        last_round_forwarded = False
         reply2, links2, action2 = _parse_business(text)
-        if reply2:
+        if reply2 and (on_delta is None or declaration):
             reply, links, action = reply2, links2, action2
     if _markup_in_reply(reply, links, action):
         fail = model_markup.HONEST_FAILURE_AFTER_TOOLS if tools_ran else model_markup.HONEST_FAILURE
@@ -3212,7 +3229,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
         return BusinessReply(reply="", links=[], action=None, usage=totals, model=msg.model)
     result = BusinessReply(reply=reply, links=links, action=action, usage=totals, model=msg.model)
     result = await finish(result)
-    if on_delta is not None and coverage.required:
+    if on_delta is not None and (coverage.required or not last_round_forwarded):
         forwarded = on_delta(json.dumps({"reply": result.reply, "links": result.links,
                                         "action": {"kind": "", "fields": "{}"}}), BUSINESS_TOOL_LOOP_MAX)
         if hasattr(forwarded, "__await__"):
@@ -3375,6 +3392,8 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                           if getattr(b, "type", None) == "tool_use"
                           and b.name == ANSWER_TOOL_NAME), None)
             if retry is not None:
+                if coverage is not None:
+                    coverage.declare(dict(retry.input or {}).get("work"))
                 reply, links, action = _parse_business(
                     json.dumps(dict(retry.input or {}), ensure_ascii=False))
                 if not actions:

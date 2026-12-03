@@ -64,7 +64,7 @@ DRAFT_TOOL = {
             "subject": {"type": "string",
                         "description": "mode='new' only: a short subject line"},
         },
-        "required": ["contact", "mode"],
+        "required": ["contact", "mode", "work"],
     },
 }
 

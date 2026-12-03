@@ -186,9 +186,9 @@ def test_llm_stream_forwards_deltas_and_returns_final(monkeypatch):
 # ── answer_business: streaming variant ───────────────────────────────────────
 def test_answer_business_streams_and_typed_path_untouched(monkeypatch):
     monkeypatch.setattr(llm.db, "insert_llm_call", lambda row: None)
-    final = FakeFinal(json.dumps({"reply": "Two bookings.", "links": [],
+    final = FakeFinal(json.dumps({"reply": "Two bookings.", "work": "", "links": [],
                                   "action": {"kind": ""}}))
-    fake = FakeClient(['{"reply": "Two bo', 'okings.", "links": [], '
+    fake = FakeClient(['{"reply": "Two bo', 'okings.", "work": "", "links": [], '
                        '"action": {"kind": ""}}'], final)
     monkeypatch.setattr(concierge, "client", lambda: fake)
 
@@ -206,7 +206,7 @@ def test_answer_business_streams_and_typed_path_untouched(monkeypatch):
         on_delta=on_delta, voice_mode=True))
     assert result.reply == "Two bookings."
     assert [t for _, t in deltas] == ['{"reply": "Two bo',
-                                      'okings.", "links": [], '
+                                      'okings.", "work": "", "links": [], '
                                       '"action": {"kind": ""}}']
     assert all(r == 0 for r, _ in deltas)
     # voice_mode reached the prompt

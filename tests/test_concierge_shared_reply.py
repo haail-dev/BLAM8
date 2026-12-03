@@ -15,6 +15,7 @@ QUESTION = "Reply to the customer about progress on the Annual review."
 # Work coverage needs a stable identity and recorded detail, not an anonymous
 # stage excerpt. The existing writer/permission assertions below are unchanged.
 WORK_ID = "00000000-0000-0000-0000-000000000137"
+OTHER_ID = "00000000-0000-0000-0000-000000000138"
 WORK = {"deals": [{"deal_id": WORK_ID, "title": "Annual review", "status": "open",
                    "stage": "Waiting for approval", "recorded_fields": [], "activities": []}],
         "count": 1, "complete": True}
@@ -66,10 +67,16 @@ def run(rig, action, *, writer=None, read=True, handoff=True):
     if writer is None:
         writer = response("text", text=json.dumps({"reply": "We are waiting for approval.",
                                                  "deferred": False, "missing": ""}))
-    rig.provider.side_effect = ([tool("get_conversation", contact=CONTACT), tool("list_deals", deal_id=WORK_ID)] if read else []) + [final, writer]
+    first = tool("get_conversation", contact=CONTACT)
+    first.content.append(NS(type="tool_use", id="other-work", name="list_deals", input={"deal_id": OTHER_ID}))
+    rig.provider.side_effect = ([first, tool("list_deals", deal_id=WORK_ID)] if read else []) + [final, writer]
 
     async def execute(name, args):
         if name == "list_deals":
+            if args.get("deal_id") == OTHER_ID:
+                return {"deals": [{"deal_id": OTHER_ID, "title": "Other work", "status": "open",
+                                    "stage": "Unrelated private information", "recorded_fields": []}],
+                        "count": 1, "complete": True}
             return WORK
         return await concierge_data.execute("tenant", None, name, args, full_qa=True)
 
@@ -98,6 +105,18 @@ def test_typed_uses_real_email_writer_and_stages_only_a_review_card(rig):
     assert card["draft_text"].startswith("We are waiting for approval.")
     assert rig.cards.call_args.args[3]["log_id"] == "last"
     rig.writes.assert_not_called()
+
+
+def test_matched_blocker_reaches_real_writer_without_model_selected_excerpt(rig, monkeypatch):
+    from copy import deepcopy
+    work=deepcopy(WORK)
+    work["deals"][0]["recorded_fields"]=[{"label":"Still needed", "value":"Signed source schedule"}]
+    monkeypatch.setitem(globals(),"WORK",work)
+    result=run(rig,intent(content=""))
+    assert result.action
+    assert "Signed source schedule" in rig.provider.await_args.kwargs["system"]
+    assert result.usage.coverage["writer_sources"][-1]["state"]=="supplied_to_writer"
+    assert any(r["args"].get("via")=="writer" for r in result.usage.coverage["reads"])
 
 
 @pytest.mark.parametrize("change", ["unknown", "ambiguous", "recipient", "missing_read", "no_handoff"])
