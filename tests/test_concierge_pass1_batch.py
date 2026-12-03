@@ -932,6 +932,7 @@ def test_parse_business_carries_bulk_items_and_drops_junk():
 
 
 def _bulk_stagers(monkeypatch):
+    monkeypatch.setattr(concierge_actions.db, "get_tenant_config", lambda tid, client=None: {})
     def ok_stager(tid, client, it):
         return (f"Chase {it['invoice_id']}", {"id": it["invoice_id"]}, ["detail"], "Hi there")
 
@@ -999,6 +1000,7 @@ def test_every_staged_card_names_its_approval_mode(monkeypatch):
 
 
 def test_exec_bulk_runs_the_ticked_items_and_reports_each(monkeypatch):
+    monkeypatch.setattr(concierge_actions.db, "get_tenant_config", lambda tid, client=None: {})
     ran = []
 
     async def good(tid, client, payload, edited):

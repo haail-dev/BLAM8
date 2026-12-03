@@ -423,4 +423,4 @@ def test_thumbs_down_opens_with_a_question_not_a_canned_complaint():
     js = __import__("pathlib").Path(__file__).resolve().parents[1].joinpath("src", "app", "static", "concierge.js").read_text(encoding="utf-8")
     assert "help me fix it" not in js                       # nothing posted in the operator's name
     assert 'FIX_GREETING = "What\'s wrong with it?' in js
-    assert "return FIX_LOG_ID ? FIX_GREETING : (SCENARIO ? SCENARIO_GREETING : GREETING)" in js   # the fix greeting still wins; scenario mode is the next case
+    assert "return FIX_LOG_ID ? FIX_GREETING : (SCENARIO ? SCENARIO_GREETING : ONB_STEP === 'knowledge' ? knowledgeOpening() : GREETING)" in js   # the fix greeting still wins; scenario mode is the next case

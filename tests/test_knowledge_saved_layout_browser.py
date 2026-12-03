@@ -42,7 +42,7 @@ def test_saved_knowledge_layout(tmp_path, width, theme):
     const siteDone=document.getElementById('site-done');
     check(siteDone.textContent.includes('Done')&&!siteDone.querySelector('button,a'),'website completion has no reread action');
     check(!document.body.innerText.includes('Read again'),'saved page does not offer rereading');
-    check(document.querySelector('[data-onboarding-heading]').textContent==='Your Knowledge','saved heading');
+    check(document.querySelector('[data-onboarding-heading]').textContent==='Explore what BLAM8 knows','saved heading');
     const note=document.querySelector('[data-kb-note]'), summary=note.querySelector('summary');
     check(summary.textContent.includes('Opening hours')&&!summary.textContent.includes('technical123'),'title has no identifier');
     note.open=true;

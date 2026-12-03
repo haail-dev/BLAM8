@@ -64,6 +64,7 @@ class _Recorder:
 
 def _wire(monkeypatch, recorder: _Recorder, provider: str, native_raises=None,
           send_as: str | None = None):
+    monkeypatch.setattr(mailbox.db, "get_tenant_config", lambda tid, client=None: {})
     async def fake_access(_tenant_id, _mailbox_id=None):
         return "TOKEN", provider, {"send_as_address": send_as}
 

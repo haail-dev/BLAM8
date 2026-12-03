@@ -223,7 +223,7 @@ def test_interview_post_saves_the_website(client, monkeypatch):
 
 
 # ── knowledge: the site on file is read on arrival ───────────────────────────
-def _knowledge_env(monkeypatch, website: str | None, sources: list[str]):
+def _knowledge_env(monkeypatch, website: str | None, sources: list[str], *, goals=''):
     monkeypatch.setattr(onboarding.db, "is_onboarded", lambda *a, **kw: True)
     monkeypatch.setattr(onboarding.db, "get_scheduling_config", lambda *a, **kw: {})
     monkeypatch.setattr(onboarding.db, "get_invoice_settings", lambda *a, **kw: {})
@@ -236,11 +236,11 @@ def _knowledge_env(monkeypatch, website: str | None, sources: list[str]):
     monkeypatch.setattr(onboarding.db, "knowledge_source_texts",
                         lambda tid, client=None: [{"source": s, "text": ""} for s in sources])
     monkeypatch.setattr(onboarding.db, "get_tenant_config",
-                        lambda tid, client=None: {"website": website,"agent_name":"Office team","tone":"Professional","sign_off":"Regards, team"})
+                        lambda tid, client=None: {"website": website,"goals":goals,"agent_name":"Office team","tone":"Professional","sign_off":"Regards, team"})
 
 
 def test_knowledge_reads_the_step_one_site_on_arrival(client, monkeypatch):
-    _knowledge_env(monkeypatch, "littledogs.co.uk", [])
+    _knowledge_env(monkeypatch, "littledogs.co.uk", [], goals="Answer enquiries about opening hours")
     r = client.get("/onboarding/knowledge")
     assert r.status_code == 200
     assert 'data-auto-site="1"' in r.text

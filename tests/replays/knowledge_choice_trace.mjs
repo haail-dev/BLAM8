@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const source=fs.readFileSync('src/app/static/concierge.js','utf8');
 const between=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
 class Element {
-  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.attributes={};this.dataset={};this.listeners={};this.disabled=false;this.textContent='';}
+  constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.classList=new Set();this.attributes={};this.dataset={};this.listeners={};this.disabled=false;this.textContent='';}
   setAttribute(k,v){this.attributes[k]=String(v);}
   getAttribute(k){return this.attributes[k];}
   appendChild(child){child.parent=this;this.children.push(child);return child;}
@@ -26,8 +26,8 @@ const guide={available:()=>true,start(){},isCurrent:(hash,batch,version)=>!!curr
   edit:(hash,id)=>{if(!guide.isCurrent(hash))return false;edits.push(id);return true;},save:()=>assert.fail('No save from choices'),
   async ask(text){calls.push(text);const next=queued.shift();if(next instanceof Error)throw next;if(!next)throw new Error('No fixture');current=next;return next;}};
 const noop=()=>{};
-const c=vm.createContext({document:{createElement:tag=>new Element(tag),querySelector:()=>null},window:{Blam8KnowledgeGuide:guide},
-  msgs,input,sendBtn,log:[],fieldGuide:null,deviceSync:null,ONB_STEP:'knowledge',AUTHED:true,ONB_MODE:true,FIX_LOG_ID:false,HELP_MODE:false,SCENARIO:false,MAX_TURNS:16,sending:false,
+const c=vm.createContext({document:{getElementById:()=>null,createElement:tag=>new Element(tag),querySelector:()=>null},window:{Blam8KnowledgeGuide:guide},
+  msgs,input,sendBtn,selectedSubject:null,log:[],fieldGuide:null,deviceSync:null,ONB_STEP:'knowledge',AUTHED:true,ONB_MODE:true,FIX_LOG_ID:false,HELP_MODE:false,SCENARIO:false,MAX_TURNS:16,sending:false,
   readCurrent:()=>({}),applyFill:noop,appendHeldLine:noop,hideTyping:noop,showTyping:noop,pinToTop:noop,showContinueHint:noop,
   autosize:noop,refreshTitle:noop,touch:noop,clearPin:noop,unpinCaveat:noop,scrollDown:noop,applyQuestionAllowance:noop,
   saveLog:log=>{saved=JSON.stringify(log);},bubbleEl:(role,text)=>{const e=new Element();e.textContent=text;return e;},

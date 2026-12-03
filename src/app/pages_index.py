@@ -285,6 +285,10 @@ def build(comparisons: list[dict], help_topics: list[dict], setups: list[dict]) 
 # GET routes that are not pages, with the reason. The test refuses an entry here that
 # no longer exists, so this list can't rot either.
 EXCLUDED = {
+    '/app/setup/guide/knowledge': 'redirect to the Knowledge page',
+    '/app/setup/charges/preferences': 'opens at the financial preferences question during guided setup',
+    '/app/setup/charges/complete': 'completion step reached through the saved charges choices',
+    '/onboarding/knowledge/preview': 'manager-only JSON preview of suggested Knowledge notes',
     '/app/setup/guide/state': 'authenticated current guide question and progress, JSON',
     "/device-sync/{channel}": "signed-in device synchronisation state for onboarding and assistant clients, JSON",
     "/concierge/business/status/{proposal_id}": "one confirmed-action receipt, JSON",

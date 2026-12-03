@@ -596,13 +596,15 @@ try{
    assert(!await evaluate('document.querySelector("#diary-native-settings").checkVisibility()'));
    await type('#bc-input','How do I set a guest limit across two rooms?');await key('Enter','Enter',13);
    await until('document.querySelector(".guided-question .diary-setting-links")?.innerText.includes("Party size")');
-   await until('document.querySelector("#bc-messages [data-bc-role=assistant]:last-child")?.textContent.includes("guest limit") && !document.querySelector("#bc-send").disabled');
-   await until(`(()=>{const reply=document.querySelector('#bc-messages [data-bc-role=assistant]:last-child').getBoundingClientRect(),stream=document.querySelector('.guided-stream').getBoundingClientRect();return reply.top>=stream.top-2&&reply.bottom<=stream.bottom+2})()`);
+   const guestReply = `[...document.querySelectorAll('#bc-messages [data-bc-role=assistant]')].findLast(row=>row.textContent.includes('guest limit'))`;
+   await until(`(${guestReply}) && !document.querySelector("#bc-send").disabled`);
+   await until(`(()=>{const reply=(${guestReply})?.getBoundingClientRect(),stream=document.querySelector('.guided-stream').getBoundingClientRect();return reply && reply.top>=stream.top-2 && reply.bottom<=stream.bottom+2})()`);
    const replyLayout=await evaluate(`(async()=>{
      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
      const panel=document.querySelector('#bc-panel'), stream=panel.querySelector('.guided-stream');
      const box=element=>element.getBoundingClientRect();
-     const reply=panel.querySelector('#bc-messages [data-bc-role=assistant]:last-child');
+     const reply=${guestReply};
+     if (!reply) throw Error('Guest limit reply disappeared after rendering: '+stream.innerText.slice(-900));
      return {
        headerVisible:box(panel.querySelector('header')).top>=box(panel).top-1,
        composerAtBottom:Math.abs(box(panel.querySelector('#bc-form')).bottom-box(panel).bottom)<=2,
@@ -676,7 +678,14 @@ try{
    {role:'user',content:'Your choice: Service area — Reviewed to keep (review choice; not final Save).'},
    {role:'assistant',content:'Knowledge review finished.',trail:[{label:'Reviewed source'}],links:[{label:'Previous settings',href:'/app/crm/settings'}]}
  ];
+ // The Records page generates a first suggestion on arrival. Let that turn
+ // finish writing before adding the earlier conversation to the checkpoint.
+ if(area==='records'){
+   await until('Blam8DeviceSync.state().payload.messages?.some(m=>m.role==="assistant" && m.guide_stop==="dependants/field")');
+   priorReview.push(...await evaluate('Blam8DeviceSync.state().payload.messages'));
+ }
  await evaluate('Blam8DeviceSync.transcript('+JSON.stringify(priorReview)+')');
+ assert.deepEqual(await evaluate('Blam8DeviceSync.state().payload.messages'),priorReview);
  await cdp('Page.reload');
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title") && document.querySelector(".guided-history:not([hidden])")');
  assert(await evaluate('document.querySelector(".guided-question").innerText.trim().length>30'));
@@ -686,8 +695,15 @@ try{
      height:stream.clientHeight,total:stream.scrollHeight, spacer:stream.lastElementChild.offsetHeight};
  })()`);
  assert(Math.abs(placement.offset)<20, JSON.stringify(placement));
- await evaluate('document.querySelector(".guided-stream").scrollTop=0');
- assert(await evaluate('document.querySelector(".field-guide-completed .field-guide-selected")?.textContent==="Selected: Manage bookings" && document.querySelector(".field-guide-completed").getBoundingClientRect().top < document.querySelector("[aria-label*=decision].guided-question").getBoundingClientRect().top'));
+ await button('Earlier conversation');
+ const priorChoice=await evaluate(`(()=>{
+   const selected=[...document.querySelectorAll('.field-guide-completed .field-guide-selected')]
+     .find(item=>item.textContent==='Selected: Manage bookings');
+   const question=document.querySelector('[aria-label*=decision].guided-question');
+   return {above:!!selected && selected.getBoundingClientRect().top<question.getBoundingClientRect().top,
+     history:document.querySelector('#bc-messages').innerText.slice(0,800)};
+ })()`);
+ assert(priorChoice.above,JSON.stringify(priorChoice));
  await button('Current question');
  await button('Earlier conversation');
  assert(await evaluate('document.querySelector("#bc-messages").innerText.includes("Service exclusions") && document.querySelector("#bc-messages").innerText.includes("Your choice: Keep note.")'));
@@ -964,10 +980,11 @@ try{
      assert(await evaluate('!document.querySelector(".bc-setup-tray .bc-setup-problem") && document.querySelector("#add-group.guided-target")'));
      const cards=await(await fetch(`http://127.0.0.1:${appPort}/concierge/setup-cards`)).json();
      const card=cards.cards.find(c=>c.page==='dependants'),line=card.lines.find(l=>l.name==='field');
-     const selector='[data-line-id="'+line.id+'"]';
-     await evaluate(`document.querySelector(${JSON.stringify(selector)}).querySelectorAll('button').forEach(b=>{if(b.textContent==='Edit')b.dataset.nativeTarget=''})`);
-     await evaluate('document.querySelector("[data-native-target]").scrollIntoView({block:"center"})');
-     await click('[data-native-target]');await type('[data-field=label]','Owner reference');await button('Keep changes');
+     const selector='.bc-setup-tray [data-line-id="'+line.id+'"] .bc-setup-actions > button:first-child';
+     assert.equal(await evaluate('document.querySelector('+JSON.stringify(selector)+').textContent'),'Edit');
+     await evaluate('document.querySelector('+JSON.stringify(selector)+').scrollIntoView({block:"center"})');
+     await click(selector);
+     await type('[data-field=label]','Owner reference');await button('Keep changes');
      await until('document.querySelector(".bc-setup-tray").innerText.includes("Owner reference")');
      await until('document.querySelector("[data-pending-rows~=group]")?.innerText.includes("Owner reference")');
    }else{
@@ -1083,9 +1100,11 @@ try{
  await until('window.nativeBeforeAccept!=="old-document" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"');
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelector("[name=min_notice_hours]").value==="24"'));
  await shot('04-saved');
- await until('window.Blam8DeviceSync?.isReady()',follower);
- await evaluate('window.Blam8DeviceSync?.refresh()',follower);
- await until('window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"',follower);
+ // Device sync defers refresh while the follower tab is hidden.
+ await cdp('Page.bringToFront',{},follower);
+ // The visibility handler refreshes and can replace the document. Wait for
+ // the restored page instead of calling into the outgoing document.
+ await until('document.visibilityState==="visible" && window.Blam8DeviceSync?.isReady() && window.Blam8GuidedSetup?.currentStop() && Blam8GuidedSetup.currentStop()!=="diary_settings/min_notice_hours"',follower);
  assert(await evaluate('document.querySelector("[name=horizon_days]").value==="45" && document.querySelectorAll("[data-proposed]").length===0',follower));
  await cdp('Target.closeTarget',{targetId:other.targetId});
  const measured=await evaluate('({overflow:document.documentElement.scrollWidth>innerWidth+1,composer:document.getElementById("bc-input").getBoundingClientRect().toJSON(),viewport:{width:innerWidth,height:innerHeight}})');

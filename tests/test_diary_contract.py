@@ -91,6 +91,7 @@ def test_existing_states_load_with_an_empty_diaries_map():
 def test_discovery_questions_never_become_generic_fact_stops():
     context = dict(state=contract.neutral_state(), modules={'scheduling', 'crm'}, cfg={}, groups=[],
                    config={}, invoice={})
+    context['state']['guide'] = {}
     context['state']['capabilities']['time_occupancy'] = 'needed'
     ids = [s['id'] for s in guided_setup.steps(context)]
     assert not [i for i in ids if i.startswith('question.diary.')]

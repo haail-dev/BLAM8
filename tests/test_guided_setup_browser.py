@@ -305,6 +305,14 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             assert response.status_code==200,response.text
         proposed=[]
     elif area=='records':
+        from types import SimpleNamespace
+        from app import setup_draft
+        # On arrival the owner has not supplied Item or Reference yet. Replaying
+        # their later revision-zero proposal here would make the real turn stale.
+        async def ask_for_details(*args, **kwargs):
+            return (dict(reply='Which records and details should I track?', setup_changes=[]),
+                    SimpleNamespace(model='synthetic', usage=SimpleNamespace(input_tokens=4, output_tokens=4)))
+        monkeypatch.setattr(setup_draft, 'draft', ask_for_details)
         j.move('dependants/field');path='/app/diary/dependants';view=dashboard.diary_dependants
         proposed=change('dependants',0,[dict(name='group',fields={'label':'Item','plural':'Items','cardinality':'many'}),
             dict(name='field',fields={'kind':'Item','label':'Reference','type':'text','required':False,'durability':'once','gate':False,'hint':''})])
@@ -567,6 +575,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             assert j.state()['guide']['decisions']['dependants/group']=='applied'
             assert j.state()['guide']['current']!='dependants/group'
         elif area=='records':
+            turns = [r['status'] for r in requests if r['path']=='/app/setup/guide/turn']
+            assert turns == [200], turns
             saved=j.query('select to_jsonb(g) from requirement_groups g where tenant_id=%s',j.tenant,all=True)
             assert len(saved)==1 and saved[0][0]['fields'][0]['label']=='Owner reference'
         elif area=='deposit_resume':

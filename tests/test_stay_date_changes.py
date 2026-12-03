@@ -107,6 +107,7 @@ def test_a_move_refuses_a_stay():
 
 
 def test_apply_writes_the_span_the_words_the_price_and_the_lines(monkeypatch):
+    monkeypatch.setattr(re_.db, "get_tenant_config", lambda tid, client=None: {})
     calls = {}
     monkeypatch.setattr(re_.db, "move_booking_in_place",
                         lambda bid, t, d, sb, lb, w, client=None: calls.update(span=(d, sb, lb, w)) or {"status": "confirmed"})

@@ -122,7 +122,7 @@ def test_the_repository_migrations_parse_and_the_newest_card_function_is_the_dia
     assert len(history) > 50
     # These two are rewritten by 20261004_booking_mode_history.sql from their installed bodies.
     assert {("public", "booking_span_bounds"), ("public", "enforce_booking_capacity")} <= set(rewriters)
-    assert ("public", "change_setup_card") not in rewriters
+    assert rewriters[("public", "change_setup_card")] == ["20261130_setup_save_recovery.sql"]
     assert [n for n, _ in history[("public", "change_setup_card")]] == [
         "20261004_setup_cards.sql", "20261019_diary_booking_mode_setup_cards.sql"]
 

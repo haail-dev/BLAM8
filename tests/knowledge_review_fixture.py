@@ -3,6 +3,17 @@ from uuid import uuid4
 import pytest
 from app import knowledge_review as kr
 
+def ready_config(facts, cfg=None):
+    cfg = dict(cfg or {})
+    state = dict(cfg.get('onboarding_state') or {})
+    question = 'What is included?'
+    source = facts['sources'][0]
+    fingerprint = kr.fingerprint
+    state['knowledge_scope'] = dict(subjects=[question],
+        evidence={fingerprint(question.casefold()): fingerprint(source['source'], source['content'])})
+    return dict(cfg, onboarding_state=state)
+
+
 
 @pytest.fixture
 def review_store(monkeypatch):

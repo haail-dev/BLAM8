@@ -38,7 +38,7 @@
       {% with preferences=review_state.get('money_assistance', {}), edit_money_permissions=true %}
         {% include 'app/money_preference_fields.html' %}
       {% endwith %}
-      <button type="submit">Save money assistance</button>
+      <button type="submit" data-save-row>Save money assistance</button>
     </form>
   </details>
   {% endif %}

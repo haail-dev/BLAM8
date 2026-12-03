@@ -186,6 +186,7 @@ def test_pdf_renders_with_and_without_vat():
 
 
 def test_send_mail_graph_attaches_the_pdf(monkeypatch):
+    monkeypatch.setattr(dashboard.db, "get_tenant_config", lambda tid, client=None: {})
     from app import mailbox
     captured = {}
 
@@ -215,8 +216,8 @@ def test_invoice_send_emails_pdf_and_marks_sent(client, monkeypatch):
     sent = {}
 
     async def fake_send(tid, to, subject, body, mailbox_id=None, attachments=None,
-                        cc=None):
-        sent.update(to=to, subject=subject, att=attachments)
+                        cc=None, money_approved=False):
+        sent.update(to=to, subject=subject, att=attachments, approved=money_approved)
     monkeypatch.setattr(dashboard.mailbox, "send_mail", fake_send)
     statuses = []
     monkeypatch.setattr(dashboard.db, "set_invoice_status",
@@ -225,6 +226,7 @@ def test_invoice_send_emails_pdf_and_marks_sent(client, monkeypatch):
 
     r = client.post("/app/invoices/i1/send", follow_redirects=False)
     assert r.status_code == 303 and "msg=sent" in r.headers["location"]
+    assert sent["approved"] is True
     assert sent["to"] == "j@x.co" and sent["att"][0][0] == "INV-1001.pdf"
     assert sent["att"][0][1][:4] == b"%PDF"            # a real PDF was attached
     assert statuses == ["sent"]

@@ -9,7 +9,7 @@ Pins:
   page EMPTY fields only — Kris: "future form fills without being
   overwritten by new info";
 - the Voice step's empty boxes take held values, a saved value stays;
-- the Knowledge step carries held notes for the panel's ready card;
+- the Knowledge step offers held notes for explicit review;
 - every Save stamps its page's facts used.
 
 Run: python -m pytest tests/test_setup_held_prefill.py -q
@@ -59,7 +59,7 @@ def test_the_shell_prints_the_prefill_and_the_pages_pass_it():
     html = _read("src/app/templates/app/base.html")
     assert '<script type="application/json" id="setup-prefill">{{ setup_prefill | tojson }}</script>' in html
     src = _read("src/app/dashboard.py")
-    for page, fresh in (("diary_settings", "fresh=not row"), ("booking_details", "fresh=not configured"),
+    for page, fresh in (("diary_settings", "fresh=not row"), ("booking_details", 'fresh=not page["configured"]'),
                         ("dependants", "fresh=not groups"), ("invoice_settings", "fresh=not row")):
         assert f'_setup_prefill(ctx, "{page}", {fresh})' in src
     # every Save stamps its page's held facts used
@@ -94,11 +94,11 @@ def test_applier_fills_from_the_page_only_when_no_card_stash_and_empty_fields_on
     # a held fill never clears the card stash it did not consume
     tail = js.split("function applyPrefillData(data)")[1].split("applySettingsPrefill();")[0]
     assert "if (!data.held) { try { sessionStorage.removeItem(KEY_PREFILL); } catch (e) {} }" in tail
-    # the wizard's knowledge step renders held notes as a ready card, after setOpen
-    boot = js.split('var openFlag = sessionStorage.getItem(KEY_OPEN);',1)[1]
-    assert "function maybeHeldNotesCard()" in boot
-    assert boot.index('setOpen(true') < boot.index('function maybeHeldNotesCard()')
-    assert 'label: "knowledge notes — from what you told me earlier"' in boot
+    # Pending setup notes are reviewed on the page. The chat restores reviewed decisions.
+    knowledge = _read("src/app/templates/onboarding/knowledge.html")
+    assert 'data-review-setup data-setup-suggestions' in knowledge
+    assert 'id="knowledge-setup-history"' in knowledge
+    assert "msgs.appendChild(reviewedSetup.content.cloneNode(true))" in js
 
 
 # ── the wizard steps ─────────────────────────────────────────────────────────

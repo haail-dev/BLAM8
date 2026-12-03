@@ -48,9 +48,9 @@ def test_17_the_gmail_button_does_not_read_as_workspace_only():
 
 
 def test_18_the_last_step_says_next_into_the_app_not_finish():
-    assert "Guided setup opens after the owner approves the sample reply" in concierge.ONBOARDING_STEPS["knowledge"]["guidance"]
+    assert "Approving a reply lets the owner finish onboarding." in concierge.ONBOARDING_STEPS["knowledge"]["guidance"]
     prompt = concierge.build_onboarding_prompt("knowledge", {})
-    assert "Continue, or Next on the last step" in prompt
+    assert "the owner approves the practice reply before choosing Finish setup" in prompt
 
 
 def test_20_the_diary_summary_reads_capacity_as_concurrency():

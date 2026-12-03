@@ -9,23 +9,12 @@ from fastapi import HTTPException
 
 import app
 from app import knowledge_sample
-from tests.knowledge_review_fixture import review_store
+from tests.knowledge_review_fixture import ready_config, review_store
 
 
 def knowledge(*contents):
     return {"sources": [{"source": str(i), "content": value} for i, value in enumerate(contents)],
             "reviews": []}
-
-
-def ready_config(facts, cfg=None):
-    cfg = dict(cfg or {})
-    state = dict(cfg.get('onboarding_state') or {})
-    question = 'What is included?'
-    source = facts['sources'][0]
-    fingerprint = knowledge_sample.knowledge_review.fingerprint
-    state['knowledge_scope'] = dict(subjects=[question],
-        evidence={fingerprint(question.casefold()): fingerprint(source['source'], source['content'])})
-    return dict(cfg, onboarding_state=state)
 
 
 def test_approved_reply_expires_when_business_facts_or_voice_change():
