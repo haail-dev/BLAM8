@@ -2,7 +2,7 @@
 
 The telephone page (/app/phone) is owner-only and switched off by default; this
 only makes it reachable from the Menu dropdown. The link sits next to the other
-admin-only link (Scheduled plan) and is shown to the same people.
+admin-only link (Scheduled plan) and requires the internal test tenant as well as admin access.
 """
 from pathlib import Path
 
@@ -13,7 +13,7 @@ BASE = (ROOT / "src/app" / "templates" / "app" / "base.html").read_text(encoding
 def test_phone_link_is_in_the_menu_for_admins_only():
     line = next((l for l in BASE.splitlines() if 'href="/app/phone"' in l), "")
     assert line, "the Menu has no Phone link"
-    assert "{% if people_admin %}" in line and "{% endif %}" in line
+    assert "{% if people_admin and internal_tools %}" in line and "{% endif %}" in line
     assert ">Phone<" in line
 
 

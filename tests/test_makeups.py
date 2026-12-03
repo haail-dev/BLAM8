@@ -13,6 +13,12 @@ from datetime import date, datetime
 from app import diary_config, makeups, settings_recommend
 
 TODAY = date(2026, 10, 10)
+
+
+class LessonDate(date):
+    @classmethod
+    def today(cls):
+        return TODAY
 ON = makeups.clean({"on": True})
 
 
@@ -83,6 +89,7 @@ def test_the_argument_rides_only_when_on():
 
 
 def test_the_executor_books_a_makeup_against_the_rule(monkeypatch):
+    monkeypatch.setattr(makeups, "date", LessonDate)
     from app import db, scheduling
     cfg = carried_config({"service_types": [{"name": "Group lesson", "minutes": 30}], "makeups": {"on": True},
            "capacity_per_window": 6, "working_days": "sat", "open_time": "09:00", "close_time": "12:00",
@@ -163,6 +170,7 @@ def test_the_drafter_catches_the_narrated_makeup_hold():
 
 
 def test_a_makeup_names_the_record_s_own_participant(monkeypatch):
+    monkeypatch.setattr(makeups, "date", LessonDate)
     """The model wrote "Isla Deane"; the record says "Isla"; the make-up is
     for whoever missed the class — the executor fixes the subject name."""
     from app import db, scheduling

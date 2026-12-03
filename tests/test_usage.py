@@ -80,12 +80,21 @@ def test_every_known_operation_is_source_mapped():
     """Every operation string recorded anywhere in app/ must have a source —
     a new call site that forgets the mapping fails HERE, not silently in the
     admin view."""
-    import re
+    import ast
     from pathlib import Path
     from app.usage import SOURCE_BY_OPERATION
     ops = set()
     for p in Path("src/app").rglob("*.py"):
-        ops |= set(re.findall(r"operation=[\"']([a-z_]+)[\"']", p.read_text(encoding="utf-8")))
+        tree = ast.parse(p.read_text(encoding="utf-8"), filename=str(p))
+        for call in ast.walk(tree):
+            if not isinstance(call, ast.Call):
+                continue
+            # Setup action names and saved state fields share the keyword with metering.
+            if isinstance(call.func, ast.Name) and call.func.id in {"Action", "dict"}:
+                continue
+            for arg in call.keywords:
+                if arg.arg == "operation" and isinstance(arg.value, ast.Constant) and isinstance(arg.value.value, str):
+                    ops.add(arg.value.value)
     unmapped = ops - set(SOURCE_BY_OPERATION)
     assert not unmapped, f"operations missing a source mapping: {sorted(unmapped)}"
 

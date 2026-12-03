@@ -75,8 +75,9 @@ def test_held_setting_codes_read_as_words():
 # ── P4 ────────────────────────────────────────────────────────────────────────
 def test_knowledge_step_only_claims_a_website_read_with_a_site_on_file():
     k = (ROOT / "src/app" / "templates" / "onboarding" / "knowledge.html").read_text(encoding="utf-8")
-    assert "{% if site_url %}We read your website and the assistant asks for the rest{% else %}" in k
-    assert "The assistant asks for what's missing, or paste a note{% endif %}" in k
+    assert "{% if site_done and site_state.state=='saved' %}" in k
+    assert "{% if site_state.state=='pending' %}Website drafts ready to review" in k
+    assert "{% elif site_state.state=='saved' %}Website notes saved{% else %}Start from your website" in k
 
 
 # ── P5 ────────────────────────────────────────────────────────────────────────

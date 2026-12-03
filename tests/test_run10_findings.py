@@ -39,7 +39,7 @@ def test_catalogue_picks_one_diary_shape_and_never_rolls_a_passed_year_forward()
 def test_knowledge_notes_hold_only_what_was_said_and_questions_follow_the_enquiry():
     g = concierge.ONBOARDING_STEPS["knowledge"]["guidance"]
     assert "A note holds ONLY what they said THIS turn" in g
-    assert "Ask one short question at a time" in g
+    assert "Only interview when the owner asks. Then ask one short question at a time" in g
     block = kc.prompt_block(kc.coverage([{"source": "Trial Night Prices", "text": "£30.50 one dog"}]))
     assert "never a fact lifted from another note or the website, never an inference" in block
     assert "individual quotes or personal confirmation can be a complete answer" in block
@@ -124,7 +124,7 @@ def test_voice_step_folds_the_brief_and_labels_the_notes_box_as_style():
     assert "(from step 1 — open to edit)" in html
     assert 'name="business_brief"' in html                   # still posted, never blanked
     assert "Extra style notes here are optional." in html
-    assert "belong in Knowledge, the next step" in html
+    assert "belong in the final Knowledge step" in html
 
 
 def test_knowledge_and_mailbox_copy():

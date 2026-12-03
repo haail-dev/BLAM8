@@ -29,6 +29,7 @@ class Docs:
 
 @pytest.fixture
 def docs(monkeypatch):
+    monkeypatch.setattr(db, "get_tenant_config", lambda tid, client=None: {})
     d = Docs()
     monkeypatch.setattr(db, "get_invoice", lambda i, t, client=None: d.inv)
     monkeypatch.setattr(db, "get_quote", lambda i, t, client=None: d.quote)

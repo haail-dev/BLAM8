@@ -604,6 +604,14 @@ def test_the_extractor_schema_uses_no_rejected_keywords():
 # but _scheduling_setup rebuilds the state it returns and _sync() copied
 # bookings/usage across and nothing else. This pins the carry, both ways.
 def _setup(monkeypatch, grounded: bool):
+    import datetime as clock
+
+    class EnquiryTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr(clock, "datetime", EnquiryTime)
     cfg = carried_config({"intake_configured_at": "2026-01-01T00:00:00+00:00", "grounded_dates": grounded,
            "intake_fields": [dict(intake.STAY_FIELD)], "service_types": []})
     monkeypatch.setattr(pipeline.db, "active_modules", lambda *a, **k: {"scheduling"})

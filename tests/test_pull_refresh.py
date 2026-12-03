@@ -48,6 +48,10 @@ def _shells():
     out = []
     for p in sorted(glob.glob("src/app/templates/**/*.html", recursive=True)):
         s = _read(p)
+        # This intermediate document immediately posts to the active settings page.
+        if p.replace("\\", "/") == "src/app/templates/app/guided_setup.html":
+            assert 'action="/app/setup/guide"' in s and 'document.forms[0].requestSubmit()' in s
+            continue
         if "<html" in s and "_theme_head" not in p and not p.endswith("offline.html"):
             out.append(p.replace("\\", "/"))
     return out

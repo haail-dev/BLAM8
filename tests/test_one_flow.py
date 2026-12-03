@@ -23,7 +23,7 @@ from app import onboarding, setup_handoff
 from app.auth import TenantCtx, require_tenant
 from app.main import app
 from app.security import require_csrf
-from tests.knowledge_review_fixture import review_store
+from tests.knowledge_review_fixture import ready_config, review_store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -125,19 +125,20 @@ def client():
 
 
 def test_finish_requires_completed_settings_then_lands_on_today(client, monkeypatch, review_store):
-    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{"agent_name":"Office team","tone":"Professional","sign_off":"Regards"})
     monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.db, "upsert_tenant_config", lambda *a, **k: None)
     monkeypatch.setattr(onboarding.knowledge_sample,'current',lambda cfg, knowledge: {'approved':True})
     monkeypatch.setattr(onboarding.db, "is_onboarded", lambda *a, **kw: False)
     review_store.sources = [{'source':'Reviewed facts','content':'Confirmed business facts.'}]
-    assert review_store.rows == []  # saved Knowledge and no pending review allow handoff
+    cfg = ready_config(review_store.load("t1"), {
+        "agent_name": "Office team", "tone": "Professional", "sign_off": "Regards",
+    })
+    monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda *a, **kw: cfg)
     r = client.post("/onboarding/knowledge/text", data={"label": "", "content": "", "then": "continue"},
                     follow_redirects=False)
     assert r.status_code == 303
     assert r.headers["location"] == "/onboarding/voice"
-    monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda *a, **kw: {"agent_name":"Team","tone":"Warm","sign_off":"Thanks",
-        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
+    cfg["onboarding_state"]["guide"] = {"final_knowledge": True, "status": "finished"}
     r = client.post("/onboarding/knowledge/text", data={"label": "", "content": "", "then": "continue"},
                     follow_redirects=False)
     assert r.headers["location"] == "/app/"                          # nothing left → Today
@@ -213,7 +214,7 @@ def test_the_wizard_stepper_draws_all_nine():
     """The first four retain their routes; three later groups stay visible as
     upcoming. The registered historical test name remains for outcome coverage."""
     ctx = onboarding._step_ctx("interview")
-    assert [t["label"] for t in ctx["tuning"]] == ["Records and workflows", "Diary", "Charges and payments"]
+    assert [t["label"] for t in ctx["tuning"]] == ["Records and workflows", "Charges and payments", "Diary"]
     assert ctx["step_count"] + len(ctx["tuning"]) == setup_handoff.WIZARD_STEPS + 3
     html = _read("src/app/templates/onboarding/base.html")
     assert 'data-stepper-total="{{ total }}"' in html

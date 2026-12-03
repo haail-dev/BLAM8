@@ -52,6 +52,8 @@ def test_review_dock_native(tmp_path, width, height):
     try:
         with (tmp_path/'browser.log').open('w') as log:
             browser = subprocess.Popen([chromium_binary(), '--headless=new', '--no-sandbox', '--disable-gpu',
+                # Headless Linux can report no pointer. Exercise the desktop mouse layout explicitly.
+                '--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
                 '--disable-background-networking', '--disable-component-update', '--disable-sync',
                 '--no-first-run', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
                 '--remote-debugging-port=0', '--user-data-dir='+str(tmp_path/'profile'),

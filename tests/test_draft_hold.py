@@ -1,5 +1,6 @@
 """The go-live hold: drafting is off until the owner says go (Kris 2026-09-01).
 
+def test_a_brand_new_tenant_is_born_held(monkeypatch):
 Onboarding used to finish and the agent would start drafting the same minute —
 before the owner had walked their loaded history and marked the newsletters,
 suppliers and no-reply robots they never want answered. Tokens spent on mail
@@ -27,7 +28,8 @@ from fastapi.testclient import TestClient
 
 import app.dashboard as dashboard
 import app.pipeline as pipeline
-from app.auth import TenantCtx, require_onboarded
+from app.auth import TenantCtx, require_onboarded, require_tenant
+from tests.knowledge_review_fixture import ready_config, review_store
 from app.main import app
 from app.security import require_csrf
 
@@ -126,41 +128,48 @@ def test_a_junk_mode_is_ignored_rather_than_obeyed(client, monkeypatch):
 
 
 # ── Onboarding hands over held ─────────────────────────────────────────────
-def test_finishing_onboarding_holds_drafting(monkeypatch):
-    import app.onboarding as onboarding
-    from app import knowledge_review
+@pytest.fixture
+def finishing_owner(client, monkeypatch, review_store):
+    from app import onboarding
+
+    app.dependency_overrides[require_tenant] = app.dependency_overrides[require_onboarded]
+    review_store.sources = [{"source": "Reviewed facts", "content": "Confirmed business facts."}]
+    cfg = ready_config(review_store.load("t1"), {
+        "agent_name": "Office team", "tone": "Professional", "sign_off": "Regards",
+        "onboarding_state": {"guide": {"final_knowledge": True, "status": "finished"}},
+    })
     monkeypatch.setattr(onboarding.knowledge_sample, "current", lambda cfg, knowledge: {"approved": True})
-    monkeypatch.setattr(knowledge_review,'load',lambda tid:{'sources':[{'source':'Reviewed facts','content':'Confirmed business facts.'}],'reviews':[]})
-    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{
-        "agent_name":"Office team","tone":"Professional","sign_off":"Regards",
-        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
-    saved = {}
-    monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
-    monkeypatch.setattr(onboarding.db, "upsert_tenant_config",
-                        lambda tid, cfg, **k: saved.update(cfg))
-    onboarding._finish(TenantCtx(tenant_id="t1", client=None))
-    assert saved == {"draft_hold": True}
+    monkeypatch.setattr(onboarding.db, "get_tenant_config", lambda *a, **k: cfg)
+    onboarded = []
+    monkeypatch.setattr(onboarding.db, "set_onboarded", lambda tid, **k: onboarded.append(tid))
+    return client, onboarded
 
 
-def test_a_broken_config_write_still_lets_signup_finish(monkeypatch):
-    """The column already defaults to held, so this write is the belt to that
-    braces — it must never 500 the last step of signing up."""
-    import app.onboarding as onboarding
-    from app import knowledge_review
-    monkeypatch.setattr(onboarding.knowledge_sample, "current", lambda cfg, knowledge: {"approved": True})
-    monkeypatch.setattr(knowledge_review,'load',lambda tid:{'sources':[{'source':'Reviewed facts','content':'Confirmed business facts.'}],'reviews':[]})
-    monkeypatch.setattr(onboarding.db,"get_tenant_config",lambda *a,**k:{
-        "agent_name":"Office team","tone":"Professional","sign_off":"Regards",
-        "onboarding_state":{"guide":{"final_knowledge":True,"status":"finished"}}})
-    monkeypatch.setattr(onboarding.db, "set_onboarded", lambda *a, **k: None)
-    def boom(*a, **k):
+def test_finishing_onboarding_holds_drafting(finishing_owner, monkeypatch):
+    client, onboarded = finishing_owner
+    saved = []
+    monkeypatch.setattr(dashboard.db, "upsert_tenant_config", lambda tid, cfg, **k: saved.append((tid, cfg)))
+    response = client.post("/onboarding/finish", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/app/"
+    assert onboarded == ["t1"]
+    assert saved == [("t1", {"draft_hold": True})]
+
+
+def test_a_broken_config_write_still_lets_signup_finish(finishing_owner, monkeypatch):
+    client, onboarded = finishing_owner
+    attempts = []
+
+    def boom(tid, cfg, **kwargs):
+        attempts.append((tid, cfg))
         raise RuntimeError("write failed")
-    monkeypatch.setattr(onboarding.db, "upsert_tenant_config", boom)
-    r = onboarding._finish(TenantCtx(tenant_id="t1", client=None))
-    assert r.status_code == 303
+
+    monkeypatch.setattr(dashboard.db, "upsert_tenant_config", boom)
+    response = client.post("/onboarding/finish", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/app/"
+    assert onboarded == ["t1"]
+    assert attempts == [("t1", {"draft_hold": True})]
 
 
-def test_a_brand_new_tenant_is_born_held(monkeypatch):
     """Julius 2026-09-02: the hold starts at tenant CREATION, not wizard
     finish — mail arriving mid-wizard (or after an abandoned wizard) must be
     held too. The finish-step stamp stays as belt-and-braces."""

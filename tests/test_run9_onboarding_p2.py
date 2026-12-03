@@ -80,7 +80,8 @@ def test_the_knowledge_guidance_writes_every_fact_that_turn_and_does_not_echo_it
     g = concierge.ONBOARDING_STEPS["knowledge"]["guidance"]
     assert "EVERY turn in which they give you a fact carries that fact as a note" in g
     assert "do NOT repeat a note's text" in g
-    assert "Start from your website" in g
+    assert "Follow the page's actual read status" in g
+    assert "extraction creates pending drafts, not saved Knowledge" in g
 
 
 # ── #13 the brief reaches the later steps ────────────────────────────────────

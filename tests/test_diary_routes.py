@@ -257,6 +257,8 @@ def test_window_label_filter_speaks_halves():
 
 
 def test_intake_editor_saves_the_service_scope(client, monkeypatch):
+    monkeypatch.setattr(dashboard.db, "get_tenant_config", lambda tid, client=None: {})
+    monkeypatch.setattr(dashboard.db, "get_tenant", lambda tid, client=None: {"onboarded": True})
     saved = {}
     monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: {"scheduling"})
     monkeypatch.setattr(dashboard.setup_forms, "save",
