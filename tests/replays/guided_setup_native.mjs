@@ -678,7 +678,14 @@ try{
    {role:'user',content:'Your choice: Service area — Reviewed to keep (review choice; not final Save).'},
    {role:'assistant',content:'Knowledge review finished.',trail:[{label:'Reviewed source'}],links:[{label:'Previous settings',href:'/app/crm/settings'}]}
  ];
+ // The Records page generates a first suggestion on arrival. Let that turn
+ // finish writing before adding the earlier conversation to the checkpoint.
+ if(area==='records'){
+   await until('Blam8DeviceSync.state().payload.messages?.some(m=>m.role==="assistant" && m.guide_stop==="dependants/field")');
+   priorReview.push(...await evaluate('Blam8DeviceSync.state().payload.messages'));
+ }
  await evaluate('Blam8DeviceSync.transcript('+JSON.stringify(priorReview)+')');
+ assert.deepEqual(await evaluate('Blam8DeviceSync.state().payload.messages'),priorReview);
  await cdp('Page.reload');
  await until('window.Blam8DeviceSync?.isReady() && document.querySelector(".guided-question .guided-title") && document.querySelector(".guided-history:not([hidden])")');
  assert(await evaluate('document.querySelector(".guided-question").innerText.trim().length>30'));
