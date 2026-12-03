@@ -425,7 +425,8 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             started=time.time()
             body=self.rfile.read(int(self.headers.get('content-length',0)))
             if area=='recovery_draft_failure' and self.path=='/app/setup/guide/draft':
-                requests.append(dict(path=self.path,method=self.command,status=503))
+                requests.append(dict(path=self.path,method=self.command,status=503,started=started,
+                    operation=self.headers.get('X-Blam8-Operation')))
                 self.send_response(503);self.send_header('Content-Type','application/json');self.end_headers()
                 self.wfile.write(b'{"detail":"The saved conversation could not be checked. Reload before requesting suggestions."}');return
             if area.startswith('recovery_') and self.path=='/app/setup/guide/state':
@@ -565,7 +566,10 @@ def run_browser(j,monkeypatch,tmp_path,width,height,theme,area,race=False):
             if area=='recovery_draft_failure':
                 # Initial document plus the instrumented reload each make one
                 # rejected HTTP request, and neither invokes the model.
-                assert len([r for r in requests if r['path']=='/app/setup/guide/draft']) <= 2
+                drafts=[r for r in requests if r['path']=='/app/setup/guide/draft']
+                assert len(drafts)==2, drafts
+                assert all(r['operation'] for r in drafts), drafts
+                assert drafts[0]['operation']!=drafts[1]['operation'], drafts
             else:
                 assert not any(r['path']=='/app/setup/guide/draft' for r in requests)
         elif area=='records_resume':
