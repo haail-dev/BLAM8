@@ -1,5 +1,18 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Missing work lookup recovery (4 December 2026; scripted offline evidence)
+
+For an already guarded work request with no declared identity, a single bounded
+search phrase present in the owner's current wording can initiate the existing
+CRM correction. The phrase comes from a successful request-local conversation or
+work search and is only a hint. Multiple phrases, ambiguous or incomplete work,
+missing exact detail and restricted access cannot authorize a draft. One automatic
+read and the existing model-round bounds remain unchanged; subsequent exact detail
+must be requested normally. Ordinary non-work replies do not gain work retrieval.
+Guards: `test_concierge_coverage.py` and `test_concierge_coverage_voice.py`.
+These checks prove scripted recovery and boundaries, not independent model selection
+or complete factual writing. See [coverage boundaries](operations/concierge-evidence-coverage.md).
+
 ## Concierge request evidence coverage (3 December 2026; scripted offline evidence)
 
 Work-status turns distinguish invoked tools from matched work detail, missing,

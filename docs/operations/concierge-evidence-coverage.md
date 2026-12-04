@@ -18,6 +18,15 @@ is no industry catalogue or separate classification call. Unrecognised phrasing
 still depends on the model's declaration. An unresolved reference to earlier work
 must be clarified rather than importing another turn's evidence.
 
+When coverage is already required but work is undeclared, one distinct query from
+this request's successful conversation or work searches can supply a lookup hint.
+The bounded phrase must occur in the current owner's wording and must not be the
+explicit recipient name. Case/whitespace variants count as one phrase; competing
+phrases do not select a winner. Contact searches, message bodies and prior turns
+cannot supply this fallback. The hint establishes no work identity or facts:
+CRM uniqueness, completeness and exact-detail checks still apply. An ordinary
+non-work reply does not become a work lookup merely because it searched mail.
+
 Current work defaults to open candidates; explicitly historical states remain
 distinct. Multiple plausible IDs or incomplete candidate windows cannot select
 an arbitrary winner. A primary contact never selects the recipient. For a named
@@ -45,6 +54,10 @@ extends the existing ten-round loop. A corrective search may require a subsequen
 ordinary exact-detail call selected by the model. That is still within the same
 loop; there is no second automatic recovery. Exhaustion or unavailable evidence
 produces an explicit limit without a proposal. Unresolved identity asks a question.
+This also applies to recovered query hints: a missing search and missing detail
+cost one automatic search and one ordinary model-selected exact read, followed
+by a final answer within the existing rounds. A search summary cannot authorize
+drafting, even when no correction allowance remains.
 After an automatic correction, typed turns must continue through a supported
 lookup or the final-answer tool. Plain prose cannot silently replace the action
 contract. This uses the existing rounds and permits further ordinary lookups.
