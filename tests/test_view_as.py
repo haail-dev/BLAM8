@@ -148,7 +148,7 @@ def test_a_page_renders_with_the_banner_while_viewing(monkeypatch):
         m for (tt, _), m in MEMBERS.items() if tt == T))
     import app.dashboard as dash
     monkeypatch.setattr(dash.db, "list_email_log", lambda *a, **k: [])
-    monkeypatch.setattr(dash, "_chrome", lambda ctx: {"preview_mods": [], "mods": set(), "tenant": {}, "enterprise": False})
+    monkeypatch.setattr(dash, "_chrome", lambda ctx: {"preview_mods": [], "active_mods": set(), "mods": set(), "tenant": {}, "enterprise": False})
     monkeypatch.setattr(dash.db, "is_platform_admin", lambda u: False)
     try:
         res = TestClient(app).get("/app/view-as", follow_redirects=False)
