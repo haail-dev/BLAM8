@@ -9368,19 +9368,16 @@ def shop_create_transaction(tenant_id: str, *, contact_id: str | None = None,
 
 
 def shop_set_transaction_status(tx_id: str, tenant_id: str, status: str, *,
-                                client: Client | None = None) -> dict:
-    """Move a transaction through its lifecycle (enquiry → reserved → ready →
-    completed | declined | cancelled, §3). Stamps completed_at when it reaches
-    'completed'. Returns the updated row."""
-    fields: dict = {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}
-    if status == "completed":
-        fields["completed_at"] = datetime.now(timezone.utc).isoformat()
-    res = ((client or db()).table("shop_transactions").update(fields)
-           .eq("id", tx_id).eq("tenant_id", tenant_id).execute())
-    return res.data[0] if res.data else {}
+                                client: Client | None = None,
+                                expired_before: str | None = None) -> dict | None:
+    """Only the winning transition returns a row and may trigger a customer draft."""
+    res = (client or db()).rpc("shop_transition_transaction", {
+        "p_tenant_id": tenant_id, "p_transaction_id": tx_id,
+        "p_status": status, "p_expired_before": expired_before,
+    }).execute()
+    return res.data[0] if res.data else None
 
 
-# ── atomic reservation (the hold_booking_if_capacity analogue) ───────────────
 def shop_hold_stock_if_available(tenant_id: str, product_id: str, qty, *,
                                  transaction_id: str | None = None,
                                  contact_id: str | None = None,
@@ -9505,35 +9502,11 @@ def shop_reservations_stale(tenant_id: str, before_iso: str,
 
 
 def shop_release_reservation(tx_id: str, tenant_id: str,
-                             client: Client | None = None) -> dict | None:
-    """Release a reservation's held stock back to the shelf: for each line, decrement the
-    product's qty_reserved by the held qty and write a 'release' stock_movement, then set
-    the transaction status='cancelled'. The reverse of the reserve RPC — used by the
-    cancel route and the stale-reservation sweep. Best-effort per line (a missing product
-    just skips its decrement); returns the updated transaction, or None if not found.
-
-    Not the atomic RPC: a release only ever ADDS availability back, so — unlike a reserve —
-    it can never over-commit capacity if it races. The reserve path stays the atomic one."""
-    c = client or db()
-    tx = shop_get_transaction(tx_id, tenant_id, client=c)
-    if not tx:
-        return None
-    for it in (tx.get("shop_transaction_items") or []):
-        pid = it.get("product_id")
-        qty = float(it.get("qty") or 0)
-        if not pid or qty <= 0:
-            continue
-        prod = shop_get_product(pid, tenant_id, client=c)
-        if not prod:
-            continue
-        new_reserved = max(0.0, float(prod.get("qty_reserved") or 0) - qty)
-        (c.table("shop_products").update(
-            {"qty_reserved": new_reserved,
-             "updated_at": datetime.now(timezone.utc).isoformat()})
-         .eq("id", pid).eq("tenant_id", tenant_id).execute())
-        shop_record_movement(tenant_id, pid, qty, "release",
-                             source="agent", source_ref=tx_id, client=c)
-    return shop_set_transaction_status(tx_id, tenant_id, "cancelled", client=c)
+                             client: Client | None = None, *,
+                             expired_before: str | None = None) -> dict | None:
+    """Release only this transaction's holds, once, with its cancellation."""
+    return shop_set_transaction_status(tx_id, tenant_id, "cancelled", client=client,
+                                       expired_before=expired_before)
 
 
 # ── best-before drafter feed (Phase 4 — §12.2) ───────────────────────────────

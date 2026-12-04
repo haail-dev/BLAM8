@@ -44,7 +44,7 @@ def _dest(tx: dict) -> str | None:
 
 
 async def _nudge_one(tenant_id: str, cfg: dict, auto: bool, tx: dict) -> str:
-    """Compose + queue (and maybe send) one ready nudge, then flip reserved→ready.
+    """Only the worker that marks the order ready may queue its nudge.
     Returns 'sent' | 'drafted' | 'skipped' (no contact to reach)."""
     to = _dest(tx)
     if not to:
@@ -56,12 +56,11 @@ async def _nudge_one(tenant_id: str, cfg: dict, auto: bool, tx: dict) -> str:
     facts = _facts(tx)
     result = await agent.compose_outbound(cfg, READY_PURPOSE, facts,
                                           tenant_id=tenant_id, log_operation="reminder")
+    if not db.shop_set_transaction_status(tx["id"], tenant_id, "ready"):
+        return "skipped"
     log_id, _ = db.insert_email_log(
         tenant_id, to, subject, f"[ready to collect] {facts}", result.text,
         status="pending", kind="ready", thread_id=tx.get("thread_id"))
-    # Flip reserved→ready now so a re-run never re-nudges the same reservation (dedupe),
-    # even if the send below fails — the row is queued and the state has moved on.
-    db.shop_set_transaction_status(tx["id"], tenant_id, "ready")
     db.log_agent_event(
         tenant_id, "ready",
         f"Told {to} their order is ready to collect",

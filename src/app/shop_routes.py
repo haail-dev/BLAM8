@@ -224,24 +224,21 @@ def transaction_create(product_id: str = Form(""), qty: str = Form("1"),
 
 
 @router.post("/transactions/{tx_id}/status", dependencies=[Depends(require_csrf)])
-async def transaction_status(tx_id: str, status: str = Form("completed"), next: str = Form(""),
+async def transaction_status(tx_id: str, status: str = Form(...), next: str = Form(""),
                              ctx: TenantCtx = Depends(require_onboarded)):
     """Move a transaction along its lifecycle — the counter's [Mark ready] / [Complete]
     (and [Cancel]) buttons. 'completed' stamps completed_at; 'completed'/'cancelled' also
     fire the receipt / polite-decline draft (best-effort, Phase 2). A cancel goes through
     the atomic release helper so held stock returns to the shelf."""
     _require_storefront(ctx)
-    status = status if status in ("ready", "completed", "declined", "cancelled") else "completed"
+    if status not in ("ready", "completed", "declined", "cancelled"):
+        raise HTTPException(status_code=422, detail="Choose a valid order action.")
     tx = db.shop_get_transaction(tx_id, ctx.tenant_id, client=ctx.client)
     if not tx:
         raise HTTPException(status_code=404, detail="Order not found")
-    if status in ("cancelled", "declined"):
-        db.shop_release_reservation(tx_id, ctx.tenant_id, client=ctx.client)
-        await _draft_touchpoint(ctx, tx, "cancel")
-    else:
-        db.shop_set_transaction_status(tx_id, ctx.tenant_id, status, client=ctx.client)
-        if status == "completed":
-            await _draft_touchpoint(ctx, tx, "complete")
+    if status == "declined":
+        status = "cancelled"
+    await _transition(ctx, tx, status)
     dest = next.strip() or "/app/shop/transactions"
     return RedirectResponse(f"{dest}?msg={status}", status_code=303)
 
@@ -267,12 +264,29 @@ def _contact_email(tx: dict, ctx: TenantCtx) -> str | None:
     return (c or {}).get("email")
 
 
-async def _draft_touchpoint(ctx: TenantCtx, tx: dict, kind: str) -> str | None:
+async def _transition(ctx: TenantCtx, tx: dict, status: str) -> str | None:
+    """A retry can acknowledge the same outcome, but only the winner drafts."""
+    changed = db.shop_set_transaction_status(tx["id"], ctx.tenant_id, status, client=ctx.client)
+    if not changed:
+        current = db.shop_get_transaction(tx["id"], ctx.tenant_id, client=ctx.client)
+        if current and current.get("status") == status:
+            return None
+        raise HTTPException(status_code=409, detail="Order or stock changed. Refresh and check availability.")
+    if status in ("completed", "cancelled"):
+        return await _draft_touchpoint(ctx, tx["id"], "complete" if status == "completed" else "cancel")
+    return None
+
+
+async def _draft_touchpoint(ctx: TenantCtx, tx_id: str, kind: str) -> str | None:
     """Draft the receipt ('complete') or polite decline ('cancel') for a transaction in the
     shop's voice via compose_outbound, queued to email_log(status='pending'). Best-effort:
     any failure (no contact, compose error) is swallowed so the status change still lands."""
     try:
         if not db.module_active(ctx.tenant_id, "storefront", client=ctx.client):
+            return None
+        # A competing hold may have added a line since the initial read.
+        tx = db.shop_get_transaction(tx_id, ctx.tenant_id, client=ctx.client)
+        if not tx:
             return None
         to = _contact_email(tx, ctx)
         if not to:
@@ -297,7 +311,7 @@ async def _draft_touchpoint(ctx: TenantCtx, tx: dict, kind: str) -> str | None:
                                operation="reminder", email_log_id=log_id)
         return log_id
     except Exception:
-        log.warning("storefront %s draft failed for tx %s", kind, tx.get("id"), exc_info=True)
+        log.warning("storefront %s draft failed for tx %s", kind, tx_id, exc_info=True)
         return None
 
 
@@ -368,8 +382,7 @@ async def api_complete(tx_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     tx = db.shop_get_transaction(tx_id, ctx.tenant_id, client=ctx.client)
     if not tx:
         raise HTTPException(status_code=404, detail="Order not found")
-    db.shop_set_transaction_status(tx_id, ctx.tenant_id, "completed", client=ctx.client)
-    log_id = await _draft_touchpoint(ctx, tx, "complete")
+    log_id = await _transition(ctx, tx, "completed")
     return {"ok": True, "transaction_id": tx_id, "status": "completed", "draft_id": log_id}
 
 
@@ -381,8 +394,7 @@ async def api_cancel(tx_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     tx = db.shop_get_transaction(tx_id, ctx.tenant_id, client=ctx.client)
     if not tx:
         raise HTTPException(status_code=404, detail="Order not found")
-    db.shop_release_reservation(tx_id, ctx.tenant_id, client=ctx.client)
-    log_id = await _draft_touchpoint(ctx, tx, "cancel")
+    log_id = await _transition(ctx, tx, "cancelled")
     return {"ok": True, "transaction_id": tx_id, "status": "cancelled", "draft_id": log_id}
 
 
