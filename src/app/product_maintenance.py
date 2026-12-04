@@ -23,6 +23,11 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/jobs/ready_reminders.py': 'extensions',
+    'tests/test_stock_settlement_database.py': 'extensions',
+    'db/migrations/20261204_stock_settlement.sql': 'extensions',
+    'db/migrations/20261204_stock_settlement_rollback.sql': 'extensions',
+    'docs/operations/stock-settlement.md': 'extensions',
     'src/app/admin.py': 'extensions',
     'src/app/shop_routes.py': 'extensions',
     'src/app/jobs/release_stale_reservations.py': 'extensions',
