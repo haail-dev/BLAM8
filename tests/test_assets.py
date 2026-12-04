@@ -255,8 +255,8 @@ def test_assets_is_a_managed_module_via_industry_meta():
 
 
 def test_managed_modules_match_operator_switchboard_with_assets():
-    from app.admin import TOGGLABLE_MODULES
-    assert set(plans.MANAGED_MODULES) == TOGGLABLE_MODULES     # the MANAGED==TOGGLABLE invariant
+    from app.admin import OPTIONAL_MODULES, TOGGLABLE_MODULES
+    assert set(plans.MANAGED_MODULES) | OPTIONAL_MODULES == TOGGLABLE_MODULES
 
 
 def test_apply_plan_modules_lettings_activates_assets_no_keyerror(monkeypatch):

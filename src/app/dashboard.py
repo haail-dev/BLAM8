@@ -465,9 +465,7 @@ def _ctx(active: str, ctx: TenantCtx, **extra) -> dict:
             "fsm_on": "fsm" in mods,
             # Practice OS (docs/os/practice.md §10.1) — the appointment-vertical add-on.
             "practice_on": "practice" in mods,
-            # Storefront OS (docs/os/storefront.md §10) — the shop-vertical add-on; its
-            # /app/shop daily surface is the storefront tenant's home.
-            "storefront_on": "storefront" in mods,
+            "storefront_on": "storefront" in mods or "stock_control" in ch["active_mods"],
             # Assets OS (docs/os/assets.md §8/§10) — the hire-vertical add-on; its
             # /app/assets board is the assets tenant's home surface.
             "assets_on": "assets" in mods,
@@ -700,11 +698,10 @@ MODULES = (
               "your voice, 48/24/2-hour reminders, no-show prediction with an extra nudge for "
               "the risky ones, and patient-history-aware replies — every screen live off the "
               "diary the agent books into."},
-    {"id": "storefront", "name": "Storefront OS", "group": "addon", "badge": "Shops",
+    {"id": "storefront", "name": "Stock control", "group": "addon", "badge": "Optional",
      "href": "/app/shop",
-     "blurb": "The whole shop off your inbox: stock that fills itself in from a photo of the "
-              "delivery note, reservations and collections, and best-before specials pushed to "
-              "the regulars who buy that product — no POS, no typing."},
+     "blurb": "Track products, deliveries and reservations. See low stock and expiry dates. "
+              "Expired reservations release stock automatically."},
     {"id": "assets", "name": "Assets OS", "group": "addon", "badge": "Lettings & hire",
      "href": "/app/assets",
      "blurb": "Hire out property or equipment off your inbox: a unit registry with per-unit "
@@ -1394,6 +1391,8 @@ def modules_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
             return {**m, "state": "off", "group": "soon", "badge": "Coming soon"}
         state = ("active" if (m.get("always_on") or m["id"] in active)
                  else "preview" if m["id"] in previewing else "off")
+        if m["id"] == "storefront" and "stock_control" in active:
+            state = "active"
         # The look-inside affordance: this tenant's own OS, built, not bought.
         previewable = (m["id"] == industry_os and state == "off")
         return {**m, "state": state, "previewable": previewable}

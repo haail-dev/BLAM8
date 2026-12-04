@@ -177,6 +177,7 @@
       <p class="text-xs text-slate-500 mb-3">Flipping a module is the whole rollout — the tenant's hub card lights up and the agent gains its tools. Email is always on. Field OS · Transport supersedes Scheduling's window capacity — a tenant runs one or the other, not both.</p>
       <div class="space-y-4">
         {% for mod_id, mod_name, mod_desc in [
+          ('stock_control', 'Stock control', 'Optional for any business. Tracks inventory and releases expired reservations. Customer messages require the separate Storefront service. Switching this off preserves records and any existing Storefront access.'),
           ('scheduling', 'Scheduling', 'Capacity diary + booking tools on the draft call.'),
           ('concierge', 'Concierge', 'Pro + Concierge (£249): the person icon, her chat, cards and live voice. Off = App help in search only.'),
           ('tms', 'Field OS · Transport', 'The logistics add-on: vehicles & pallet-space capacity, routing + load planner, pricing, POD, driver app, customer tracking, live fleet view and compliance. Activation seeds pallet types, a Main branch and a default rate card.'),

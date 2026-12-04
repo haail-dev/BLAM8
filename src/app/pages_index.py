@@ -204,8 +204,8 @@ def build(comparisons: list[dict], help_topics: list[dict], setups: list[dict]) 
                  _p("/app/practice/recall", "Recall", "appointments due a recall"),
                  _p("/app/practice/appointments/{booking_id}", "One appointment", "service, practitioner, client, notes", via="/app/practice"),
              ]),
-             _g("Storefront OS", "founding", [
-                 _p("/app/shop", "Shop today", "collections, reservations, low stock"),
+             _g("Stock control", "founding", [
+                 _p("/app/shop", "Stock overview", "collections, reservations, low stock"),
                  _p("/app/shop/products", "Products", "the catalogue, with low-stock filter"),
                  _p("/app/shop/stock-in", "Stock in", "photograph a delivery, stock it in"),
                  _p("/app/shop/transactions", "Transactions", "orders and reservations by status"),

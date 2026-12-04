@@ -90,7 +90,8 @@ async def _release_one(tenant_id: str, cfg: dict, auto: bool, tx: dict) -> str:
 async def run() -> dict:
     now = datetime.now(DIARY_TZ)
     released = drafted = sent = 0
-    for tenant_id in db.tenants_with_modules(("storefront",)):
+    messaging = set(db.tenants_with_modules(("storefront",)))
+    for tenant_id in messaging | set(db.tenants_with_modules(("stock_control",))):
         cfg = db.effective_config(tenant_id, None)
         cutoff = (now - timedelta(days=_hold_days(cfg))).isoformat()
         stale = db.shop_reservations_stale(tenant_id, cutoff)
@@ -99,7 +100,11 @@ async def run() -> dict:
         auto = bool(cfg.get("auto_send"))
         for tx in stale:
             try:
-                outcome = await _release_one(tenant_id, cfg, auto, tx)
+                if tenant_id in messaging:
+                    outcome = await _release_one(tenant_id, cfg, auto, tx)
+                else:
+                    db.shop_release_reservation(tx["id"], tenant_id)
+                    outcome = "released"
             except Exception:
                 # One bad row (compose or send failure) must not stop the sweep. The
                 # release itself may already have happened; the nudge just won't send.

@@ -674,7 +674,9 @@ def access_request_dismiss(request_id: str, ctx: AdminCtx = Depends(require_admi
     return RedirectResponse("/admin/invites", status_code=303)
 
 
-TOGGLABLE_MODULES = {"scheduling", "crm", "concierge", "tms", "fsm", "practice", "storefront",
+# Independent add-ons survive plan changes. Billing only reconciles plans.MANAGED_MODULES.
+OPTIONAL_MODULES = {"stock_control"}
+TOGGLABLE_MODULES = OPTIONAL_MODULES | {"scheduling", "crm", "concierge", "tms", "fsm", "practice", "storefront",
                      "assets", "events", "wholesale"}
 
 
