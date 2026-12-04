@@ -3,7 +3,7 @@
 {% block heading %}Modules{% endblock %}
 {% block content %}
 <div class="max-w-5xl mx-auto p-6 space-y-8">
-  <p class="text-sm text-slate-500 max-w-2xl">Email and scheduling are the core every business runs. Bolt on the toolkit for your industry — for logistics that's Field OS · Transport, the whole transport operation — and everything shares what it learns when you run it together.</p>
+  <p class="text-sm text-slate-500 max-w-2xl">See what is active for your business and which tools you can add.</p>
 
   {% macro card(m) %}
     {% if m.state == 'active' %}
@@ -60,6 +60,15 @@
       <p class="mt-4 text-xs font-medium text-slate-400">Invoicing for appointments &amp; stays — coming soon.</p>
       {% elif m.bundled %}
       <p class="mt-4 text-xs font-medium text-slate-400">Included with every plan — on for you already.</p>
+      {% elif m.id == 'storefront' %}
+      <p class="mt-3 text-sm text-slate-600">Available to any business on request. Stock control alone does not send customer messages.</p>
+      <a class="mt-3 inline-block text-sm font-semibold text-brand underline" href="mailto:hello@blam8.com?subject=Stock%20control">Request stock control</a>
+      {% if m.previewable %}
+      <form method="post" action="/app/os/preview" class="mt-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <button class="text-sm text-slate-600 underline">Preview stock control</button>
+      </form>
+      {% endif %}
       {% elif m.group != 'soon' %}
       <div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         <a href="/billing/plans" class="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:text-blue-700 transition">Add this — see plans <span>&rarr;</span></a>
@@ -86,7 +95,7 @@
 
   {% if addons %}
   <section>
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Vertical add-ons</h2>
+    <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Optional tools</h2>
     <div class="grid sm:grid-cols-2 gap-5">{% for m in addons %}{{ card(m) }}{% endfor %}</div>
   </section>
   {% endif %}

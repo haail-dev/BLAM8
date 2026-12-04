@@ -5,12 +5,12 @@ so upgrading on the billing page is self-serve — no operator step.
 Run: python -m pytest tests/test_plan_modules.py -q
 """
 from app import plans
-from app.admin import TOGGLABLE_MODULES
+from app.admin import OPTIONAL_MODULES, TOGGLABLE_MODULES
 
 
 def test_managed_modules_match_operator_switchboard():
     # the plan map and the operator switchboard must agree on what's toggleable
-    assert set(plans.MANAGED_MODULES) == TOGGLABLE_MODULES
+    assert set(plans.MANAGED_MODULES) | OPTIONAL_MODULES == TOGGLABLE_MODULES
 
 
 def test_plan_module_bundles_are_industry_aware():

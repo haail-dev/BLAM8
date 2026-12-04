@@ -257,8 +257,8 @@ def test_practice_is_a_managed_module_via_industry_meta():
 
 
 def test_managed_modules_match_operator_switchboard_with_practice():
-    from app.admin import TOGGLABLE_MODULES
-    assert set(plans.MANAGED_MODULES) == TOGGLABLE_MODULES   # the invariant P0 must preserve
+    from app.admin import OPTIONAL_MODULES, TOGGLABLE_MODULES
+    assert set(plans.MANAGED_MODULES) | OPTIONAL_MODULES == TOGGLABLE_MODULES
 
 
 def test_apply_plan_modules_dentist_activates_practice_no_keyerror(monkeypatch):

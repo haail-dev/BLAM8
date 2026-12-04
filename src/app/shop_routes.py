@@ -1,16 +1,4 @@
-"""Storefront OS routes (docs/os/storefront.md §2, §7, §8) — the daily-rhythm surface.
-
-Phase 1 scope: /app/shop (the daily surface — today's collections + stock/reorder),
-the catalogue (list + add/edit + manual stock-in), and manual transactions (create,
-reserve via the atomic RPC, mark ready/completed). The OCR intake (Phase 3), the
-best-before "Draft specials" panel (Phase 4) and the drafter tools (Phase 2) are
-DEFERRED — panel 2 shows a placeholder.
-
-Every route gates on _require_storefront (db.module_ui_visible(tenant_id, "storefront") →
-404 if off), the twin of dashboard._require_tms/_require_fsm/_require_practice.
-Mutations carry CSRF. IDOR-safe by construction: every db.shop_* call filters on
-ctx.tenant_id under the tenant's RLS client.
-"""
+"""Stock control for any business, with legacy Storefront messaging kept separate."""
 import base64
 import logging
 from datetime import datetime
@@ -44,10 +32,9 @@ def _order_facts(tx: dict) -> str:
 
 
 def _require_storefront(ctx: TenantCtx) -> None:
-    """The gate for every Storefront surface. One subscriptions row (module='storefront')
-    lights the whole shop — stock, collections and (later) best-before specials."""
-    if not db.module_ui_visible(ctx.tenant_id, "storefront", client=ctx.client):
-        raise HTTPException(status_code=404, detail="Storefront OS is not active for this account")
+    if not (db.module_active(ctx.tenant_id, "stock_control", client=ctx.client)
+            or db.module_ui_visible(ctx.tenant_id, "storefront", client=ctx.client)):
+        raise HTTPException(status_code=404, detail="Stock control is not active for this account")
 
 
 def _today_iso() -> str:
@@ -80,14 +67,16 @@ def shop_home(request: Request, msg: str = "", err: str = "",
     # count is the differentiator ("nudge 8 regulars who buy this"). A [Draft specials]
     # action per product posts to /api/shop/products/{id}/draft-specials.
     expiring = db.shop_products_expiring(ctx.tenant_id, client=ctx.client)
-    for p in expiring:
-        try:
-            p["past_buyers"] = len(db.shop_past_buyers_of(ctx.tenant_id, p["id"], client=ctx.client))
-        except Exception:
-            p["past_buyers"] = 0
+    specials_enabled = db.module_active(ctx.tenant_id, "storefront", client=ctx.client)
+    if specials_enabled:
+        for p in expiring:
+            try:
+                p["past_buyers"] = len(db.shop_past_buyers_of(ctx.tenant_id, p["id"], client=ctx.client))
+            except Exception:
+                p["past_buyers"] = 0
     return templates.TemplateResponse(request, "app/shop_home.html", _ctx(
         "shop", ctx, msg=msg, err=err, collections=collections,
-        products=products, low=low, expiring=expiring))
+        products=products, low=low, expiring=expiring, specials_enabled=specials_enabled))
 
 
 # ── the catalogue (§7) ───────────────────────────────────────────────────────
@@ -283,6 +272,8 @@ async def _draft_touchpoint(ctx: TenantCtx, tx: dict, kind: str) -> str | None:
     shop's voice via compose_outbound, queued to email_log(status='pending'). Best-effort:
     any failure (no contact, compose error) is swallowed so the status change still lands."""
     try:
+        if not db.module_active(ctx.tenant_id, "storefront", client=ctx.client):
+            return None
         to = _contact_email(tx, ctx)
         if not to:
             return None
@@ -318,7 +309,8 @@ async def api_draft_specials(product_id: str, ctx: TenantCtx = Depends(require_o
     per-contact/day cap (shop_had_special_today), and queue a personal 'special' draft
     (auto-sent for full-auto tenants). IDOR-safe: the product is fetched under ctx.tenant_id."""
     from app.jobs import send_best_before as bb
-    _require_storefront(ctx)
+    if not db.module_active(ctx.tenant_id, "storefront", client=ctx.client):
+        raise HTTPException(status_code=404, detail="Customer specials are not active for this account")
     product = db.shop_get_product(product_id, ctx.tenant_id, client=ctx.client)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")

@@ -227,8 +227,8 @@ def test_storefront_is_a_managed_module_via_industry_meta():
 
 
 def test_managed_modules_match_operator_switchboard_with_storefront():
-    from app.admin import TOGGLABLE_MODULES
-    assert set(plans.MANAGED_MODULES) == TOGGLABLE_MODULES     # the invariant Phase 1 must preserve
+    from app.admin import OPTIONAL_MODULES, TOGGLABLE_MODULES
+    assert set(plans.MANAGED_MODULES) | OPTIONAL_MODULES == TOGGLABLE_MODULES
 
 
 def test_apply_plan_modules_farm_shop_activates_storefront_no_keyerror(monkeypatch):
@@ -271,7 +271,7 @@ def hub_client(monkeypatch):
 
 def test_module_hub_renders_storefront_os(hub_client):
     html = hub_client.get("/app/modules").text
-    assert "Storefront OS" in html
+    assert "Stock control" in html
     assert "/app/shop" in html                                # its card links to the surface
 
 
@@ -291,6 +291,57 @@ def shop_client(monkeypatch):
     app.dependency_overrides[require_csrf] = lambda: None
     yield TestClient(app), sr
     app.dependency_overrides.clear()
+
+
+def test_stock_control_is_independent_of_plan_and_industry(hub_client, monkeypatch):
+    from app import admin
+    assert "stock_control" in admin.TOGGLABLE_MODULES
+    assert "stock_control" not in plans.MANAGED_MODULES
+    monkeypatch.setattr(db, "get_tenant", lambda *a, **k: {"industry": "other"})
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: {"stock_control"})
+    assert 'href="/app/shop"' in hub_client.get("/app/modules").text
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: set())
+    assert "Request stock control" in hub_client.get("/app/modules").text
+
+
+def test_operator_can_toggle_stock_without_enabling_storefront(monkeypatch):
+    from app import admin
+    changes = []
+    monkeypatch.setattr(db, "set_module_active", lambda *args: changes.append(args))
+    for value in ("1", "0"):
+        response = admin.set_module("t1", module="stock_control", active=value)
+        assert response.status_code == 303
+    assert changes == [("t1", "stock_control", True), ("t1", "stock_control", False)]
+
+
+def test_stock_only_shows_expiry_without_customer_actions(shop_client, monkeypatch):
+    client, sr = shop_client
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: {"stock_control"})
+    monkeypatch.setattr(db, "module_active", lambda tid, mod, **k: mod == "stock_control")
+    monkeypatch.setattr(db, "shop_today_collections", lambda *a, **k: [])
+    monkeypatch.setattr(db, "shop_list_products", lambda *a, **k: [])
+    monkeypatch.setattr(db, "shop_products_expiring", lambda *a, **k: [
+        {"id": "p1", "name": "Item A", "qty_on_hand": 3, "unit": "each"}])
+    reads = []
+    monkeypatch.setattr(db, "shop_past_buyers_of", lambda *a, **k: reads.append(1))
+    page = client.get("/app/shop")
+    assert page.status_code == 200
+    assert "Upcoming expiry dates" in page.text and "Item A" in page.text
+    assert "/app/shop/transactions" in page.text
+    assert "Draft specials" not in page.text and not reads
+    assert client.post("/api/shop/products/p1/draft-specials").status_code == 404
+
+
+def test_stock_only_cancel_releases_without_contact_or_draft(shop_client, monkeypatch):
+    client, sr = shop_client
+    monkeypatch.setattr(db, "module_active", lambda tid, mod, **k: mod == "stock_control")
+    monkeypatch.setattr(db, "shop_get_transaction", lambda *a, **k: {"id": "tx1"})
+    calls = []
+    monkeypatch.setattr(db, "shop_release_reservation", lambda tx, tid, **k: calls.append((tx, tid)))
+    monkeypatch.setattr(sr, "_contact_email", lambda *a: calls.append("contact"))
+    result = client.post("/api/shop/transactions/tx1/cancel")
+    assert result.status_code == 200 and result.json()["draft_id"] is None
+    assert calls == [("tx1", "t1")]
 
 
 def test_shop_surface_renders_three_panels(shop_client, monkeypatch):
@@ -556,6 +607,19 @@ def test_ready_reminders_skips_when_no_contact(monkeypatch):
 
 
 # ── release_stale_reservations.run() releases over-age holds + drafts nudge ────
+def test_stock_only_expiry_releases_without_composing_even_with_auto_send(monkeypatch):
+    monkeypatch.setattr(db, "tenants_with_modules",
+                        lambda mods: ["t1"] if "stock_control" in mods else [])
+    monkeypatch.setattr(db, "effective_config", lambda *a: {"auto_send": True})
+    monkeypatch.setattr(db, "shop_reservations_stale", lambda *a: [
+        {"id": "tx1", "crm_contacts": {"email": "buyer@example.org"}}])
+    calls = []
+    monkeypatch.setattr(db, "shop_release_reservation", lambda tx, tid: calls.append((tx, tid)))
+    monkeypatch.setattr(agent, "compose_outbound", lambda *a, **k: calls.append("compose"))
+    assert asyncio.run(release_stale_reservations.run()) == {"released": 1, "drafted": 0, "sent": 0}
+    assert calls == [("tx1", "t1")]
+
+
 def test_release_stale_reservations_releases_and_drafts(monkeypatch):
     monkeypatch.setattr(release_stale_reservations.db, "tenants_with_modules",
                         lambda *a, **k: ["t1"])
