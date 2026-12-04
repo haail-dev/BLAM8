@@ -268,6 +268,7 @@ class _Result:
 def _patch_spawn(monkeypatch, *, gate_over):
     calls = {"created": [], "status": [], "advanced": [], "logged": [],
              "sent": [], "drafts": []}
+    monkeypatch.setattr(db, "module_active", lambda tid, module: True)
     monkeypatch.setattr(db, "effective_config", lambda *a, **k: {"auto_send": True})
     monkeypatch.setattr(db, "wholesale_create_order",
                         lambda tid, **kw: calls["created"].append(kw) or
@@ -338,6 +339,106 @@ async def test_spawn_empty_template_skips(monkeypatch):
     assert outcome == "skipped"
     assert calls["created"] == []                     # no empty order deals
     assert calls["advanced"], "cursor advances past the empty cycle"
+
+
+def test_due_query_filters_subscriptions_before_limit(monkeypatch):
+    import httpx
+    from postgrest import SyncPostgrestClient
+
+    def respond(request):
+        params = request.url.params
+        assert request.url.path.endswith("/wholesale_standing_orders")
+        assert "tenants!inner(subscriptions!inner(module))" in params["select"]
+        assert params["tenants.subscriptions.module"] == "eq.wholesale"
+        assert params["tenants.subscriptions.status"] == "eq.active"
+        assert params["status"] == "eq.active"
+        assert params["next_run_on"] == "lte.2026-07-14"
+        assert params["limit"] == "500"
+        return httpx.Response(200, json=[_so()])
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as http:
+        client = SyncPostgrestClient("https://offline.invalid", http_client=http)
+        monkeypatch.setattr(db, "db", lambda: client)
+        assert db.wholesale_due_standing_orders("2026-07-14") == [_so()]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("state", ["paused", "preview", None])
+async def test_inactive_cycle_has_no_effects(monkeypatch, state):
+    calls = _patch_spawn(monkeypatch, gate_over=False)
+    monkeypatch.setattr(db, "module_active", lambda tid, module: state == "active")
+    for lines in ([], _so()["line_template"]):
+        assert await wholesale_standing._spawn_cycle(_so(auto_confirm=True, line_template=lines)) == "inactive"
+    assert not any(calls.values())
+
+
+@pytest.mark.asyncio
+async def test_sweep_rechecks_each_business_and_drafts_overdue_confirmations(monkeypatch):
+    from datetime import date, timedelta
+    calls = _patch_spawn(monkeypatch, gate_over=False)
+    today = date.today()
+    rows = [_so(tenant_id=tid, auto_confirm=True, next_run_on=day.isoformat())
+            for tid, day in [("paused", today), ("current", today),
+                             ("resumed", today - timedelta(days=1))]]
+    monkeypatch.setattr(db, "wholesale_due_standing_orders", lambda *a, **k: rows)
+    monkeypatch.setattr(db, "module_active", lambda tid, module: module == "wholesale" and tid != "paused")
+    result = await wholesale_standing.generate_due_standing_orders()
+    assert result == {"due": 3, "inactive": 1, "confirmed": 1, "drafted": 1}
+    assert len(calls["created"]) == len(calls["advanced"]) == 2
+    assert len(calls["sent"]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [False, True])
+async def test_pause_or_lookup_failure_before_delivery_keeps_one_draft(monkeypatch, failure):
+    calls = _patch_spawn(monkeypatch, gate_over=False)
+
+    def active(tid, module):
+        if not calls["drafts"]:
+            return True
+        if failure:
+            raise RuntimeError("subscription lookup failed")
+        return False
+
+    monkeypatch.setattr(db, "module_active", active)
+    assert await wholesale_standing._spawn_cycle(_so(auto_confirm=True)) == "drafted"
+    assert len(calls["created"]) == len(calls["drafts"]) == len(calls["advanced"]) == 1
+    assert not calls["sent"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("active", [False, True])
+async def test_manual_run_requires_active_subscription(monkeypatch, active):
+    from fastapi import HTTPException
+    from app import wholesale_routes
+    from app.auth import TenantCtx
+
+    calls = _patch_spawn(monkeypatch, gate_over=False)
+    monkeypatch.setattr(db, "module_ui_visible", lambda *a, **k: True)
+    monkeypatch.setattr(db, "module_active", lambda tid, module, **kw: active)
+    monkeypatch.setattr(db, "wholesale_get_standing_order", lambda *a, **k: _so(status="active"))
+    ctx = TenantCtx(tenant_id="t1", client=None)
+    if active:
+        response = await wholesale_routes.standing_run_now("so1", ctx)
+        assert response.headers["location"].endswith("msg=drafted")
+        assert len(calls["created"]) == 1
+    else:
+        with pytest.raises(HTTPException) as error:
+            await wholesale_routes.standing_run_now("so1", ctx)
+        assert error.value.status_code == 403
+        assert not any(calls.values())
+
+
+def test_preview_hides_generate_button():
+    from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
+    env = Environment(loader=ChoiceLoader([
+        DictLoader({"app/base.html": "{% block content %}{% endblock %}"}),
+        FileSystemLoader("src/app/templates"),
+    ]))
+    template = env.get_template("app/wholesale_standing.html")
+    context = dict(standing=[_so(status="active")], companies=[], csrf_token=lambda request: "")
+    assert "/so1/run" in template.render(preview_mods=set(), **context)
+    assert "/so1/run" not in template.render(preview_mods={"wholesale"}, **context)
 
 
 # ── W4: the this-week plan + shortage resolution (§6b/§12c) ───────────────────

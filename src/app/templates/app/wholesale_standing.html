@@ -28,10 +28,12 @@
         <span class="text-slate-400">next: {{ so.next_run_on or '—' }}</span>
         <span class="ml-auto flex items-center gap-2">
           {% if so.status == 'active' %}
+          {% if 'wholesale' not in preview_mods %}
           <form method="post" action="/app/wholesale/standing/{{ so.id }}/run" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
             <button class="text-xs text-brand hover:underline">Generate now</button>
           </form>
+          {% endif %}
           <form method="post" action="/app/wholesale/standing/{{ so.id }}/skip" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
             <button class="text-xs text-slate-500 hover:underline">Skip next</button>
@@ -99,7 +101,7 @@
       </div>
       <label class="flex items-center gap-2 text-xs text-slate-600">
         <input type="checkbox" name="auto_confirm" class="rounded border-slate-300">
-        Auto-confirm this account (trusted buyer — the cycle confirmation sends itself when full-auto is on; credit holds always wait for you)
+        Auto-confirm this buyer when automatic sending is on. Overdue scheduled confirmations and credit holds wait for your review.
       </label>
       <button class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">Create standing order</button>
     </form>
