@@ -42,6 +42,7 @@ READS = {
     "get_inbox_overview": "Inspect inbox status and outstanding requests needing attention",
     "search_conversations": "Find correspondence by topic or customer",
     "get_conversation": "Read and summarise one customer's correspondence",
+    "search_records": "Find linked records by name, reference or saved field value",
     "search_contacts": "Find customer contact details",
     "get_contact_timeline": "Summarise a customer's history and interactions",
     "get_contact_record": "Check a customer's record, notes and outstanding promises",
@@ -136,6 +137,7 @@ _SYNONYMS = {
 _SUBJECTS = {
     "get_inbox_overview": "inbox", "search_conversations": "correspondence conversations emails messages",
     "get_conversation": "correspondence conversations emails messages thread",
+    "search_records": "find records linked fields references address",
     "search_contacts": "customer customers contacts", "get_contact_timeline": "customer customers timeline",
     "get_contact_record": "customer customers record", "list_dormant_contacts": "customer customers",
     "list_expiring": "expiry expired expiring dates", "list_deals": "work progress jobs title sales opportunities deals",
@@ -189,7 +191,7 @@ def _family(capability_id):
         return "knowledge"
     if kind in {"list_awaiting_approval", "control_task"}:
         return "tasks"
-    if kind in {"search_contacts", "get_contact_timeline", "get_contact_record", "list_dormant_contacts",
+    if kind in {"search_records", "search_contacts", "get_contact_timeline", "get_contact_record", "list_dormant_contacts",
                 "list_expiring", "list_deals", "get_pipeline_summary", "list_followups", "define_dependants",
                 "update_dependant", "request_renewal", "update_deal_stage", "update_deal_value",
                 "create_followup", "create_contact", "update_contact"}:

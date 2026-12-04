@@ -21,7 +21,7 @@ import re
 from datetime import datetime, timezone
 
 from app import db, slotgrid
-from app import concierge_reads, inbox_labels
+from app import concierge_reads, concierge_records, inbox_labels
 from app import knowledge as kb
 
 log = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ NOT_THEIRS = {"error": "not_your_customer",
                          "Ask whoever runs the account if you need them."}
 
 PRO_TOOLS = frozenset((
-    "search_contacts", "get_contact_timeline", "list_deals",
+    "search_contacts", "search_records", "get_contact_timeline", "list_deals",
     "get_pipeline_summary", "list_followups", "list_bookings",
     "get_contact_record", "list_dormant_contacts",
 ))
@@ -120,15 +120,10 @@ TOOLS = [
     },
     {
         "name": "get_conversation",
-        "description": (
-            "Fetch one full conversation thread by the contact's email address "
-            "(as returned by search_conversations) — every inbound message and "
-            "the agent's reply/draft for each, oldest first."),
+        "description": "Read a full thread by contact email from search_conversations, oldest first, including replies and drafts.",
         "input_schema": {
             "type": "object",
-            "properties": {
-                "contact": {"type": "string", "description": "the contact's email address"},
-            },
+            "properties": {"contact": {"type": "string"}},
             "required": ["contact"],
         },
     },
@@ -200,11 +195,7 @@ TOOLS = [
     },
     {
         "name": "list_followups",
-        "description": (
-            "Open follow-ups: promises made in email (both directions — what WE "
-            "owe them and what THEY owe us) and open CRM tasks with due dates. "
-            "Use for 'what do I owe people?' / 'what's outstanding?'. This is not "
-            "the work inventory: list_deals reads work records and their stages."),
+        "description": "Outstanding promises by either party in email and open CRM tasks with due dates. For work records and stages use list_deals.",
         "input_schema": {
             "type": "object",
             "properties": {
@@ -243,10 +234,7 @@ TOOLS = [
     },
     {
         "name": "search_knowledge_base",
-        "description": (
-            "Search the business's own knowledge base — their prices, policies, "
-            "services, opening hours. The source for 'what do we charge for X?' "
-            "style questions."),
+        "description": "Find business prices, policies, services and opening hours in Knowledge.",
         "input_schema": {
             "type": "object",
             "properties": {"query": {"type": "string"}},
@@ -407,6 +395,14 @@ TOOLS += [
             },
         },
     },
+    {
+        "name": "search_records",
+        "description": "Find CRM records by address, reference, name or saved field. Optional type is a group label, contact, company or work. Verify roles and ambiguous links.",
+        "input_schema": {"type": "object", "properties": {
+            "query": {"type": "string"},
+            "record_type": {"type": "string"}},
+            "required": ["query"]},
+    },
 ]
 
 from app.platform_help import TOOL as _PRODUCT_HELP_TOOL
@@ -422,6 +418,7 @@ TOOL_DOORS: dict[str, str | None] = {
     "get_inbox_overview": "inbox",
     "search_conversations": "inbox",
     "get_conversation": "inbox",
+    "search_records": "crm",
     "search_contacts": "crm",
     "get_contact_timeline": "crm",
     "get_contact_record": "crm",
@@ -447,7 +444,7 @@ TOOL_DOORS: dict[str, str | None] = {
 # that answered "who has gone quiet?" across every customer would be a way
 # round the page that refuses it.
 WHOLE_BOOK_TOOLS = frozenset((
-    "list_dormant_contacts", "list_deals", "get_pipeline_summary", "list_followups",
+    "search_records", "list_dormant_contacts", "list_deals", "get_pipeline_summary", "list_followups",
     "list_expiring",
 ))
 
@@ -1122,6 +1119,7 @@ _EXECUTORS = {
     "get_inbox_overview": _get_inbox_overview,
     "search_conversations": _search_conversations,
     "get_conversation": _get_conversation,
+    "search_records": concierge_records.search_records,
     "search_contacts": _search_contacts,
     "get_contact_timeline": _get_contact_timeline,
     "list_deals": _list_deals,
@@ -1152,7 +1150,7 @@ _ONE_CUSTOMER = ("get_contact_timeline", "get_contact_record")
 # these after the fact is not possible: the rows are already folded into a
 # shape that has lost the mailbox by then.
 _MEMBER_AWARE = frozenset(("get_inbox_overview", "search_conversations", "get_conversation",
-                           "list_deals",  # exact work detail respects field visibility
+                           "search_records", "list_deals",  # exact work detail respects field visibility
                            # narrowed like the Diary page (plan step 4, G4)
                            "list_bookings", "get_product_help",
                            # the asker's own cards
