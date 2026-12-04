@@ -108,6 +108,21 @@ class Coverage:
             return False
         return _contains(self.question, value)
 
+    def _lookup_hint(self):
+        """Reuse one owner-grounded topic query, never correspondence as work facts."""
+        queries = {}
+        for read in self.reads:
+            if read["tool"] not in {"search_conversations", "list_deals"} or read["outcome"] != "returned":
+                continue
+            query = read["args"].get("query")
+            if not isinstance(query, str):
+                continue
+            query = " ".join(query.split())
+            if (0 < len(query) <= 200 and self._request_identity(query)
+                    and _normal(query) != _normal(self.recipient_hint)):
+                queries[query.casefold()] = query
+        return next(iter(queries.values())) if len(queries) == 1 else ""
+
     def record(self, name, args, result):
         if not name.startswith(("get_", "list_", "search_")):
             return
@@ -197,6 +212,10 @@ class Coverage:
         if not self.required:
             self.decision = "not_required"
             return self.decision
+        if not self.work:
+            # A prior search supplies only a hint. Matching CRM records, complete
+            # candidate windows and exact detail still establish coverage below.
+            self.work = self._lookup_hint()
         if not self.work:
             self.decision = "identity_missing"
             return self.decision
