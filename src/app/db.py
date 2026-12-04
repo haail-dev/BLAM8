@@ -9942,11 +9942,13 @@ def wholesale_get_standing_order(tenant_id: str, so_id: str,
 
 
 def wholesale_due_standing_orders(on_or_before: str, limit: int = 500) -> list[dict]:
-    """Service-role sweep read: active standing orders due to generate, ACROSS all
-    tenants (the engine scopes per row.tenant_id) — mirrors crm_due_enrollments."""
-    res = (db().table("wholesale_standing_orders").select("*")
+    """Filter both levels before limiting so paused tenants cannot fill the batch."""
+    res = (db().table("wholesale_standing_orders")
+           .select("*,tenants!inner(subscriptions!inner(module))")
+           .eq("tenants.subscriptions.module", "wholesale")
+           .eq("tenants.subscriptions.status", "active")
            .eq("status", "active").lte("next_run_on", on_or_before)
-           .order("next_run_on").limit(limit).execute())
+           .order("next_run_on").order("id").limit(limit).execute())
     return res.data or []
 
 

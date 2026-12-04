@@ -350,6 +350,8 @@ async def standing_run_now(so_id: str, ctx: TenantCtx = Depends(require_onboarde
     if so.get("status") != "active":
         return RedirectResponse("/app/wholesale/standing?msg=notactive", status_code=303)
     outcome = await wholesale_standing._spawn_cycle(so)
+    if outcome == "inactive":
+        raise HTTPException(status_code=403, detail="Activate Wholesale to generate orders.")
     return RedirectResponse(f"/app/wholesale/standing?msg={outcome}", status_code=303)
 
 

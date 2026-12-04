@@ -1,7 +1,7 @@
 """Wholesale OS — the standing-order engine (docs/os/wholesale.md §6a, §12a).
 
 Every day at 06:00 UTC (wired in src/app/main.py alongside the reminder sweeps),
-each active standing order whose next_run_on has arrived spawns the cycle's
+each due standing order for an active Wholesale subscriber spawns the cycle's
 order deal from its line template, runs the §12b credit gate, and either
 (a) drafts the confirmation for the owner's queue (default), (b) auto-confirms
 a trusted account (auto_confirm + tenant auto_send — with the Art 50
@@ -82,7 +82,8 @@ async def generate_due_standing_orders() -> dict:
     counts: dict = {}
     for so in due:
         try:
-            outcome = await _spawn_cycle(so)
+            # An overdue cycle may have accumulated during a pause.
+            outcome = await _spawn_cycle(so, allow_auto=so.get("next_run_on") == today)
         except Exception:
             log.warning("standing order %s failed (tenant %s)", so.get("id"),
                         so.get("tenant_id"), exc_info=True)
@@ -92,10 +93,13 @@ async def generate_due_standing_orders() -> dict:
     return {"due": len(due), **counts}
 
 
-async def _spawn_cycle(so: dict) -> str:
+async def _spawn_cycle(so: dict, *, allow_auto: bool = True) -> str:
     """Spawn one cycle: order deal from the template → credit gate → confirm or
-    hold. Returns 'confirmed' | 'drafted' | 'held' | 'skipped'."""
+    hold. Returns 'confirmed', 'drafted', 'held', 'skipped' or 'inactive'."""
     tenant_id = so["tenant_id"]
+    # Both entry points can lose eligibility after loading the row.
+    if not db.module_active(tenant_id, "wholesale"):
+        return "inactive"
     lines = so.get("line_template") or []
     run_on = str(so.get("next_run_on") or date.today().isoformat())[:10]
     if not lines:
@@ -124,7 +128,7 @@ async def _spawn_cycle(so: dict) -> str:
 
     outcome = await _draft_order_confirmation(
         tenant_id, cfg, to, order, order_lines, buyer_name,
-        auto=bool(so.get("auto_confirm")))
+        auto=allow_auto and bool(so.get("auto_confirm")))
     _advance(so, run_on)
     return outcome
 
@@ -168,6 +172,15 @@ async def _draft_order_confirmation(tenant_id: str, cfg: dict, to: str | None,
                        direction="outbound", contact=to, subject=subject,
                        email_log_id=log_id, event_date=order.get("required_by"))
     if auto and cfg.get("auto_send") and to:
+        # The order and pending draft already exist. Finish the cycle without
+        # sending if the subscription changed or cannot be checked after drafting.
+        try:
+            if not db.module_active(tenant_id, "wholesale"):
+                return "drafted"
+        except Exception:
+            log.warning("Wholesale eligibility unavailable, keeping confirmation pending",
+                        exc_info=True)
+            return "drafted"
         await mailbox.send_mail(tenant_id, to, subject,
                                 disclosure.wrap(cfg, result.text))
         db.mark_email_log_sent(log_id, tenant_id, via="auto", edited=False)
