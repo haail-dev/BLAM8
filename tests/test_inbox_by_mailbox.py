@@ -155,13 +155,17 @@ def test_the_inbox_tools_are_handed_the_person():
     from app import concierge_data
     assert concierge_data._MEMBER_AWARE == frozenset(
         ("get_inbox_overview", "search_conversations", "get_conversation",
-         "list_deals",  # exact work detail must apply the asker's CRM field visibility
+         "search_records", "list_deals",  # apply CRM field visibility before returning matches
          "list_bookings", "get_product_help",   # narrowed like the Diary page (people plan step 4)
          "list_awaiting_approval"))   # the asker's own cards, not a mailbox lens
     src = _read("src/app/concierge_data.py")
     assert "if name in _MEMBER_AWARE else" in src
+    # Check the registered callable even when it lives in a separate module.
+    from inspect import signature
     for fn in concierge_data._MEMBER_AWARE:
-        assert f"def _{fn}(tenant_id, client, args, member=None" in src, fn   # list_awaiting_approval also takes user_id
+        params = signature(concierge_data._EXECUTORS[fn]).parameters
+        assert list(params)[:4] == ["tenant_id", "client", "args", "member"], fn
+        assert params["member"].default is None, fn
 
 
 @pytest.mark.asyncio
