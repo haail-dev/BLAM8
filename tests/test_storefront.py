@@ -6,9 +6,7 @@ returns None = out_of_stock when not — the hold_booking_if_capacity discipline
 the transaction-status stamp (completed_at), the /app/shop daily surface render,
 and the onboarding/plan/module wiring for the new Storefront industries.
 
-No network: the db is stubbed (a fake Supabase client where the real db fn is
-exercised, monkeypatched fns elsewhere) — the autouse conftest guard fails
-loudly on any un-stubbed live call.
+Settlement checks use disposable PostgreSQL. The other checks use offline doubles.
 
 Run: python -m pytest tests/test_storefront.py -q
 """
@@ -16,6 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.test_stock_settlement_database import (
+    cluster, stock_db, inventory, reserve, move, counts, ledger,
+)
 
 from app import db, onboarding, operating_systems, plans, industry_lingo
 
@@ -163,21 +164,45 @@ def test_hold_stock_returns_none_when_out_of_stock(monkeypatch):
     assert got is None                                         # out_of_stock
 
 
-# ── shop_set_transaction_status stamps completed_at on 'completed' ────────────
-def test_set_transaction_status_stamps_completed_at():
-    client = _FakeClient([{"id": "tx1", "tenant_id": "t1", "status": "reserved"}])
-    db.shop_set_transaction_status("tx1", "t1", "completed", client=client)
-    payload = client.updates[-1]
-    assert payload["status"] == "completed"
-    assert payload.get("completed_at")                        # stamped
+def test_set_transaction_status_stamps_completed_at(inventory):
+    conn, tenant, product = inventory
+    tx = reserve(conn, tenant, product)
+    assert move(conn, tenant, tx, "completed")
+    stamp = conn.execute("select completed_at from shop_transactions where id=%s", (tx,)).fetchone()
+    assert stamp[0] is not None
+    assert counts(conn, product) == (7, 0)
 
 
-def test_set_transaction_status_ready_does_not_stamp_completed():
-    client = _FakeClient([{"id": "tx1", "tenant_id": "t1", "status": "reserved"}])
-    db.shop_set_transaction_status("tx1", "t1", "ready", client=client)
-    payload = client.updates[-1]
-    assert payload["status"] == "ready"
-    assert "completed_at" not in payload                       # only 'completed' stamps
+def test_set_transaction_status_ready_does_not_stamp_completed(inventory):
+    conn, tenant, product = inventory
+    tx = reserve(conn, tenant, product)
+    assert move(conn, tenant, tx, "ready")
+    stamp = conn.execute("select completed_at from shop_transactions where id=%s", (tx,)).fetchone()
+    assert stamp[0] is None
+    assert counts(conn, product) == (10, 3)
+
+
+def test_shop_release_reservation_decrements_and_moves_stock(inventory):
+    conn, tenant, product = inventory
+    tx = reserve(conn, tenant, product, 2)
+    reserve(conn, tenant, product, 3)
+    assert move(conn, tenant, tx, "cancelled")
+    assert counts(conn, product) == (10, 3)
+    assert ledger(conn, tx) == {"reserve": -2, "release": 2}
+
+
+def test_status_and_expiry_use_one_transition_rpc():
+    calls = []
+
+    class Client:
+        def rpc(self, name, params):
+            calls.append((name, params))
+            return SimpleNamespace(execute=lambda: _FakeResult([]))
+
+    assert db.shop_release_reservation("tx1", "t1", client=Client(), expired_before="cutoff") is None
+    assert calls == [("shop_transition_transaction", {
+        "p_tenant_id": "t1", "p_transaction_id": "tx1",
+        "p_status": "cancelled", "p_expired_before": "cutoff"})]
 
 
 # ── shop_today_collections filters to due/overdue reservations ────────────────
@@ -337,7 +362,7 @@ def test_stock_only_cancel_releases_without_contact_or_draft(shop_client, monkey
     monkeypatch.setattr(db, "module_active", lambda tid, mod, **k: mod == "stock_control")
     monkeypatch.setattr(db, "shop_get_transaction", lambda *a, **k: {"id": "tx1"})
     calls = []
-    monkeypatch.setattr(db, "shop_release_reservation", lambda tx, tid, **k: calls.append((tx, tid)))
+    monkeypatch.setattr(db, "shop_set_transaction_status", lambda tx, tid, status, **k: calls.append((tx, tid)) or {"status": status})
     monkeypatch.setattr(sr, "_contact_email", lambda *a: calls.append("contact"))
     result = client.post("/api/shop/transactions/tx1/cancel")
     assert result.status_code == 200 and result.json()["draft_id"] is None
@@ -575,7 +600,7 @@ def test_ready_reminders_drafts_and_flips(monkeypatch):
     ])
     flips, logs = [], []
     monkeypatch.setattr(ready_reminders.db, "shop_set_transaction_status",
-                        lambda tx, t, s, **k: flips.append((tx, s)))
+                        lambda tx, t, s, **k: flips.append((tx, s)) or {"status": s})
     monkeypatch.setattr(ready_reminders.db, "insert_email_log",
                         lambda *a, **k: logs.append(k) or ("log-1", True))
     monkeypatch.setattr(ready_reminders.db, "log_agent_event", lambda *a, **k: None)
@@ -599,7 +624,7 @@ def test_ready_reminders_skips_when_no_contact(monkeypatch):
     ])
     flips = []
     monkeypatch.setattr(ready_reminders.db, "shop_set_transaction_status",
-                        lambda tx, t, s, **k: flips.append((tx, s)))
+                        lambda tx, t, s, **k: flips.append((tx, s)) or {"status": s})
     out = asyncio.run(ready_reminders.run())
     # no email to send, but the order still advances to 'ready' so the surface is right
     assert out == {"date": out["date"], "drafted": 0, "sent": 0}
@@ -614,7 +639,7 @@ def test_stock_only_expiry_releases_without_composing_even_with_auto_send(monkey
     monkeypatch.setattr(db, "shop_reservations_stale", lambda *a: [
         {"id": "tx1", "crm_contacts": {"email": "buyer@example.org"}}])
     calls = []
-    monkeypatch.setattr(db, "shop_release_reservation", lambda tx, tid: calls.append((tx, tid)))
+    monkeypatch.setattr(db, "shop_release_reservation", lambda tx, tid, **k: calls.append((tx, tid)) or {"status": "cancelled"})
     monkeypatch.setattr(agent, "compose_outbound", lambda *a, **k: calls.append("compose"))
     assert asyncio.run(release_stale_reservations.run()) == {"released": 1, "drafted": 0, "sent": 0}
     assert calls == [("tx1", "t1")]
@@ -632,7 +657,7 @@ def test_release_stale_reservations_releases_and_drafts(monkeypatch):
     ])
     released, logs = [], []
     monkeypatch.setattr(release_stale_reservations.db, "shop_release_reservation",
-                        lambda tx, t, **k: released.append(tx))
+                        lambda tx, t, **k: released.append(tx) or {"status": "cancelled"})
     monkeypatch.setattr(release_stale_reservations.db, "insert_email_log",
                         lambda *a, **k: logs.append(k) or ("log-1", True))
     monkeypatch.setattr(release_stale_reservations.db, "log_agent_event", lambda *a, **k: None)
@@ -648,27 +673,16 @@ def test_release_stale_reservations_releases_and_drafts(monkeypatch):
     assert logs[0]["kind"] == "reminder"
 
 
-def test_shop_release_reservation_decrements_and_moves_stock(monkeypatch):
-    """The release helper: qty_reserved decremented, a 'release' movement written, status
-    cancelled — the pure db mechanics the sweep and the cancel route both use."""
-    tx = {"id": "tx1", "shop_transaction_items": [{"product_id": "p1", "qty": 2}]}
-    monkeypatch.setattr(db, "shop_get_transaction", lambda *a, **k: tx)
-    monkeypatch.setattr(db, "shop_get_product",
-                        lambda *a, **k: {"id": "p1", "qty_reserved": 5})
-    moved, statuses = [], []
-    monkeypatch.setattr(db, "shop_record_movement",
-                        lambda t, p, d, r, **k: moved.append((p, d, r)))
-    monkeypatch.setattr(db, "shop_set_transaction_status",
-                        lambda tx_, t, s, **k: statuses.append(s) or {"id": tx_, "status": s})
-    upd = _FakeClient([{"id": "p1", "tenant_id": "t1", "qty_reserved": 5}])
-    db.shop_release_reservation("tx1", "t1", client=upd)
-    # qty_reserved 5 - 2 = 3 back on the shelf
-    assert upd.updates[-1]["qty_reserved"] == 3.0
-    assert moved == [("p1", 2.0, "release")]       # a +2 'release' movement per line
-    assert statuses == ["cancelled"]
+def test_expiry_loser_never_counts_or_contacts(monkeypatch):
+    monkeypatch.setattr(db, "tenants_with_modules", lambda *a: ["t1"])
+    monkeypatch.setattr(db, "effective_config", lambda *a: {"auto_send": True})
+    monkeypatch.setattr(db, "shop_reservations_stale", lambda *a: [{"id": "tx1"}])
+    monkeypatch.setattr(db, "shop_release_reservation", lambda *a, **kw: None)
+    monkeypatch.setattr(release_stale_reservations, "_notify_release",
+                        lambda *a: pytest.fail("lost expiry must not notify"))
+    assert asyncio.run(release_stale_reservations.run()) == {"released": 0, "sent": 0, "drafted": 0}
 
 
-# ── the reserve / complete / cancel JSON routes (§7) ──────────────────────────
 @pytest.fixture
 def shop_api_client(monkeypatch):
     import app.dashboard as dashboard
@@ -705,6 +719,35 @@ def test_api_reserve_out_of_stock_409(shop_api_client, monkeypatch):
     assert r.status_code == 409                    # out_of_stock, never a fabricated hold
 
 
+@pytest.mark.parametrize("data", [{}, {"status": "unknown"}])
+def test_invalid_form_action_never_completes_sale(shop_api_client, monkeypatch, data):
+    client, sr = shop_api_client
+    monkeypatch.setattr(sr.db, "shop_get_transaction", lambda *a, **k: pytest.fail("invalid action"))
+    assert client.post("/app/shop/transactions/tx1/status", data=data).status_code == 422
+
+
+def test_receipt_uses_lines_after_settlement(shop_api_client, monkeypatch):
+    client, sr = shop_api_client
+    reads = iter([{"id": "tx1"}, {"id": "tx1", "shop_transaction_items": [{"qty": 4}]}])
+    monkeypatch.setattr(db, "shop_get_transaction", lambda *a, **k: next(reads))
+    monkeypatch.setattr(db, "shop_set_transaction_status", lambda *a, **k: {"status": "completed"})
+
+    seen = []
+    monkeypatch.setattr(sr, "_contact_email", lambda tx, ctx: seen.append(tx))
+    assert client.post("/api/shop/transactions/tx1/complete").status_code == 200
+    assert seen == [{"id": "tx1", "shop_transaction_items": [{"qty": 4}]}]
+
+
+def test_repeat_completion_does_not_draft_and_conflicting_cancel_fails(shop_api_client, monkeypatch):
+    client, sr = shop_api_client
+    monkeypatch.setattr(db, "shop_get_transaction", lambda *a, **k: {"id": "tx1", "status": "completed"})
+    monkeypatch.setattr(db, "shop_set_transaction_status", lambda *a, **k: None)
+    monkeypatch.setattr(sr, "_draft_touchpoint", lambda *a: pytest.fail("duplicate draft"))
+    result = client.post("/api/shop/transactions/tx1/complete")
+    assert result.status_code == 200 and result.json()["draft_id"] is None
+    assert client.post("/api/shop/transactions/tx1/cancel").status_code == 409
+
+
 def test_api_complete_drafts_receipt(shop_api_client, monkeypatch):
     client, sr = shop_api_client
     tx = {"id": "tx1", "contact_id": "c1", "thread_id": "th-1",
@@ -713,7 +756,7 @@ def test_api_complete_drafts_receipt(shop_api_client, monkeypatch):
     monkeypatch.setattr(sr.db, "shop_get_transaction", lambda *a, **k: tx)
     statuses, logs = [], []
     monkeypatch.setattr(sr.db, "shop_set_transaction_status",
-                        lambda tx_, t, s, **k: statuses.append(s))
+                        lambda tx_, t, s, **k: statuses.append(s) or {"status": s})
     monkeypatch.setattr(sr.db, "effective_config", lambda *a, **k: {})
     monkeypatch.setattr(sr.db, "insert_email_log", lambda *a, **k: logs.append(k) or ("log-1", True))
     monkeypatch.setattr(sr.db, "log_agent_event", lambda *a, **k: None)
@@ -735,8 +778,8 @@ def test_api_cancel_releases_and_drafts_decline(shop_api_client, monkeypatch):
           "shop_transaction_items": [{"qty": 1, "product_name": "Sourdough"}]}
     monkeypatch.setattr(sr.db, "shop_get_transaction", lambda *a, **k: tx)
     released = []
-    monkeypatch.setattr(sr.db, "shop_release_reservation",
-                        lambda tx_, t, **k: released.append(tx_))
+    monkeypatch.setattr(sr.db, "shop_set_transaction_status",
+                        lambda tx_, t, s, **k: released.append(tx_) or {"status": s})
     monkeypatch.setattr(sr.db, "effective_config", lambda *a, **k: {})
     monkeypatch.setattr(sr.db, "insert_email_log", lambda *a, **k: ("log-1", True))
     monkeypatch.setattr(sr.db, "log_agent_event", lambda *a, **k: None)

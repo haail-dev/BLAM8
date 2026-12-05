@@ -1,13 +1,8 @@
-"""Storefront reservation-expiry sweep (in-process daily) — docs/os/storefront.md §14.
+"""Release expired reservations for businesses with stock access.
 
-A reservation never collected holds stock forever. For each storefront tenant, a reservation
-still 'reserved' and older than `reservation_hold_days` (config, default 3) is ATOMICALLY
-released — its held qty goes back to the shelf (db.shop_release_reservation decrements
-qty_reserved per line, writes a 'release' stock_movement, sets status='cancelled') — and then
-a short "still want these?" nudge is drafted in the shop's voice (compose_outbound), queued as
-a pending draft for approval or auto-sent for full-auto tenants. The Storefront twin of the
-proactive reminder jobs: iterate tenants, per-item try/except so one bad row never stops the
-run, log_agent_event + usage.record_anthropic. Service role.
+The database checks the cutoff again under lock and releases this order's holds
+in one transaction. Only a successful release with active Storefront messaging
+can trigger a follow-up. Stock-only businesses release silently.
 
     python -m app.jobs.release_stale_reservations
 """
@@ -54,12 +49,8 @@ def _dest(tx: dict) -> str | None:
     return email or None
 
 
-async def _release_one(tenant_id: str, cfg: dict, auto: bool, tx: dict) -> str:
-    """Release the stale reservation's stock, then draft (and maybe send) the nudge.
-    Returns 'sent' | 'drafted' | 'skipped' (no contact to reach)."""
-    # ATOMIC-in-spirit release FIRST — the stock goes back regardless of whether we can
-    # reach the customer; the transaction is now 'cancelled'.
-    db.shop_release_reservation(tx["id"], tenant_id)
+async def _notify_release(tenant_id: str, cfg: dict, auto: bool, tx: dict) -> str:
+    """Only called after this worker won the expiry transition."""
     to = _dest(tx)
     if not to:
         return "skipped"
@@ -100,18 +91,17 @@ async def run() -> dict:
         auto = bool(cfg.get("auto_send"))
         for tx in stale:
             try:
-                if tenant_id in messaging:
-                    outcome = await _release_one(tenant_id, cfg, auto, tx)
-                else:
-                    db.shop_release_reservation(tx["id"], tenant_id)
-                    outcome = "released"
+                if not db.shop_release_reservation(tx["id"], tenant_id, expired_before=cutoff):
+                    continue
+                released += 1
+                outcome = (await _notify_release(tenant_id, cfg, auto, tx)
+                           if tenant_id in messaging else "released")
             except Exception:
                 # One bad row (compose or send failure) must not stop the sweep. The
                 # release itself may already have happened; the nudge just won't send.
                 log.warning("stale-reservation release failed for %s (tenant %s)",
                             tx.get("id"), tenant_id, exc_info=True)
                 continue
-            released += 1
             sent += outcome == "sent"
             drafted += outcome == "drafted"
     return {"released": released, "drafted": drafted, "sent": sent}

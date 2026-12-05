@@ -156,7 +156,7 @@ def test_remaining_outbound_composers(monkeypatch, kind):
     tx = {"id": "transaction-a", "crm_contacts": {"id": "contact-a", "email": EMAIL["from_address"]},
           "shop_transaction_items": [{"product_name": "Item A", "qty": 2}], "ready_date": "2026-09-29"}
     for name in ("mark_service_reminded", "mark_recall_reminded", "mark_reminder_stage_sent",
-                 "mark_extra_reminder_queued", "shop_set_transaction_status", "shop_release_reservation",
+                 "mark_extra_reminder_queued",
                  "release_hire", "set_deposit_status", "stamp_handover_reminded", "stamp_unit_service_nudged",
                  "record_quote_reminder"):
         monkeypatch.setattr(db, name, lambda *a, **k: None)
@@ -172,9 +172,10 @@ def test_remaining_outbound_composers(monkeypatch, kind):
     elif kind == "no-show":
         call = score_no_shows.queue_extra_reminder(*args, row)
     elif kind == "ready":
+        monkeypatch.setattr(db, "shop_set_transaction_status", lambda *a, **k: {**tx, "status": "ready"})
         call = ready_reminders._nudge_one(*args, tx)
     elif kind == "stale-stock":
-        call = release_stale_reservations._release_one(*args, tx)
+        call = release_stale_reservations._notify_release(*args, tx)
     elif kind == "best-before":
         call = send_best_before._draft_one(*args, {"name": "Item A", "best_before": "2026-09-28",
             "qty_on_hand": 4}, "An explicitly applied offer", {"email": EMAIL["from_address"]})
