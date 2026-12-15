@@ -546,6 +546,10 @@ async def _start_daily_jobs() -> None:
     # TIMED job: a 15-min sweep fires each tenant's brief at their own
     # debrief_time in diary time, rather than one hardcoded UTC constant.
     # Zero-LLM composition; stamp-first dedupe; closed-day gate inside run().
+    if settings.concierge_checks:
+        from app import concierge_checks
+        app.state.concierge_checks = asyncio.create_task(
+            scheduler.run_every(60, concierge_checks.run, "concierge_checks"))
     from app.jobs.morning_debrief import run as run_morning_debrief
     app.state.morning_debrief = asyncio.create_task(
         scheduler.run_every(900, run_morning_debrief, "morning_debrief"))

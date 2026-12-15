@@ -13,6 +13,8 @@ const proposal = (id,text=ordinary) => ({proposal_id:id,kind:'draft_reply',summa
 window.fetch = async (url,options={}) => {
   url=String(url); if(options.method==='POST')requests.push({url,body:options.body});
   if(url==='/concierge/business')return new Response(JSON.stringify({type:'done',reply:'Ready for your review.',proposal:nextProposal})+'\n');
+  if(url.endsWith('/status'))return Response.json({checks:{items:[{id:'check1',revision:2,status:'scheduled',title:'Review booking',when:'12 Jun 2030, 14:00 BST',local:'2030-06-12T14:00'}]}});
+  if(url.endsWith('/checks/check1'))return Response.json({ok:true});
   if(url.endsWith('/history'))return Response.json({html:savedHistory+extraHistory});
   if(url.includes('context_only'))return Response.json({messages:[]});
   if(url.endsWith('/waiting'))return Response.json({waiting:[existing,revised]});
@@ -101,6 +103,30 @@ window.addEventListener('load',async()=>{
     await until(()=>one('[data-proposal-id="revised"]'));
     check(one('[data-proposal-id="revised"] .cz-side-hint').textContent===revised.notice,'Revised Waiting notice was lost');
     check(actionPosts().length===4 && actionPosts()[3].url.endsWith('/resurface'),'Reviewing revised card executed it');
+    const scheduled=await ask({proposal_id:'clock',kind:'schedule_check',summary:'Review booking',tap_only:true,
+      check_time:'2030-06-12T14:00',details:['One check in your Concierge chat. No customer contact.']});
+    const clock=scheduled.querySelector('input[type=datetime-local]');
+    check(clock.value==='2030-06-12T14:00' && rect(clock).width>0,'Missing or hidden time');
+    check(scheduled.scrollWidth<=scheduled.clientWidth+1,'Time picker overflow');
+    clock.value=''; scheduled.querySelector('.cz-draft-send').click();
+    check(actionPosts().length===4,'Missing time was accepted');
+    clock.value='2030-06-12T14:30'; scheduled.querySelector('.cz-draft-send').click();
+    await until(()=>actionPosts().length===5);
+    check(JSON.parse(actionPosts()[4].body).check_time===clock.value,'Edited time not posted');
+    if(innerWidth<1100)one('#cz-pager').scrollLeft=one('#cz-pager').scrollWidth;
+    await until(()=>one('.cz-check'));
+    one('.cz-check summary').click();
+    const change=one('.cz-check input'); change.value='2030-06-12T15:30';
+    one('.cz-check button').click();
+    await until(()=>actionPosts().length===6);
+    check(actionPosts()[5].url.endsWith('/checks/check1') && JSON.parse(actionPosts()[5].body).revision===2,'Lost check revision');
+    await until(()=>one('.cz-check input')!==change);
+    one('.cz-check summary').click();
+    one('.cz-check button:last-of-type').click();
+    check(actionPosts().length===6,'Cancelled on the first tap');
+    one('.cz-check button:last-of-type').click();
+    await until(()=>actionPosts().length===7);
+    check(JSON.parse(actionPosts()[6].body).operation==='cancel','Missing cancellation');
     check(!errors.length,errors.join('; '));
     await nativeFetch('/browser-result',{method:'POST',body:JSON.stringify({status:'PASS',viewport:[innerWidth,innerHeight],requests})});
   } catch(e) {await nativeFetch('/browser-result',{method:'POST',body:JSON.stringify({status:'FAIL',error:e.stack,viewport:[innerWidth,innerHeight],errors,requests})});}

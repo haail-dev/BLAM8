@@ -114,7 +114,7 @@ def needs_tap(kind, items=None) -> bool:
     """Does confirming a card of this kind need the owner's tap? A tap-only kind does, and
     so does a bulk card holding one that can actually run (an item that could not be
     prepared stays unticked and never runs, so it does not count)."""
-    if kind in TAP_ONLY_KINDS:
+    if kind == "schedule_check" or kind in TAP_ONLY_KINDS:
         return True
     return kind == "bulk" and isinstance(items, (list, tuple)) and any(
         isinstance(i, dict) and i.get("ok") and i.get("kind") in TAP_ONLY_KINDS for i in items)
@@ -165,6 +165,9 @@ def allowed_kinds(full_qa: bool, scheduling_on: bool) -> frozenset:
              "quote_reminder_draft",
              # Edit or delete a DRAFT quote (2026-10-15), on a card, every time.
              "quote_edit_draft", "quote_delete_draft"}
+    from app import concierge_checks
+    if concierge_checks.enabled():
+        kinds.add("schedule_check")
     if scheduling_on:
         kinds.add("move_booking")
         kinds.add("cancel_booking")
@@ -231,6 +234,7 @@ ACTION_ABILITIES: dict[str, tuple[str, str]] = {
     "update_deal_stage": ("crm", "edit"),
     "update_deal_value": ("crm", "edit"),
     "create_followup": ("crm", "edit"),
+    "schedule_check": ("settings", "change"),
     "add_kb_entry": ("settings", "change"),
     "define_dependants": ("settings", "change"),
     "invoice_create": ("money", "send"),
@@ -267,6 +271,9 @@ def _run_stager(kind: str, tenant_id, client, action, member):
     """Run the stager for `kind`, handing it the person when it needs one. None
     is the account's own owner — nothing to narrow, so the call is unchanged."""
     _check_money_permission(tenant_id, client, kind)
+    if kind == "schedule_check":
+        from app import concierge_checks
+        return concierge_checks.stage(tenant_id, client, action)
     stager = _STAGERS[kind]
     if member is not None and kind in _MEMBER_STAGERS:
         return stager(tenant_id, client, action, member=member)
@@ -342,6 +349,8 @@ def may_do(member: dict | None, kind: str) -> bool:
     if member is None:
         return True
     from app import people
+    if kind == "schedule_check":
+        return member.get("active", True) and people.is_admin(member)
     page, ability = ability_for(kind)
     return people.can_do(member, page, ability)
 
@@ -447,6 +456,8 @@ def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on:
     the owner may be looking at."""
     kind = _clean(action, "kind", 40)
     allowed = allowed_kinds(full_qa, scheduling_on)
+    if kind == "schedule_check" and (not user_id or park or task_binding):
+        raise ActionError("Request a single scheduled check in Concierge chat.")
     if kind in allowed and not may_do(member, kind):
         raise ActionError("You don't have permission to do that on this account. "
                           "Ask whoever runs it.")

@@ -174,7 +174,7 @@ export function mountSidebar(root, api, doc) {
   var status = mountStatus({ el: el, box: box, row: row, expand: expandRow, dots: dots, api: api, repaint: function () { paint(); },
     fetchJson: function (url) { return fetch(url, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }); } });
   var home = el('button', 'cz-side-home', '\u2039 Concierge'); home.type = 'button'; col.appendChild(home);
-  [openBox, status.boxes[0], waitBox, tasksBox, status.boxes[1], status.boxes[2], status.boxes[3], status.boxes[4], status.boxes[5]].forEach(function (b) { col.appendChild(b.node); });
+  [openBox, status.boxes[0], waitBox, tasksBox, status.boxes[6], status.boxes[1], status.boxes[2], status.boxes[3], status.boxes[4], status.boxes[5]].forEach(function (b) { col.appendChild(b.node); });
   var inModal = !!(root.closest && root.closest('#cz-modal'));
   root.appendChild(col);
   if (!inModal) root.classList.add('cz-has-side');
