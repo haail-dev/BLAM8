@@ -36,12 +36,12 @@ if remaining <= 0 then return remaining end
 local state = KEYS[3] and redis.call('GET', KEYS[3])
 if ARGV[2] == 'probe' then
     -- Only the initial, already spent call with all three answers untouched.
-    if state ~= '1' or remaining ~= 3 then return 0 end
-    redis.call('SET', KEYS[3], 'probing', 'KEEPTTL')
+    if state ~= 'probing' or remaining ~= 3 then return 0 end
+    redis.call('SET', KEYS[3], 'checking_scope', 'KEEPTTL')
     return 1
 end
 if ARGV[2] == 'verified' then
-    if state ~= 'probing' or remaining ~= 3 then return 0 end
+    if state ~= 'checking_scope' or remaining ~= 3 then return 0 end
     redis.call('SET', KEYS[3], 'ready', 'KEEPTTL')
     return 1
 end

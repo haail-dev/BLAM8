@@ -123,6 +123,11 @@ def rejection(event):
     def label(value):
         return value if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_.]{0,60}", value) else "unknown"
     reason = str(error.get("message", "")).lower()
+    if error.get("code") == "missing_scope":
+        # Only report provider scope names. Never emit raw provider errors.
+        scopes = re.findall(r"\b(?:api|model|models|live|realtime|organization|project|openai|audio|responses|inference)[.:][a-z._:]{2,65}\b", reason)
+        log.warning("WhatsApp test live missing permissions %s",
+                    ", ".join(sorted(set(scopes))[:5]) or "unknown")
     hint = next((s for s in ("permission", "scope", "spend limit", "budget", "billing",
                             "quota", "verification", "access", "model", "unsupported",
                             "unknown parameter", "invalid", "expired", "region", "rate limit")

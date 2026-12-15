@@ -173,3 +173,10 @@ def test_probe_failure_keeps_call_locked(monkeypatch, caplog):
     assert steps == ["probe"]
     assert "private content" not in caplog.text and "hidden exception" not in caplog.text
     assert "invalid_request" in caplog.text
+
+
+def test_permission_errors_only_expose_scope_names(caplog):
+    live.rejection({"type": "error", "error": {"code": "missing_scope",
+                    "message": "Missing scopes: api.live.write. Hidden text and sk-test-key"}})
+    assert "api.live.write" in caplog.text
+    assert "Hidden" not in caplog.text and "sk-test" not in caplog.text
