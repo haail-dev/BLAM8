@@ -20,6 +20,8 @@ def require_outreach(request: Request, ctx: TenantCtx = Depends(require_onboarde
         raise HTTPException(404, "CRM is not available for this business.")
     if request.method != "GET" and not db.module_active(ctx.tenant_id, "crm", client=ctx.client):
         raise HTTPException(403, "Activate CRM before using outreach.")
+    if not db.module_active(ctx.tenant_id, "crm_sequences", client=ctx.client):
+        raise HTTPException(403, "Automated follow-up sequences require Pro or above.")
     return ctx
 
 

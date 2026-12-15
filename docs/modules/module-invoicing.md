@@ -163,7 +163,7 @@ expose them.
 **2. Generated invoices are linked to their CRM contact.** The bulk path was the one
 creation route that never passed `contact_id` — `/invoices/new` and the concierge path
 both did — so every invoice it produced was orphaned from the CRM. Contacts pre-fill on
-every tier, so this works on Starter too; only *viewing* the CRM is Pro.
+every tier. Starter users can open those records too.
 
 **3. Invoice history on the CRM contact page.** `db.invoices_for_crm_contact` +
 the existing `summarize_invoice_rows`: billed, paid, outstanding, average days to pay,
@@ -182,8 +182,7 @@ the URL's query params, so editing the dates without reloading left the preview
 describing a different period from the one being billed. The window is now chosen with
 a **GET** ("Preview") and the POST carries the period the preview was built from —
 harmless when Generate meant "everything", dangerous once you tick individual
-customers. Non-CRM tenants get a locked Pro teaser that sells what actually becomes
-true (invoices filed against the customer's record), not a feature list.
+customers. If CRM access is disabled, the invoice page explains that CRM is included from Starter.
 
 ⚠️ Layout note: the invoices page was verified in a real browser at 375px and 768px.
 Tests can only see markup — the first cut of the export control was clipped by the card

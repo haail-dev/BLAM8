@@ -416,7 +416,7 @@
         <span class="text-xl font-bold font-display {{ 'text-slate-400' if crm_card.locked else 'text-navy' }}">{{ crm_card.contacts }}<span class="text-sm font-medium text-slate-400"> contact{{ '' if crm_card.contacts == 1 else 's' }}</span></span>
       </div>
       <p class="text-xs text-slate-400">
-        {% if crm_card.locked %}{% if crm_card.contacts %}Already filled in from your inbox · unlock on Pro to open them{% else %}Fills itself in from your inbox · unlock on Pro{% endif %}
+        {% if crm_card.locked %}{% if crm_card.contacts %}Already filled in from your inbox · check CRM access{% else %}Fills itself in from your inbox · included on every plan{% endif %}
         {% elif crm_card.open_deals %}{{ crm_card.open_deals }} open deal{{ '' if crm_card.open_deals == 1 else 's' }}{% if crm_card.value %} · £{{ '{:,.0f}'.format(crm_card.value) }} in play{% endif %}
         {% else %}Fills itself in from your inbox{% endif %}
       </p>

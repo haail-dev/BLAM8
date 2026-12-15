@@ -31,7 +31,7 @@ def no_concierge(monkeypatch):
 
 
 def test_the_tier_is_pro_plus_the_concierge():
-    assert plans.modules_for("concierge") == {"scheduling", "crm", "concierge"}
+    assert plans.modules_for("concierge") == {"scheduling", "crm", "crm_sequences", "concierge"}
     assert "concierge" not in plans.modules_for("starter")        # Pro
     assert "concierge" not in plans.modules_for("email")          # Starter
     assert plans.plan_name("concierge") == "Pro + Concierge"

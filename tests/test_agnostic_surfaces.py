@@ -314,6 +314,8 @@ def test_sequence_composer_real_caller(monkeypatch):
     from app import crm_sequences
     world = World(monkeypatch, SHAPES["email_only"])
     world.io.responses = [text_response({"message": "Please reply when you can."})]
+    monkeypatch.setattr(crm_sequences.db, "active_modules", lambda *a, **k: {"crm", "crm_sequences"})
+    monkeypatch.setattr(crm_sequences.db, "crm_get_enrollment", lambda *a, **k: {"status": "active"})
     asyncio.run(crm_sequences._do_send_email("tenant-a", world.cfg, EMAIL["from_address"],
-        {"template_subject": "Follow-up", "template_body": "Please reply about the requested information."}, {}))
+        {"template_subject": "Follow-up", "template_body": "Please reply about the requested information."}, {}, enrollment_id="e"))
     baseline("job-sequence", {"calls": world.io.calls, "queued": world.writes})

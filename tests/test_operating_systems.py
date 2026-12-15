@@ -140,7 +140,7 @@ def test_construction_onboards_core_only_without_a_module(monkeypatch):
     # A visible Field sector with NO industry module must onboard/entitle cleanly:
     # only base modules light, no KeyError on the missing dispatch module.
     from app import db, plans
-    assert plans.modules_for("professional", "construction") == {"scheduling", "crm"}
+    assert plans.modules_for("professional", "construction") == {"scheduling", "crm", "crm_sequences"}
     states = {}
     monkeypatch.setattr(db, "get_tenant", lambda t, **k: {"industry": "construction"})
     monkeypatch.setattr(db, "set_module_active", lambda t, m, a: states.__setitem__(m, a))
@@ -149,9 +149,9 @@ def test_construction_onboards_core_only_without_a_module(monkeypatch):
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: None)
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: None)
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm"}
+    assert got == {"scheduling", "crm", "crm_sequences"}
     # no vertical dispatch module activated for a construction tenant
-    assert states == {"scheduling": True, "crm": True, "concierge": False, "tms": False, "fsm": False,
+    assert states == {"scheduling": True, "crm": True, "crm_sequences": True, "concierge": False, "tms": False, "fsm": False,
                       "practice": False, "storefront": False, "assets": False,
                       "events": False, "wholesale": False}
 

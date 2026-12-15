@@ -247,8 +247,8 @@ def test_storefront_is_a_managed_module_via_industry_meta():
     assert "storefront" in plans.MANAGED_MODULES
     assert plans.INDUSTRY_MODULE["farm_shop"] == "storefront"
     # a farm-shop tenant on the +industry tier gets scheduling + storefront (its OWN module)
-    assert plans.modules_for("professional", "farm_shop") == {"scheduling", "crm", "storefront"}
-    assert plans.modules_for("starter", "farm_shop") == {"scheduling", "crm"}   # Core = base only
+    assert plans.modules_for("professional", "farm_shop") == {"scheduling", "crm", "crm_sequences", "storefront"}
+    assert plans.modules_for("starter", "farm_shop") == {"scheduling", "crm", "crm_sequences"}   # Core = base only
 
 
 def test_managed_modules_match_operator_switchboard_with_storefront():
@@ -264,7 +264,7 @@ def test_apply_plan_modules_farm_shop_activates_storefront_no_keyerror(monkeypat
     monkeypatch.setattr(db, "seed_tms_defaults", lambda t: None)
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: None)
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "storefront"}
+    assert got == {"scheduling", "crm", "crm_sequences", "storefront"}
     assert states["storefront"] is True and states["scheduling"] is True
     assert states["tms"] is False and states["fsm"] is False   # never another vertical's module
 

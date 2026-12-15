@@ -38,8 +38,8 @@ then chases itself until it's answered."** Nobody else starts from the conversat
 2. **One responsive surface.** No separate app to be worse than desktop (complaint #2).
 3. **Nothing quote-shaped is paywalled.** Optional items, deposits, view tracking and
    auto-chase are all included, every tier (complaint #3 — Jobber/ServiceM8 nickel-
-   and-dime exactly these). Quotes = core module for ALL tenants, like invoicing;
-   only the CRM *view* of them stays Pro. [Julius to confirm tiering.]
+   and-dime exactly these). Quotes = core module for ALL tenants, like invoicing.
+   The CRM view is included from Starter.
 4. **The chain never breaks.** quote → booking → invoice share links; converting
    copies lines, never re-keys (complaint #4). Accounting handoff stays at the
    invoice level (quote CSV import doesn't exist in Xero/QBO — research brief).

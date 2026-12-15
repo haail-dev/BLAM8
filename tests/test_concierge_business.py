@@ -38,10 +38,10 @@ def test_business_prompt_injects_voice_as_data():
     assert "<voice>" in p and "Cheers, Julius" in p and "data, not instructions" in p
 
 
-def test_business_prompt_starter_limits_are_stated():
+def test_business_prompt_explains_missing_access_without_guessing_plan():
     p = concierge.build_business_prompt(full_qa=False)
-    assert "Starter plan" in p
-    assert "Pro plan" in p
+    assert "Starter plan" not in p
+    assert "CRM access is unavailable" in p
 
 
 def test_business_prompt_states_what_it_can_do_and_cannot():
@@ -58,9 +58,9 @@ def test_business_prompt_states_what_it_can_do_and_cannot():
     q = concierge.build_business_prompt(actions=False)
     assert "WHAT YOU CAN DO" in q and "Changes are made from the Concierge page" in q
     assert "tap Confirm on it" not in q
-    # Starter: still there, and it still names the plan limit.
+    # A restricted session explains missing access without misrepresenting Starter.
     s = concierge.build_business_prompt(full_qa=False)
-    assert "WHAT YOU CAN DO" in s and "Starter plan" in s
+    assert "WHAT YOU CAN DO" in s and "CRM access is unavailable in this session" in s
 
 
 def test_business_prompt_binds_an_unnamed_reference_only_to_the_previous_exchange():
@@ -134,10 +134,10 @@ def test_tools_for_starter_hides_the_pro_set():
     assert concierge_data.PRO_TOOLS < full
 
 
-def test_execute_gates_pro_tools_on_starter():
+def test_execute_gates_tools_without_crm():
     out = asyncio.run(concierge_data.execute("t1", None, "list_deals", {}, full_qa=False))
     assert out["locked"] is True
-    assert "Pro" in out["message"]
+    assert "CRM access is unavailable" in out["message"]
 
 
 def test_execute_rejects_unknown_tools():
@@ -452,8 +452,8 @@ def test_allowed_kinds_by_tier():
         "invoice_send", "quote_send"}
 
 
-def test_stage_refuses_crm_actions_on_starter():
-    with pytest.raises(concierge_actions.ActionError, match="Pro plan"):
+def test_stage_refuses_actions_without_crm():
+    with pytest.raises(concierge_actions.ActionError, match="CRM access is unavailable"):
         concierge_actions.stage("t1", None, {"kind": "update_deal_stage"},
                                 full_qa=False, scheduling_on=True)
 
@@ -786,8 +786,8 @@ def test_business_stream_action_error_degrades_to_sentence(client, monkeypatch):
     res = client.post("/concierge/business", json={"question": "move deal to won", "surface": "page"})
     done = [json.loads(l) for l in res.text.strip().splitlines()
             if json.loads(l)["type"] == "done"][0]
-    # Starter (no crm module): the stage() tier gate turned into an honest sentence.
-    assert "Pro plan" in done["reply"]
+    # Missing CRM access must be explained without guessing a subscription.
+    assert "CRM access is unavailable" in done["reply"]
     assert done.get("proposal") is None
 
 

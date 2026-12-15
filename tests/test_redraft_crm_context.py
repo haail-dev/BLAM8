@@ -137,7 +137,7 @@ def test_no_dependants_on_record_means_no_block(monkeypatch):
 
 
 def test_an_email_tier_tenant_redrafts_with_no_crm_context(monkeypatch):
-    """The CRM-tier gate is the same on both paths: no CRM module, no context."""
+    """Legacy test name. This simulates a disabled CRM module. Starter now includes CRM."""
     seen = _env(monkeypatch, modules=())
     asyncio.run(pipeline.redraft_email_log("t1", "log1"))
     assert seen["crm_context"] == ""

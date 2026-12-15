@@ -15,21 +15,21 @@ def test_managed_modules_match_operator_switchboard():
 
 def test_plan_module_bundles_are_industry_aware():
     # base module by tier, plus the tenant's OWN industry module on +industry tiers
-    assert plans.modules_for("email", "logistics") == {"scheduling"}   # Starter £39 = replies + booking
-    assert plans.modules_for("starter", "logistics") == {"scheduling", "crm"}
-    assert plans.modules_for("professional", "logistics") == {"scheduling", "crm", "tms"}
-    assert plans.modules_for("scale", "logistics") == {"scheduling", "crm", "tms"}
-    assert plans.modules_for("enterprise", "logistics") == {"scheduling", "crm", "tms"}
+    assert plans.modules_for("email", "logistics") == {"scheduling", "crm"}
+    assert plans.modules_for("starter", "logistics") == {"scheduling", "crm", "crm_sequences"}
+    assert plans.modules_for("professional", "logistics") == {"scheduling", "crm", "crm_sequences", "tms"}
+    assert plans.modules_for("scale", "logistics") == {"scheduling", "crm", "crm_sequences", "tms"}
+    assert plans.modules_for("enterprise", "logistics") == {"scheduling", "crm", "crm_sequences", "tms"}
     # trades is a built vertical now — paid tiers add its OWN module (fsm), never tms
-    assert plans.modules_for("professional", "trades") == {"scheduling", "crm", "fsm"}
-    assert plans.modules_for("scale", "trades") == {"scheduling", "crm", "fsm"}
+    assert plans.modules_for("professional", "trades") == {"scheduling", "crm", "crm_sequences", "fsm"}
+    assert plans.modules_for("scale", "trades") == {"scheduling", "crm", "crm_sequences", "fsm"}
     # a vertical with no built module gets base only — never another vertical's module
-    assert plans.modules_for("professional", "other") == {"scheduling", "crm"}
-    assert plans.modules_for("professional", None) == {"scheduling", "crm"}
+    assert plans.modules_for("professional", "other") == {"scheduling", "crm", "crm_sequences"}
+    assert plans.modules_for("professional", None) == {"scheduling", "crm", "crm_sequences"}
     # construction is a core-only Field OS sector (no dispatch module): base only,
     # and it must onboard/entitle without KeyError on the missing industry module
-    assert plans.modules_for("professional", "construction") == {"scheduling", "crm"}
-    assert plans.modules_for("starter", "construction") == {"scheduling", "crm"}
+    assert plans.modules_for("professional", "construction") == {"scheduling", "crm", "crm_sequences"}
+    assert plans.modules_for("starter", "construction") == {"scheduling", "crm", "crm_sequences"}
     # free / unknown tiers: nothing
     assert plans.modules_for("pilot", "logistics") == set()
     assert plans.modules_for(None, "logistics") == set()
@@ -43,7 +43,7 @@ def test_apply_plan_modules_logistics_activates_and_seeds_tms(monkeypatch):
     monkeypatch.setattr(db, "seed_fleet_defaults", lambda t: calls.append(("seed_fleet",)))
     monkeypatch.setattr(db, "seed_tms_defaults", lambda t: calls.append(("seed_tms",)))
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "tms"}
+    assert got == {"scheduling", "crm", "crm_sequences", "tms"}
     assert ("set", "scheduling", True) in calls and ("set", "tms", True) in calls
     assert ("seed_fleet",) in calls and ("seed_tms",) in calls   # no empty tables
 
@@ -59,9 +59,9 @@ def test_apply_plan_modules_non_logistics_never_gets_tms(monkeypatch):
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: seeded.append(1))
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: seeded.append(1))
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm"}
+    assert got == {"scheduling", "crm", "crm_sequences"}
     # every vertical module stays OFF for an industry with no built module
-    assert states == {"scheduling": True, "crm": True, "concierge": False, "tms": False, "fsm": False,
+    assert states == {"scheduling": True, "crm": True, "crm_sequences": True, "concierge": False, "tms": False, "fsm": False,
                       "practice": False, "storefront": False, "assets": False,
                       "events": False, "wholesale": False}
     assert seeded == []
@@ -77,8 +77,8 @@ def test_apply_plan_modules_trades_activates_and_seeds_fsm(monkeypatch):
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: seeded.append("fsm"))
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: seeded.append("assets"))
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "fsm"}
-    assert states == {"scheduling": True, "crm": True, "concierge": False, "tms": False, "fsm": True,   # OWN module only
+    assert got == {"scheduling", "crm", "crm_sequences", "fsm"}
+    assert states == {"scheduling": True, "crm": True, "crm_sequences": True, "concierge": False, "tms": False, "fsm": True,   # OWN module only
                       "practice": False, "storefront": False, "assets": False,
                       "events": False, "wholesale": False}
     assert seeded == ["fsm"]                                          # never tms's seeding
@@ -93,11 +93,23 @@ def test_apply_plan_modules_downgrade_pauses_industry_module(monkeypatch):
     monkeypatch.setattr(db, "seed_tms_defaults", lambda t: seeded.append(1))
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: seeded.append(1))
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: seeded.append(1))
-    db.apply_plan_modules("T", "starter")     # Core = scheduling only
-    assert states == {"scheduling": True, "crm": True, "concierge": False, "tms": False, "fsm": False,  # paused on downgrade
+    db.apply_plan_modules("T", "starter")
+    assert states == {"scheduling": True, "crm": True, "crm_sequences": True, "concierge": False, "tms": False, "fsm": False,  # paused on downgrade
                       "practice": False, "storefront": False, "assets": False,
                       "events": False, "wholesale": False}
     assert seeded == []
+
+
+def test_trial_conversion_to_starter_retains_records_and_revokes_automation(monkeypatch):
+    from app import db
+    states = {}
+    monkeypatch.setattr(db, "get_tenant", lambda *a, **k: {})
+    monkeypatch.setattr(db, "preview_modules", lambda *a, **k: set())
+    monkeypatch.setattr(db, "set_module_active", lambda t, m, active: states.update({m: active}))
+    db.apply_plan_modules("T", "concierge")
+    assert states["crm"] and states["crm_sequences"] and states["concierge"]
+    db.apply_plan_modules("T", "email")
+    assert {m for m, active in states.items() if active} == {"scheduling", "crm"}
 
 
 def test_billing_plans_sells_exactly_the_loop_tiers():
@@ -113,11 +125,10 @@ def test_billing_plans_sells_exactly_the_loop_tiers():
         assert not any("Concierge" in f for f in rows[0]["features"] + rows[1]["features"])
         starter, pro = rows[0], rows[1]
         assert starter.get("highlight")          # "Most popular to start"
-        # Tier ladder (2026-07-25): Starter = replies + booking; the CRM is
-        # Pro's headline unlock — it must never be advertised on Starter.
         assert any("Scheduling" in f for f in starter["features"])
-        assert not any("CRM" in f for f in starter["features"])
-        assert any("CRM" in f for f in pro["features"])
+        assert any("CRM" in f for f in starter["features"])
+        assert not any("sequences" in f for f in starter["features"])
+        assert any("sequences" in f for f in pro["features"])
 
 
 def test_professional_and_enterprise_parked_but_keys_still_valid():
@@ -126,7 +137,7 @@ def test_professional_and_enterprise_parked_but_keys_still_valid():
     # allowance, meter row.
     rows = plans.billing_plans("logistics")
     assert not any(r["key"] in ("professional", "enterprise") for r in rows)
-    assert plans.modules_for("professional", "logistics") == {"scheduling", "crm", "tms"}
+    assert plans.modules_for("professional", "logistics") == {"scheduling", "crm", "crm_sequences", "tms"}
     assert plans.included_mailboxes("professional") == 2
     assert plans.included_mailboxes("enterprise") is None
     from app.usage import PLANS
@@ -138,7 +149,7 @@ def test_scale_retired_from_catalog_but_key_still_valid():
     # The public catalog no longer sells it, but a legacy subscription's plan
     # key must keep resolving: modules, mailbox allowance, meter row.
     assert not any(r["key"] == "scale" for r in plans.billing_plans("logistics"))
-    assert plans.modules_for("scale", "logistics") == {"scheduling", "crm", "tms"}
+    assert plans.modules_for("scale", "logistics") == {"scheduling", "crm", "crm_sequences", "tms"}
     assert plans.included_mailboxes("scale") == 5     # legacy allowance kept
     from app.usage import PLANS
     assert PLANS["scale"]["price_gbp"] == 799

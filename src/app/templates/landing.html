@@ -85,7 +85,7 @@
         "lowPrice": "{{ product_price_number('email') }}",
         "highPrice": "{{ product_price_number('concierge') }}",
         "offerCount": "{{ product_plans() | length }}",
-        "description": "Starter {{ product_price('email') }}/month (AI-drafted replies, scheduling, quotes, invoices, People and the customer portal), Pro {{ product_price('starter') }}/month (adds the self-filling CRM with dependants, packages and progress) or Pro + Concierge {{ product_price('concierge') }}/month (everything in Pro plus the Concierge, an assistant for the owner that knows the business and acts once you confirm, by chat or by voice). Free trial of the full product, the Concierge included, no card to start — 14 days or {{ trial_email_cap }} handled emails, whichever comes first."
+        "description": "Starter {{ product_price('email') }}/month (AI-drafted replies, scheduling, quotes, invoices, People, the customer portal and the built-in CRM), Pro {{ product_price('starter') }}/month (adds automated follow-up sequences and more email capacity) or Pro + Concierge {{ product_price('concierge') }}/month (everything in Pro plus the Concierge, an assistant for the owner that knows the business and acts once you confirm, by chat or by voice). Free trial of the full product, the Concierge included, no card to start — 14 days or {{ trial_email_cap }} handled emails, whichever comes first."
       },
       "publisher": { "@id": "{{ base_url }}/#organization" }
     },
@@ -151,7 +151,7 @@
         {
           "@type": "Question",
           "name": "How much does BLAM8 cost?",
-          "acceptedAnswer": { "@type": "Answer", "text": "From {{ product_price('email') }} per month. Starter ({{ product_price('email') }}/month) includes AI-drafted replies in your voice, scheduling with calendar sync, quotes, invoices and the customer portal, on one mailbox with 300 emails a month. Pro ({{ product_price('starter') }}/month) adds the self-filling CRM — contacts, deals, promises, documents, dependants, packages and follow-up sequences — plus 750 emails a month, additional mailboxes at {{ product_value('addon.mailbox') }}/month each, and priority support. Pro + Concierge ({{ product_price('concierge') }}/month) is everything in Pro plus the Concierge — ask her anything about your business, by typing or by voice, and she drafts the card and acts once you confirm — on the same allowance as Pro. Every account starts with a free trial of the full product — every feature open, the Concierge included, no card to start: it runs for {{ product_value('trial.days') }} days or {{ trial_email_cap }} handled emails, whichever comes first." }
+          "acceptedAnswer": { "@type": "Answer", "text": "From {{ product_price('email') }} per month. Starter ({{ product_price('email') }}/month) includes AI-drafted replies in your voice, scheduling with calendar sync, quotes, invoices and the customer portal, plus a built-in CRM on one mailbox with 300 emails a month. Pro ({{ product_price('starter') }}/month) includes automated follow-up sequences and 750 emails a month, additional mailboxes at {{ product_value('addon.mailbox') }}/month each, and priority support. Pro + Concierge ({{ product_price('concierge') }}/month) is everything in Pro plus the Concierge — ask her anything about your business, by typing or by voice, and she drafts the card and acts once you confirm — on the same allowance as Pro. Every account starts with a free trial of the full product — every feature open, the Concierge included, no card to start: it runs for {{ product_value('trial.days') }} days or {{ trial_email_cap }} handled emails, whichever comes first." }
         },
         {
           "@type": "Question",
@@ -434,7 +434,7 @@
       <div class="deck-body flex-1 min-h-0 overflow-y-auto px-5 md:px-8 py-4 md:py-5">
 
         <h2 class="text-2xl md:text-3xl lg:text-4xl font-bold tracking-tight text-navy">Everything a front desk does. One sheet.</h2>
-        <p class="mt-2 text-slate-600 leading-relaxed">Each line is live today. The CRM lines open on Pro, and the Concierge on Pro + Concierge. Open one for the detail. The full list, including what it deliberately doesn't do, is on the <a href="/capabilities" class="text-brand font-medium hover:underline">capabilities page</a>.</p>
+        <p class="mt-2 text-slate-600 leading-relaxed">Each line is live today. Every plan includes the CRM. Pro adds automated follow-up sequences. Pro + Concierge adds the business assistant. Open one for the detail. The full list, including what it deliberately doesn't do, is on the <a href="/capabilities" class="text-brand font-medium hover:underline">capabilities page</a>.</p>
         <div id="inside" class="mt-4 rounded-xl border border-slate-200 bg-white/70 divide-y divide-slate-200 text-sm md:text-base">
           <details class="group">
             <summary class="flex items-baseline gap-4 px-4 py-2.5 cursor-pointer">
@@ -638,7 +638,7 @@
         <div class="mt-4 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {% include "_product_pricing.html" %}
         </div>
-        <p class="mt-3 text-sm text-slate-500">The CRM pre-fills quietly on every account, so it opens already populated the day you upgrade. {% if invite_gate %}Works with Microsoft 365 / Outlook today; Gmail by invite while verification completes.{% else %}Works with Microsoft 365 / Outlook and Gmail.{% endif %} Need something bigger? <a href="mailto:hello@blam8.com?subject=BLAM8%20—%20something%20bigger" class="text-brand font-semibold hover:underline">Talk to us</a>.</p>
+        <p class="mt-3 text-sm text-slate-500">Your CRM is included from the trial onwards and fills in as emails arrive. {% if invite_gate %}Works with Microsoft 365 / Outlook today; Gmail by invite while verification completes.{% else %}Works with Microsoft 365 / Outlook and Gmail.{% endif %} Need something bigger? <a href="mailto:hello@blam8.com?subject=BLAM8%20—%20something%20bigger" class="text-brand font-semibold hover:underline">Talk to us</a>.</p>
       </div>
       <div class="deck-fade" aria-hidden="true"></div>
       <div class="deck-fade-top" aria-hidden="true"></div>
@@ -704,7 +704,7 @@
           </details>
           <details class="group py-3">
             <summary class="flex cursor-pointer items-center justify-between font-semibold text-navy list-none">How much is it?<span class="ml-4 text-brand transition group-open:rotate-45 text-xl leading-none">+</span></summary>
-            <p class="mt-2 text-sm md:text-base text-slate-600 leading-relaxed">From {{ product_price('email') }}/month — see <a href="#pricing" class="text-brand font-medium hover:underline">pricing</a>. Starter covers replies, booking, quotes, invoices and the portal; Pro adds the self-filling CRM with dependants, packages and progress; Pro + Concierge ({{ product_price('concierge') }}) adds the Concierge, who knows your business and acts once you confirm. The free trial opens the full product, the Concierge included, for {{ product_value('trial.days') }} days or {{ trial_email_cap }} handled emails, whichever comes first — no card to start.</p>
+            <p class="mt-2 text-sm md:text-base text-slate-600 leading-relaxed">From {{ product_price('email') }}/month — see <a href="#pricing" class="text-brand font-medium hover:underline">pricing</a>. Starter covers replies, booking, the built-in CRM, quotes, invoices and the portal. Pro adds automated follow-up sequences and more email capacity; Pro + Concierge ({{ product_price('concierge') }}) adds the Concierge, who knows your business and acts once you confirm. The free trial opens the full product, the Concierge included, for {{ product_value('trial.days') }} days or {{ trial_email_cap }} handled emails, whichever comes first — no card to start.</p>
           </details>
           <details class="group py-3">
             <summary class="flex cursor-pointer items-center justify-between font-semibold text-navy list-none">Is there a contract?<span class="ml-4 text-brand transition group-open:rotate-45 text-xl leading-none">+</span></summary>

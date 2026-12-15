@@ -53,15 +53,12 @@
     <p class="text-xs text-slate-400 border-t border-slate-100 pt-3">No completed work in this period yet — finish jobs first (mark them done / delivered).</p>
     {% endif %}
     {% if not crm_on %}
-    {# Locked teaser, same pattern as the landing page's locked-module card. The pitch
-       is the thing that actually becomes true on Pro — invoices linked to contacts —
-       not a feature list. #}
     <div class="border-t border-slate-100 pt-3">
       <div class="rounded-lg bg-slate-50 border border-slate-200 px-4 py-3">
-        <p class="text-xs font-semibold text-slate-500">Pick customers from your CRM <span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Pro</span></p>
+        <p class="text-xs font-semibold text-slate-500">Pick customers from your CRM <span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">Starter</span></p>
         <p class="mt-1 text-xs text-slate-500 leading-relaxed">
-          On Pro, every invoice is filed against its customer's CRM record — so you can see what they've been billed, what they've actually paid and how fast they pay, and your assistant can answer &ldquo;what have we done for them, and what&rsquo;s outstanding?&rdquo; from the same history.
-          <a href="/app/billing" class="font-semibold text-brand">See Pro →</a>
+          Open a customer record to see invoices and payments together. CRM is included from Starter.
+          <a href="/billing/plans" class="font-semibold text-brand">See plans</a>
         </p>
       </div>
     </div>

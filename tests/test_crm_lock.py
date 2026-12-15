@@ -38,9 +38,9 @@ def test_the_front_door_shows_the_lock_and_what_is_behind_it(client):
     r = client.get("/app/crm")
     assert r.status_code == 200
     html = r.text
-    assert "data-crm-locked-page" in html and "Your CRM is locked on this plan" in html
+    assert "data-crm-locked-page" in html and "CRM access is turned off" in html
     assert "already met <span class=\"font-semibold text-navy\">12 contacts</span> across <span class=\"font-semibold text-navy\">3 companies</span>" in html
-    assert 'href="/billing/plans"' in html and "Unlock on Pro — £99/month" in html
+    assert 'href="/billing/plans"' in html and "CRM is included on every plan. Check your plan" in html
     assert "Sarah" not in html and "a@x.com" not in html                  # nothing usable shows
     # The shell: the CRM door stays, marked locked, in the menu and the strip; no cog.
     assert 'data-crm-locked>Locked</span>' in html
@@ -58,10 +58,10 @@ def test_todays_crm_tile_stays_locked_with_the_count(client):
     html = client.get("/app/").text
     tile = html.split('data-tour="crm"')[1].split("</a>")[0]
     assert 'data-locked="1"' in html and ">Locked<" in tile and "12" in tile
-    assert "Already filled in from your inbox · unlock on Pro to open them" in tile
+    assert "Already filled in from your inbox · check CRM access" in tile
     js = _read("src/app/static/tour.js")
     assert "var locked = !!document.querySelector('[data-tour=\"crm\"][data-locked]');" in js
-    assert "unlock it on Pro to open the cards." in js
+    assert "check CRM access to open the cards." in js
 
 
 def test_an_unlocked_account_is_untouched(monkeypatch):

@@ -1,22 +1,4 @@
-"""CRM gating via the 'crm' switchboard module.
-
-Tier placement (2026-07-25, Julius — supersedes the 07-24 both-tiers collapse):
-Starter (£39, key 'email') is email + scheduling; the CRM unlocks on Pro (£99,
-key 'starter') and every tier above. The zero-LLM ingest still pre-fills for
-EVERY tenant (the upgrade teaser). The gating MACHINERY is unchanged and still
-enforced; plan-less pilots have no modules. Pins the four enforcement seams:
-  * plans bundle 'crm' from Pro up — never on the £39 'email' key (sold as
-    Starter), never on pilots/unknown tiers
-  * /app/crm pages and /api/crm endpoints 404 without the module (and open
-    with it — the with-module path is pinned across test_crm_routes.py)
-  * the pipeline runs the zero-LLM ingest for EVERY tenant (the CRM pre-fills
-    for upgrade day) but skips the LLM passes — field extraction and
-    deal/promise/sentiment intel — without the module
-  * the sequence engine exits an enrollment whose tenant lost the module
-    (downgrade must stop sends, not just hide pages)
-
-Run: python -m pytest tests/test_crm_gating.py -q
-"""
+"""CRM access starts on Starter. Automated sequences require a separate grant."""
 import asyncio
 
 import pytest
@@ -34,16 +16,11 @@ EMAIL = {"from_address": "ops@acme.co.uk", "subject": "Quote", "body": "Friday?"
 
 # ── plans: the entitlement bundles ───────────────────────────────────────────
 
-def test_crm_bundles_from_pro_up_never_starter_or_pilots():
-    # Tier ladder (2026-07-25): Starter £39 = email + scheduling only; the CRM
-    # unlocks on Pro (£99, key 'starter') and every tier above.
-    assert plans.BASE_PLAN_MODULES["email"] == {"scheduling"}
-    for tier in ("starter", "professional", "scale", "enterprise"):
-        assert plans.BASE_PLAN_MODULES[tier] >= {"scheduling", "crm"}, tier
-    assert "crm" in plans.MANAGED_MODULES          # reconciled on plan changes
-    assert "crm" not in plans.modules_for("email", "logistics")
-    assert "scheduling" in plans.modules_for("email", "logistics")
-    assert "crm" in plans.modules_for("starter", None)
+def test_crm_on_every_public_plan_and_sequences_from_pro():
+    assert plans.modules_for("email") == {"scheduling", "crm"}
+    for tier in ("starter", "concierge", "professional", "scale", "enterprise"):
+        assert {"scheduling", "crm", "crm_sequences"} <= plans.modules_for(tier)
+    assert {"crm", "crm_sequences"} <= set(plans.MANAGED_MODULES)
     # free/unknown tiers still get nothing — the module gate stays real
     assert plans.modules_for("pilot", None) == set()
     assert plans.modules_for(None, None) == set()
@@ -59,10 +36,7 @@ def client():
 
 
 def test_crm_pages_become_a_locked_door_and_the_api_still_404s(client, monkeypatch):
-    """Kris 2026-09-13: "when someone has used the trial and gone for Starter,
-    the CRM should be locked" — the front door opens on the lock (what the CRM
-    is, what it has already met, the way to Pro), every other CRM page sends
-    them to that door, and the machine endpoints keep their 404."""
+    # Disabled accounts still have a locked landing page.
     monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: set())
     monkeypatch.setattr(dashboard.db, "list_email_log", lambda *a, **k: [])
     monkeypatch.setattr(dashboard.db, "get_tenant", lambda *a, **k: {"name": "Koth"})
@@ -71,7 +45,7 @@ def test_crm_pages_become_a_locked_door_and_the_api_still_404s(client, monkeypat
     monkeypatch.setattr(dashboard.db, "crm_list_contacts", lambda *a, **k: [])
     monkeypatch.setattr(dashboard.db, "crm_list_companies", lambda *a, **k: [])
     door = client.get("/app/crm")
-    assert door.status_code == 200 and "Your CRM is locked on this plan" in door.text
+    assert door.status_code == 200 and "CRM access is turned off" in door.text
     nothing_usable = TestClient(app, follow_redirects=False)
     for path in ("/app/crm/pipeline", "/app/crm/tasks", "/app/crm/reports", "/app/crm/sequences"):
         r = nothing_usable.get(path)
@@ -80,14 +54,17 @@ def test_crm_pages_become_a_locked_door_and_the_api_still_404s(client, monkeypat
         assert client.get(path).status_code == 404, path
 
 
-def test_crm_page_opens_with_the_module(client, monkeypatch):
-    monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: {"crm"})
+@pytest.mark.parametrize("plan, sequences", [("email", False), ("starter", True), ("concierge", True)])
+def test_crm_page_and_sequence_navigation(client, monkeypatch, plan, sequences):
+    monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: plans.modules_for(plan))
     monkeypatch.setattr(dashboard.db, "list_email_log", lambda *a, **k: [])
     monkeypatch.setattr(dashboard.db, "get_tenant", lambda *a, **k: {"name": "Koth"})
     monkeypatch.setattr(dashboard.db, "is_enterprise", lambda *a, **k: False)
     monkeypatch.setattr(dashboard.billing, "has_active_subscription", lambda *a, **k: False)
     monkeypatch.setattr(dashboard.db, "crm_list_contacts", lambda *a, **k: [])
-    assert client.get("/app/crm").status_code == 200
+    page = client.get("/app/crm")
+    assert page.status_code == 200
+    assert ('href="/app/crm/sequences"' in page.text) is sequences
 
 
 def test_crm_preview_lights_the_pages_too(client, monkeypatch):
@@ -161,12 +138,12 @@ def test_pipeline_without_crm_ingests_but_never_pays_llm(monkeypatch):
     log_id = asyncio.run(pipeline.draft_for_email("t1", EMAIL, source_message_id="m1"))
     assert log_id == "log-1"
     assert env.ingested == 1          # zero-LLM prefill runs for every tenant
-    assert env.extracted == 0         # …but the email tier pays no CRM AI costs
+    assert env.extracted == 0         # no CRM enrichment while disabled
     assert env.intel == 0
 
 
-def test_pipeline_with_crm_runs_the_llm_passes(monkeypatch):
-    env = _PipelineEnv(monkeypatch, modules={"crm"})
+def test_starter_pipeline_runs_the_crm_passes(monkeypatch):
+    env = _PipelineEnv(monkeypatch, modules=plans.modules_for("email"))
     asyncio.run(pipeline.draft_for_email("t1", EMAIL, source_message_id="m1"))
     assert env.ingested == 1
     assert env.extracted == 1
@@ -177,7 +154,7 @@ def test_pipeline_with_crm_runs_the_llm_passes(monkeypatch):
 
 def test_sequence_engine_exits_enrollment_when_module_off(monkeypatch):
     exited = []
-    monkeypatch.setattr(seqmod.db, "module_active", lambda *a, **k: False)
+    monkeypatch.setattr(seqmod.db, "active_modules", lambda *a, **k: set())
     monkeypatch.setattr(seqmod.db, "crm_exit_enrollment",
                         lambda eid, tid, reason: exited.append((eid, reason)))
     out = asyncio.run(seqmod._process_one(

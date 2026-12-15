@@ -150,7 +150,7 @@ def approval_mode(kind: str) -> str:
 def allowed_kinds(full_qa: bool, scheduling_on: bool) -> frozenset:
     """Which action kinds this tenant's tier + modules unlock. Mirrors the spec:
     email drafting + KB on every tier, booking moves wherever the office diary
-    exists, CRM writes on Pro (the 'crm' module — same boundary as the pages)."""
+    exists, CRM writes with CRM access (the 'crm' module — same boundary as the pages)."""
     kinds = {"draft_reply", "add_kb_entry", "define_dependants", "update_dependant",
              "request_renewal", "bulk",
              # Invoicing is a standalone core module (2026-07-26) — every tier.
@@ -453,8 +453,7 @@ def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on:
     if kind not in allowed:
         if kind in ("update_deal_stage", "update_deal_value",
                     "create_followup", "create_contact") and not full_qa:
-            raise ActionError("CRM actions are part of the Pro plan — you can upgrade "
-                              "on the Plans & billing page.")
+            raise ActionError("CRM access is unavailable in this session.")
         raise ActionError("I can't prepare that action on this account.")
 
     if kind == "bulk":

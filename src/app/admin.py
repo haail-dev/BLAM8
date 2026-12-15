@@ -676,7 +676,7 @@ def access_request_dismiss(request_id: str, ctx: AdminCtx = Depends(require_admi
 
 # Independent add-ons survive plan changes. Billing only reconciles plans.MANAGED_MODULES.
 OPTIONAL_MODULES = {"stock_control"}
-TOGGLABLE_MODULES = OPTIONAL_MODULES | {"scheduling", "crm", "concierge", "tms", "fsm", "practice", "storefront",
+TOGGLABLE_MODULES = OPTIONAL_MODULES | {"scheduling", "crm", "crm_sequences", "concierge", "tms", "fsm", "practice", "storefront",
                      "assets", "events", "wholesale"}
 
 
