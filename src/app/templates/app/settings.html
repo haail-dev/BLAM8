@@ -1,4 +1,5 @@
 {% extends "app/base.html" %}
+{% set workspace_page = "settings" %}
 {% block title %}Settings · BLAM8{% endblock %}
 {% block heading %}Settings{% endblock %}
 {% block content %}
@@ -41,7 +42,7 @@
    row brings no chrome of its own beyond the `group` that drives its chevron. #}
 {% set subfold = "group/row" %}
 
-<div class="max-w-3xl mx-auto p-4 sm:p-6 space-y-5">
+<div class="settings-page max-w-3xl mx-auto p-4 sm:p-6 space-y-5">
 
   {% if mailbox_msg == 'resubscribed' %}
   <div data-flash class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">Auto-draft re-enabled — new mail will now be drafted automatically.</div>
@@ -98,144 +99,93 @@
   </section>
   {% endif %}
 
-  <!-- Workspace hub (menu diet, Kris 2026-08-30): the doors that left the
-       masthead menu live here as one ruled sheet — the menu keeps the daily
-       surfaces, Settings keeps the configuration. -->
-  <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-    <div class="px-4 py-1.5 bg-slate-50 border-b border-slate-200">
-      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace</p>
-    </div>
-    <div class="divide-y divide-slate-200">
-      <a href="/app/knowledge" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Knowledge</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">The prices, policies and FAQs every reply is grounded in</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      {# People (docs/plan-people.md, Kris 2026-09-13): a row that opens the
-         list, the Mailboxes idiom — a fold cannot hold a person's role, their
-         doors and their status once there are three of them. #}
-      {% if people_admin %}
-      <a href="/app/people" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition" data-people-row>
-        <span class="text-sm font-medium text-navy flex-none">People</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">{{ people_face }}</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      {% endif %}
-      {% if multimailbox %}
-      <a href="/app/mailboxes" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Mailboxes</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Every connected inbox and its own agent settings</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      {% endif %}
-      <a href="/app/usage" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Usage</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Emails handled this billing month</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      <a href="/app/agent-log" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Agent log</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Everything the agents did, action by action</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      <a href="/app/requests" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Requests &amp; reports</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Ask for a feature or report an issue</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      <a href="/app/ignored" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Ignored contacts</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Senders the agent skips</span>
-        <span class="text-slate-400">→</span>
-      </a>
-{% if not launch_schema %}
-      {# Refer a business — the in-app door to /partner (the funnel gap closed
-         2026-07-26 stays closed; it just lives here now, not in the menu). #}
-      <a href="/partner" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Refer a business</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Earn <span class="font-medium text-emerald-700">{{ partner_rate_pct }}%</span> of every subscription you refer, for life</span>
-        <span class="text-slate-400">→</span>
-      </a>
-{% endif %}
-      {# Arrival and exit as a matched pair (research 09-01): you arrive with
-         two CSVs, you can always leave with one zip. #}
-      <a href="/app/import" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Bring your data</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Coming from Xero? Contacts and open invoices in one upload — unpaid ones join the chase list</span>
-        <span class="text-slate-400">→</span>
-      </a>
-      {# The exit door (research 09-01: no vendor is praised for a dignified
-         exit). A plain GET download, on a route that works even when the
-         subscription doesn't — that last part IS the feature. #}
-      <a href="/app/export.zip" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Leave with everything</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Contacts, invoices, quotes, diary and knowledge in one download — works even if you cancel</span>
-        <span class="text-slate-400">&darr;</span>
-      </a>
-    </div>
-  </section>
+  {% from "app/_settings_icons.html" import icon %}
+  {% macro line(name, hint, glyph, tone='', status='') %}
+    {{ icon(glyph, 'tile ' ~ tone) }}
+    <span>{{ name }} <small>{{ hint }}</small></span>
+    {% if status %}<span class="setting-status">{{ status }}</span>{% endif %}
+    {{ icon('next', 'chevron') }}
+  {% endmacro %}
+  {% macro link(href, name, hint, glyph, tone='', status='') %}
+    <a href="{{ href }}">{{ line(name, hint, glyph, tone, status) }}</a>
+  {% endmacro %}
 
-  {# Configuration (Kris 2026-09-01: "we should also house the Config options
-     here"). Every module keeps its own settings page — the CRM's stages and
-     custom fields, the diary's Requirements, the pricing tables — and each was
-     reachable only from inside that module. Somebody looking for "where do I
-     configure this" had no reason to think Settings was not the place, because
-     it is.
-
-     Links out rather than absorbing them: these pages are big and module-owned,
-     and the Workspace sheet above already establishes that a row here can be a
-     door. Each row appears only when its module is on, so a tenant sees the
-     configuration they actually have. #}
-  {% if scheduling_cfg or crm_on or tms_on or fsm_on %}
-  <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-    <div class="px-4 py-1.5 bg-slate-50 border-b border-slate-200">
-      <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Configuration</p>
-    </div>
-    <div class="divide-y divide-slate-200">
-      {% if scheduling_cfg %}
-      <a href="/app/diary/intake" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Booking requirements</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">What the agent asks every customer before it books</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      {% endif %}
-      {% if crm_on %}
-      <a href="/app/crm/settings" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">CRM</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Deal stages, quiet-contact window and exports</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      <a href="/app/crm/fields" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">CRM fields</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">The details the agent pulls out of every email</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      {% endif %}
-      <a href="/app/invoices/settings" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Getting paid</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Deposits, balances, invoices and how customers pay you</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      {% if tms_on %}
-      <a href="/app/tms/pricing" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Transport pricing</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Rates the agent quotes from</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      {% endif %}
-      {% if fsm_on %}
-      <a href="/app/fsm/pricing" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
-        <span class="text-sm font-medium text-navy flex-none">Job pricing</span>
-        <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Job types, rates and call-out charges</span>
-        <span class="text-slate-400">&rarr;</span>
-      </a>
-      {% endif %}
-    </div>
-  </section>
-  {% endif %}
-
-  <!-- Appearance: light/dark/system, saved per device (localStorage — no server
-       round-trip). _theme_head.html reads the same key pre-paint on every page. -->
+  <div id="settings-directory">
+    <label class="settings-search" hidden>{{ icon('search') }}
+      <input type="search" placeholder="Search settings" aria-label="Search settings">
+    </label>
+    {% if scheduling_cfg %}
+    <section>
+      <h2>Bookings</h2>
+      <div>
+        <a href="/app/diary/intake">{{ line('Booking requirements', 'Details and documents to collect', 'list', status='Review' if not scheduling_cfg.intake_configured_at else '') }}</a>
+        {{ link('/app/diary/settings' if not fleet_mode else '#scheduling', 'Diary settings', 'Hours, capacity and availability', 'Diary', 'violet', 'Set up' if diary_setup_needed else '') }}
+      </div>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Your agent</h2>
+      <div>
+        {{ link('#identity-voice', 'Identity & voice', 'Reply style and sign-off', 'edit', 'violet') }}
+        {{ link('/app/knowledge', 'Knowledge', 'Business information and policies', 'book', 'mint') }}
+        {{ link('#agent-rules', 'Rules & escalation', 'When to ask for your help', 'sliders') }}
+        {{ link('#sending-mode', 'Sending mode', 'Drafts and approval', 'send', 'violet', 'Review' if cfg.draft_hold else '') }}
+        {{ link('#inbox-rules', 'Automated mail', 'Which emails to ignore', 'Inbox') }}
+        {% if connected %}{{ link('#voice-learning', 'Voice auto-learning', 'Learn from sent emails', 'spark', 'violet', 'Review' if cfg.voice_learning_status == 'ready' else '') }}{% endif %}
+        {% if routing_on %}{{ link('#planner-settings', 'Transport planner', 'Review or apply plans', 'sliders') }}{% endif %}
+        {{ link('#concierge-settings', 'Concierge tasks', 'Timing and reminders', 'time') }}
+      </div>
+    </section>
+    <section>
+      <h2>Workspace</h2>
+      <div>
+        {% if multimailbox %}{{ link('/app/mailboxes', 'Mailboxes', 'Connected inboxes and agent settings', 'Inbox') }}{% endif %}
+        {% if not multimailbox or not enterprise %}{{ link('#mailbox-settings', 'Mailbox connection' if multimailbox else 'Mailboxes', 'Connection and draft settings', 'Inbox') }}{% endif %}
+        {% if people_admin %}<a href="/app/people" data-people-row>{{ icon('CRM', 'tile mint') }}<span>People<small>{{ people_face }}</small></span>{{ icon('next', 'chevron') }}</a>{% endif %}
+        {{ link('#notifications-settings', 'Notifications', 'Alerts and morning brief', 'bell', 'violet') }}
+        {{ link('#appearance-settings', 'Appearance', 'Theme, display and app preferences', 'layer') }}
+        {{ link('#today-settings', "Today's order", 'Choose what appears first', 'list') }}
+        {{ link('#portal-settings', 'Customer Portal', 'Address, access and branding', 'person', 'mint') }}
+        {{ link('/app/ignored', 'Ignored contacts', 'Senders the agent skips', 'person') }}
+        {{ link('/app/agent-log', 'Agent log', 'Review recent actions', 'list') }}
+      </div>
+    </section>
+    {% if scheduling_cfg or crm_on or tms_on or fsm_on %}
+    <section>
+      <h2>Configuration</h2>
+      <div>
+        {% if crm_on %}
+        {{ link('/app/crm/settings', 'CRM', 'Deal stages, quiet contacts and exports', 'CRM') }}
+        {{ link('/app/crm/fields', 'CRM fields', 'Details to collect from emails', 'list') }}
+        {% endif %}
+        {{ link('/app/invoices/settings', 'Getting paid', 'Deposits, balances and invoices', 'Money', 'mint') }}
+        {% if tms_on %}<a href="/app/tms/pricing">{{ line('Transport pricing', 'Rates for quotes', 'Money') }}</a>{% endif %}
+        {% if fsm_on %}
+        <a href="/app/fsm/pricing">
+          {{ icon('Money', 'tile') }}
+          <span>Job pricing
+            <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Job types, rates and call-out charges</span>
+          </span>{{ icon('next', 'chevron') }}
+        </a>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+    <section>
+      <h2>Account</h2>
+      <div>
+        {{ link('/app/usage', 'Usage', 'Emails handled this billing month', 'chart', 'mint') }}
+        {{ link('/app/requests', 'Requests & reports', 'Ask for a feature or report an issue', 'help') }}
+        {% if not launch_schema %}{{ link('/partner', 'Refer a business', 'Earn ' ~ partner_rate_pct ~ '% on referrals', 'CRM') }}{% endif %}
+        {{ link('/app/import', 'Bring your data', 'Import contacts and open invoices from Xero', 'doc') }}
+        {{ link('/app/export.zip', 'Leave with everything', 'Download a copy of your data', 'layer') }}
+        {{ link('#close-settings', 'Close account', 'Permanently delete all data', 'person') }}
+      </div>
+    </section>
+    <p hidden role="status">No settings match your search.</p>
+  </div>
+  <a id="directory-back" hidden href="#settings-directory">← All settings</a>
+  <div id="agent-settings" data-settings-panel class="space-y-4"{% if voice_msg %} data-arrival="voice-learning"{% endif %}>
   <!-- ── Your agent (Kris 2026-09-01) ────────────────────────────────────────
        Voice auto-learning, the paragraph explaining what the rest of it is for,
        and every setting that paragraph was introducing, in ONE ruled sheet on
@@ -290,7 +240,7 @@
   {% set voice_done = cfg.voice_profile_source in ('auto_learned', 'hybrid') %}
   {% set voice_pending = not voice_done and not cfg.voice_learning_ignored
                          and cfg.voice_learning_status not in ('running', 'ready') %}
-  <details class="{{ subfold }}" {% if cfg.voice_learning_status in ('running', 'ready') or voice_pending %}open{% endif %}>
+  <details id="voice-learning" class="{{ subfold }}" {% if cfg.voice_learning_status in ('running', 'ready') or voice_pending %}open{% endif %}>
     {% if cfg.voice_learning_status == 'running' %}
       {{ face("Voice auto-learning", "Analysing your sent emails…") }}
     {% elif cfg.voice_learning_status == 'ready' %}
@@ -510,7 +460,7 @@
 
     {% if routing_on %}
     <!-- Transport planner (planner D6 — the auto ladder, mirroring auto_send) -->
-    <details class="{{ subfold }}">
+    <details id="planner-settings" class="{{ subfold }}">
       {% if cfg.planner_auto_apply %}
         {{ face("Transport planner", "Same-day vehicle moves apply themselves on Replan") }}
       {% else %}
@@ -548,7 +498,7 @@
     {% set signline = (cfg.sign_off or '').replace('
 ', ' ') %}
     {% set idbits = [cfg.agent_name, cfg.tone, signline] | select | list %}
-    <details class="{{ subfold }}" {% if not idbits and not cfg.business_brief %}open{% endif %}>
+    <details id="identity-voice" class="{{ subfold }}" {% if not idbits and not cfg.business_brief %}open{% endif %}>
       {% if idbits and not signline %}
         {{ face("Identity & voice", (idbits | join(" · ")) ~ " · no sign-off set", needs=true) }}
       {% elif idbits %}
@@ -615,7 +565,7 @@
          ("%d escalation word%s" % (n_esc, '' if n_esc == 1 else 's')) if n_esc else "",
          "your own notes" if cfg.custom_instructions else "",
        ] | select | list %}
-    <details class="{{ subfold }}" {% if not rulebits %}open{% endif %}>
+    <details id="agent-rules" class="{{ subfold }}" {% if not rulebits %}open{% endif %}>
       {% if rulebits %}
         {{ face("Rules & escalation", rulebits | join(" · ")) }}
       {% else %}
@@ -664,7 +614,9 @@
   </form>
     </div>
   </details>
+  </div>
 
+  <div id="appearance-settings" data-settings-panel class="space-y-4">
   {# No fold (Kris 2026-09-01: "it's an unneccessary click to show the 2
      buttons"). Every other section folds because its body is a form you edit
      and save; this one's whole body is two buttons that act the moment you
@@ -849,7 +801,9 @@
       <span class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 transition">Install</span>
     </div>
   </section>
+  </div>
 
+  <div id="mailbox-settings" data-settings-panel class="space-y-4"{% if mailbox_msg %} data-arrival="mailbox-settings"{% endif %}>
   <!-- Mailbox connection -->
   {% if enterprise %}
   <details class="{{ fold }}" {% if not mailbox_count %}open{% endif %}>
@@ -992,6 +946,7 @@
     </div>
   </details>
   {% endif %}
+  </div>
 
   {# Notifications (Kris 2026-09-01). The section was named after the one
      notification it holds; it is named after the KIND now, so the next one has
@@ -1001,6 +956,7 @@
   {# Concierge task timings (Kris 2026-10-14: "other people might like to change
      that and have different figures"). Its own form, portal-form pattern. A blank
      field means the default; the server clamps every value. #}
+  <div id="concierge-settings" data-settings-panel class="space-y-4">
   <form method="post" action="/app/settings/concierge" class="space-y-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <details class="{{ fold }}">
@@ -1029,6 +985,9 @@
 
   <!-- docs/modules/module-morning-debrief.md — the scheduled "what does today need
        from me?" push. Its own form, portal-form pattern. -->
+  </div>
+
+  <div id="notifications-settings" data-settings-panel class="space-y-4">
   <form method="post" action="/app/settings/debrief" class="space-y-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     {% set brief_on = cfg.debrief_enabled is not defined or cfg.debrief_enabled %}
@@ -1239,6 +1198,9 @@
      up. Deliberately the same three-way row shape as "What reaches you": the
      two settings are neighbours doing related jobs, and a reader who has
      learned one should not have to learn a second control to use the other. #}
+  </div>
+
+  <div id="today-settings" data-settings-panel class="space-y-4">
   <form method="post" action="/app/settings/deck" class="space-y-5">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <details class="{{ fold }}">
@@ -1252,14 +1214,18 @@
       </div>
     </details>
   </form>
+  </div>
 
   <!-- Scheduling / Fleet diary (modules 2/3) — shown when either is active.
        In fleet mode the capacity/window fields are hidden (the fleet resource pool is
        the capacity); days, notice, horizon and blackouts still apply. -->
   {% if scheduling_cfg %}
+  <div id="schedule-settings" data-settings-panel class="space-y-4"{% if sched_saved %} data-arrival="schedule-settings"{% endif %}>
   {% set sched_return = '/app/settings' %}
   {% set sched_fold = true %}
   {% include "app/_scheduling_settings.html" %}
+  </div>
+
   {% endif %}
 
   {# Down here because it is on its way to being an add-on rather than part of
@@ -1276,6 +1242,7 @@
    actually reads grey, drops to 3.5:1 on the dark field and fails AA. So the
    token moves light to 5.5:1 and leaves dark at 6.7:1. #}
 {% set field = "mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm text-field leading-relaxed focus:border-brand focus:ring-2 focus:ring-brand/20 outline-none" %}
+  <div id="portal-settings" data-settings-panel class="space-y-4"{% if portal_msg and not portal_saved %} data-arrival="portal-settings"{% endif %}>
   {% if portal_msg == 'slug_taken' %}
   <div class="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">That web address is already taken — please pick another.</div>
   {% elif portal_msg == 'slug_invalid' %}
@@ -1414,6 +1381,9 @@
   {# The one section that is never "settled" and never opens itself: a DELETE
      box sitting open at the bottom of every visit is an accident waiting for a
      thumb. It opens only when a failed confirm bounced you back to it. #}
+  </div>
+
+  <div id="close-settings" data-settings-panel class="space-y-4"{% if request.query_params.get('err') == 'confirm' %} data-arrival="close-settings"{% endif %}>
   <details class="group/row bg-rose-50 rounded-xl border border-rose-200 overflow-hidden" {% if request.query_params.get('err') == 'confirm' %}open{% endif %}>
     <summary data-fold="Close account" data-needs class="flex items-baseline gap-3 px-5 py-3.5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:bg-rose-100 transition">
       <span class="text-sm font-semibold text-rose-900 flex-none">Close account</span>
@@ -1435,6 +1405,7 @@
     </form>
     </div>
   </details>
+  </div>
 
   {# A section you opened to edit must not slam shut on you when the save
      reloads the page, so the fold remembers itself per device — the same
@@ -1470,7 +1441,7 @@
      one. #}
   <script>
     (function () {
-      var target = location.hash && document.querySelector(location.hash);
+      var target = document.getElementById(location.hash.slice(1));
       if (!target) return;
       requestAnimationFrame(function () {
         if (target.tagName === 'DETAILS') target.open = true;
@@ -1514,4 +1485,5 @@
   </script>
 
 </div>
+<script src="/static/settings_directory.js?v={{ asset_rev }}" defer></script>
 {% endblock %}

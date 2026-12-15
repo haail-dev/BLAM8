@@ -102,14 +102,15 @@
 {% if notice %}
 <div class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-800">{{ notice }}</div>
 {% endif %}
-{# Scheduling active but its setup never finished — the AI can't book anything yet and
-   the owner has no other way to know. Persistent (not dismissible) until configured:
-   this is the one step their plan is blocked on. #}
-{% if sched_setup_needed %}
+{% if sched_setup_needed or diary_setup_needed %}
 <div class="rounded-xl bg-brand-50 border border-brand/20 px-4 py-3">
-  <p class="text-sm font-semibold text-navy">One step left before the AI can book for you</p>
-  <p class="text-sm text-slate-600 mt-0.5">Your plan includes scheduling, but the AI won't place bookings until you tell it what every booking needs — it's a short checklist, and we've pre-filled it for your type of business.</p>
-  <a href="/app/diary/intake" class="inline-flex items-center gap-1 mt-2 text-sm font-semibold text-brand hover:underline">Finish scheduling setup <span aria-hidden="true">→</span> <span class="font-normal text-slate-400">about 2 minutes</span></a>
+  <p class="text-sm font-semibold text-navy">{{ 'Set up bookings' if sched_setup_needed else 'Finish Diary setup' }}</p>
+  <p class="text-sm text-slate-600 mt-0.5">
+    {% if sched_setup_needed %}Choose what customers need to provide{% if diary_setup_needed %} and check when you’re available{% endif %}.
+    {% else %}Your checklist is saved. Review your availability before BLAM8 can book.{% endif %}
+  </p>
+  <a href="{{ '/app/diary/intake' if sched_setup_needed else '/app/diary/settings' }}"
+     class="inline-flex items-center gap-1 mt-2 text-sm font-semibold text-brand hover:underline">{{ 'Review requirements' if sched_setup_needed else 'Open Diary settings' }} <span aria-hidden="true">→</span></a>
 </div>
 {% endif %}
 {% if enterprise and boxes %}

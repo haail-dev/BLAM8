@@ -23,6 +23,9 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/templates/app/_settings_icons.html': 'product.help',
+    'src/app/static/settings.css': 'product.help',
+    'src/app/static/settings_directory.js': 'product.help',
     'src/app/portal_data.py': 'portal',
     'src/app/product_knowledge.py': 'product.help',
     'scripts/knowledge/seed_tenant_kb.py': 'product.help',
