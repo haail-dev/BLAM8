@@ -39,6 +39,7 @@ class Pilot(WebhookSettings):
     concierge_since: int | None = Field(default=None, gt=0)
     calls_since: int | None = Field(default=None, gt=0)
     live_probe: bool = False
+    live_probe_revision: int = Field(default=1, ge=1, le=2)
     live_api_key: SecretStr | None = Field(default=None, min_length=16)
     access_token: SecretStr = Field(min_length=16)
     waba_id: MetaId
@@ -189,7 +190,7 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None):
     async def lifespan(_):
         if calls and getattr(cfg, "live_probe", False):
             from app.whatsapp_live import startup_probe
-            await startup_probe(calls.live_key, calls.reserve)
+            await startup_probe(calls.live_key, calls.reserve, cfg.live_probe_revision)
         yield
 
     app = _server(ready=True, lifespan=lifespan)

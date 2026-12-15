@@ -34,14 +34,18 @@ end
 local remaining = tonumber(redis.call('GET', KEYS[2]))
 if remaining <= 0 then return remaining end
 local state = KEYS[3] and redis.call('GET', KEYS[3])
-if ARGV[2] == 'probe' then
-    -- A single recheck after diagnosing the missing Live startup permission.
-    if state ~= 'checking_scope' or remaining ~= 3 then return 0 end
-    redis.call('SET', KEYS[3], 'verifying', 'KEEPTTL')
+-- An explicit probe revision can run once across workers and restarts.
+-- Only an already failed check with all three answers untouched is eligible.
+local attempt = string.match(ARGV[2], '^probe:([12])$')
+if attempt then
+    local previous = attempt == '1' and 'verifying' or 'probe:1'
+    if state ~= previous or remaining ~= 3 then return 0 end
+    redis.call('SET', KEYS[3], ARGV[2], 'KEEPTTL')
     return 1
 end
-if ARGV[2] == 'verified' then
-    if state ~= 'verifying' or remaining ~= 3 then return 0 end
+local verified = string.match(ARGV[2], '^verified:([12])$')
+if verified then
+    if state ~= 'probe:' .. verified or remaining ~= 3 then return 0 end
     redis.call('SET', KEYS[3], 'ready', 'KEEPTTL')
     return 1
 end

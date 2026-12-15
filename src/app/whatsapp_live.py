@@ -214,7 +214,7 @@ async def converse(key, reserve, enqueue, microphone):
                 await bridge(ws, reserve, enqueue, microphone, client)
 
 
-async def startup_probe(key, reserve):
+async def startup_probe(key, reserve, revision=1):
     """One opt-in startup check. No phone media, business endpoint or automatic retry."""
     heard = asyncio.Event()
 
@@ -223,17 +223,21 @@ async def startup_probe(key, reserve):
             await send(bytes(960))
             await asyncio.sleep(0.02)
 
+    samples = 0
+
     def output(pcm):
-        if pcm and any(pcm):
+        nonlocal samples
+        samples += sum(abs(level) > 160 for level in memoryview(pcm).cast("h"))
+        if samples >= 960:
             heard.set()
 
     try:
-        if not await asyncio.to_thread(reserve, "probe"):
+        if not await asyncio.to_thread(reserve, f"probe:{revision}"):
             return
         log.info("WhatsApp test live probe starting")
         async with asyncio.timeout(10):
             await converse(key, None, output, silence)
-        if heard.is_set() and await asyncio.to_thread(reserve, "verified"):
+        if heard.is_set() and await asyncio.to_thread(reserve, f"verified:{revision}"):
             log.info("WhatsApp test live greeting verified, one replacement call ready")
         else:
             log.warning("WhatsApp test live probe did not confirm greeting audio")
