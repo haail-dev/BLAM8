@@ -5,8 +5,8 @@ store in knowledge_chunks under one `source` (re-importing the same source
 replaces it). Retrieve: embed the incoming email, match the tenant's chunks
 (pgvector), and hand the closest back for the draft prompt's <knowledge> block.
 
-Retrieval is best-effort: if Voyage is unconfigured or errors, it returns [] and
-drafting proceeds without facts rather than failing. Ingestion does NOT swallow
+Private retrieval is best-effort. The operator's optional release sources
+are independent of Voyage and never written to knowledge_chunks. Ingestion does NOT swallow
 errors — the dashboard surfaces them so the tenant knows an import failed.
 """
 import asyncio
@@ -265,8 +265,37 @@ class RetrievalRows(list):
         self.query = query
 
 
+def can_retrieve(tenant_id: str) -> bool:
+    from app import product_knowledge
+    return is_configured() or product_knowledge.enabled(tenant_id)
+
+
 async def retrieve(tenant_id: str, query: str, k: int | None = None,
                    mailbox_id: str | None = None, whole_if_small: bool = False) -> list[dict]:
+    """Combine release facts with this tenant's usual private, mailbox-scoped search."""
+    from app import product_knowledge
+    if not product_knowledge.enabled(tenant_id) or not query.strip():
+        return await _retrieve_private(tenant_id, query, k, mailbox_id, whole_if_small)
+    product = await asyncio.to_thread(product_knowledge.search, query[:_MAX_QUERY_CHARS],
+                                      whole_if_small)
+    private = await _retrieve_private(tenant_id, query, k, mailbox_id, whole_if_small,
+                                      retired=product_knowledge.retired_ids(tenant_id))
+    # A partial failure must still be visible in the draft trace. Product
+    # knowledge remains usable without an embedding provider.
+    state = "failed" if private.outcome == "failed" else "ok"
+    if whole_if_small:
+        rows = product + list(private)
+    else:
+        # Short tool responses must leave room for both kinds of evidence.
+        limit = k or settings.knowledge_match_count
+        head = min(len(product), max(1, limit // 2))
+        rows = (product[:head] + list(private) + product[head:])[:limit]
+    return RetrievalRows(rows, outcome=state, query=query[:_MAX_QUERY_CHARS])
+
+
+async def _retrieve_private(tenant_id: str, query: str, k: int | None = None,
+                            mailbox_id: str | None = None, whole_if_small: bool = False,
+                            *, retired=frozenset()) -> RetrievalRows:
     """With a mailbox_id, retrieval UNIONS company-wide facts with that mailbox's
     own (D4); without one it matches company-wide only — everything, for a
     standard tenant. Best-effort with a bounded retry: a transient embeddings or
@@ -285,11 +314,12 @@ async def retrieve(tenant_id: str, query: str, k: int | None = None,
             vec, embed_tokens = await embeddings.embed_query(query[:_MAX_QUERY_CHARS])
             usage.record_voyage(tenant_id, settings.voyage_model, embed_tokens, operation="embed_query")
             k_top = k or settings.knowledge_match_count
+            limit = max(k_top, WHOLE_KB_MAX_CHUNKS) if whole_if_small else k_top
             rows_all = db.match_knowledge_chunks(
-                tenant_id, _vec_literal(vec),
-                max(k_top, WHOLE_KB_MAX_CHUNKS) if whole_if_small else k_top,
-                mailbox_id=mailbox_id,
+                tenant_id, _vec_literal(vec), limit + len(retired), mailbox_id=mailbox_id,
             ) or []
+            if retired:
+                rows_all = [r for r in rows_all if str(r.get("id")) not in retired][:limit]
             rows = rows_all[:k_top]
             # Relevance floor (Kris 2026-08-31): the K nearest neighbours come
             # back however distant — a booking email "matched" six product
@@ -349,7 +379,12 @@ def _keyword_rescue(query: str, rows: list[dict]) -> list[dict]:
 def render_for_prompt(chunks: list[dict]) -> str | None:
     if not chunks:
         return None
-    return "\n\n".join(f"[{c.get('source') or 'source'}]\n{c['content']}" for c in chunks)
+    text = "\n\n".join(f"[{c.get('source') or 'source'}]\n{c['content']}" for c in chunks)
+    if any(c.get("product_id") for c in chunks):
+        return ("Use the current product documentation for pricing and supported features. "
+                "Company and mailbox notes cover separate business policies. "
+                "Do not infer any customer's access or setup from the documentation.\n\n" + text)
+    return text
 
 
 # ── correction loop (Phase 3 F2) ──────────────────────────────────────────────
@@ -362,7 +397,10 @@ async def search_chunks(tenant_id: str, text: str, k: int = 5,
         return []
     vec, embed_tokens = await embeddings.embed_query(text[:_MAX_QUERY_CHARS])
     usage.record_voyage(tenant_id, settings.voyage_model, embed_tokens, operation="embed_flag")
-    rows = db.match_knowledge_chunks(tenant_id, _vec_literal(vec), k, mailbox_id=mailbox_id)
+    from app import product_knowledge
+    retired = product_knowledge.retired_ids(tenant_id)
+    rows = db.match_knowledge_chunks(tenant_id, _vec_literal(vec), k + len(retired), mailbox_id=mailbox_id)
+    rows = [r for r in rows if str(r.get("id")) not in retired][:k]
     return [
         {"chunk_id": r["id"], "source": r.get("source"), "content": r["content"],
          "similarity": r.get("similarity")}

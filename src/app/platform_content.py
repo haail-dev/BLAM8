@@ -129,10 +129,20 @@ def verify_complete(pack, receipt):
         receipt.get(k)==expected[k] for k in ('format','scope','version','articles'))
 
 
-def relevant(query, pack, limit=6):
+def relevant(query, pack, limit=6, *, matches_only=False):
     import re
-    words={w[:5] for w in re.findall(r'[a-z]{3,}',str(query)[:4000].lower())}
+    terms = set(re.findall(r'[a-z]{3,}', str(query)[:4000].lower()))
+    if matches_only:
+        terms -= {"and", "are", "about", "can", "could", "does", "for", "from", "have",
+                  "how", "our", "please", "the", "this", "that", "what", "with", "you",
+                  "your", "would", "will", "should", "their", "thanks", "blam"}
+    words = {w[:5] for w in terms}
+
     # No tenant/user data is a content source. Return whole authored paragraphs.
-    ranked=sorted(pack['articles'],key=lambda a:(
-        -sum(w in (a['title']+' '+' '.join(a['paragraphs'])).lower() for w in words),a['id']))
+    def score(article):
+        text = (article['title'] + ' ' + ' '.join(article['paragraphs'])).lower()
+        return sum(word in text for word in words)
+    ranked = sorted(pack['articles'], key=lambda a: (-score(a), a['id']))
+    if matches_only:
+        ranked = [a for a in ranked if score(a)]
     return deepcopy(ranked[:limit])

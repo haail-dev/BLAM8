@@ -69,6 +69,34 @@ values from the catalogue; comparison-provider claims remain editorial evidence
 and must be reviewed separately. Security, contractual and residency claims require
 reviewed policy/provider evidence, not an inference from an endpoint existing.
 
+## Product knowledge for the BLAM8 business
+
+Email drafting, redrafting, Concierge replies and business Knowledge searches for
+one configured tenant read the running release's public guides, facts and plan
+catalogue. Public chat keeps its own support actions. Private notes stay in the
+original business and mailbox scope. The binding gives no access to accounts,
+tools or other businesses. Updates take effect with the release. Existing drafts
+are unchanged. Review will mark a changed product source unavailable until a
+new draft is prepared.
+
+1. Verify the BLAM8 business and connected mailbox in the target database.
+   On a fresh database, wait for the new tenant. Never reuse an archive UUID.
+2. Set server-only `PRODUCT_KNOWLEDGE_TENANT_ID` to that business UUID on
+   every web and worker process. Empty, malformed and reserved IDs disable it.
+   Names, email addresses and aliases cannot enable it.
+3. Leave `PRODUCT_KNOWLEDGE_RETIRED_IDS` empty on a clean database. For an
+   existing tenant, first review old copies and list their exact chunk IDs,
+   comma separated. These are ignored during retrieval and correction search.
+   Nothing is deleted. Titles alone cannot identify private notes.
+4. With the intended release settings, run
+   `python scripts/knowledge/seed_tenant_kb.py TENANT_UUID`. This offline check
+   compares configuration and reports the profile, article and exclusion counts.
+   It cannot verify database ownership or mailbox routing. Use the launch
+   profile only with its matching schema. Check a pricing and a private policy
+   question in an unsent draft after activation. Compare current public help.
+5. To disconnect, clear the binding and restart all processes. This restores
+   ordinary tenant search, including any old copies still in that database.
+
 ## Versions and refreshes
 
 Signed-in typed Help can additionally investigate with complete document lookup,

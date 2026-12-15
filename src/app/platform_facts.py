@@ -36,14 +36,15 @@ but those replies never auto-send).
 
 """
 
-_SUPPORT = """Support: this assistant can raise a support ticket with the team right here in
+_CHAT_SUPPORT = """Support: this assistant can raise a support ticket with the team right here in
 the chat — it collects the details, the visitor reviews and approves the ticket,
 and gets a short reference (like BLAM8-1042) to quote in any follow-up. Asking
 the assistant "what's the status of BLAM8-1042?" (with the email the ticket was
 raised under) returns the ticket's live status. Emailing hello@blam8.com also
 works and is the fallback whenever the ticket system is unreachable.
 
-Company details — the legal entity name, company registration number, VAT number,
+"""
+_COMPANY = """Company details — the legal entity name, company registration number, VAT number,
 registered office / postal address, and phone number — are NOT yet published.
 Never state, invent, or promise any of them, and never commit that the team will
 "send them over" (do not confirm which of them exist): the only correct answer is
@@ -51,6 +52,8 @@ that those details aren't published yet, and the visitor should email
 hello@blam8.com where the team will help directly. For anything else not stated
 here — a custom quote, or booking a call — likewise do not guess: say a colleague
 will follow up via the contact route (hello@blam8.com)."""
+
+_SUPPORT = _CHAT_SUPPORT + _COMPANY
 
 # What the product is + how it works + trust. Prose only — NO prices (those are
 # rendered from the plan catalog by plans.pricing_blurb()).
@@ -130,10 +133,8 @@ def _signup_availability() -> str:
     return "\n".join(lines)
 
 
-def sheet() -> str:
-    """The full fact sheet injected into the concierge: product overview + live
-    sign-up availability + the canonical pricing (single-sourced from the plan
-    catalog)."""
+def overview(*, chat: bool = True) -> str:
+    """Share the same facts without offering in-chat ticket actions in email."""
     from app.platform_public import resolve
     from app.config import settings
     overview = PRODUCT_OVERVIEW
@@ -147,5 +148,12 @@ Only describe capabilities in the current guides and plan catalogue. Respect
 account permissions and setup. If something is absent, say you cannot confirm
 it is available. Do not speculate about other products or future releases.
 """ + _TRUST + _SUPPORT
-    return (resolve(overview) + "\n\n" + _signup_availability()
+    if not chat:
+        overview = overview.replace(_CHAT_SUPPORT, "")
+    return resolve(overview)
+
+
+def sheet() -> str:
+    """Public chat also has its own support actions and current signup information."""
+    return (overview() + "\n\n" + _signup_availability()
             + "\n\n" + plans.pricing_blurb())

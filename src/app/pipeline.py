@@ -754,8 +754,11 @@ def _draft_sources(retrieved: list[dict]) -> list[dict]:
             sim = round(float(r.get("similarity")), 4) if r.get("similarity") is not None else None
         except (TypeError, ValueError):
             sim = None
-        out.append({"source": r.get("source") or "source",
-                    "chunk_id": r.get("id"), "similarity": sim})
+        source = {"source": r.get("source") or "source",
+                  "chunk_id": r.get("id"), "similarity": sim}
+        if r.get("product_id"):
+            source.update(product_id=r["product_id"], product_version=r["product_version"])
+        out.append(source)
     return out
 
 
@@ -1403,7 +1406,7 @@ async def draft_for_email(
         else:
             retrieved = await kb.retrieve(tenant_id, query, mailbox_id=mailbox_id, whole_if_small=True)
             knowledge = kb.render_for_prompt(retrieved)
-            draft_sources = _draft_sources(retrieved) if kb.is_configured() else None
+            draft_sources = _draft_sources(retrieved) if kb.can_retrieve(tenant_id) else None
             # Live ticker: the search happened — say so on the open thread.
             if draft_sources is not None:
                 events.drafting_step(
@@ -2134,7 +2137,7 @@ async def redraft_email_log(tenant_id: str, log_id: str, client=None,
     # KB refreshes the "Grounded on" pills to what it ACTUALLY read this time.
     retrieved = await kb.retrieve(tenant_id, query, mailbox_id=mailbox_id, whole_if_small=True)
     knowledge = kb.render_for_prompt(retrieved)
-    draft_sources = _draft_sources(retrieved) if kb.is_configured() else None
+    draft_sources = _draft_sources(retrieved) if kb.can_retrieve(tenant_id) else None
     lookup_record = working.retrieval_record(retrieved, query, draft_sources is not None)
     # Live ticker: a redraft is usually watched (it follows a knowledge add or a
     # correction) — narrate it the same way as a first draft.

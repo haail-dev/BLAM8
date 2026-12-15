@@ -1089,11 +1089,11 @@ async def _search_knowledge_base(tenant_id, client, args) -> dict:
     # silently emptied searches before — see redteam Gate A). Semantic match, so
     # "annual service" finds "Annual service pricing" without term gymnastics.
     chunks = await kb.retrieve(tenant_id, query)
-    if not chunks and not kb.is_configured():
+    if not chunks and not kb.can_retrieve(tenant_id):
         return {"entries": [], "note": "the knowledge base is not configured"}
     return {"entries": [{
         "source": c.get("source"),
-        "content": _snip(c.get("content")),
+        "content": c["content"] if c.get("product_id") else _snip(c.get("content")),
     } for c in chunks[:5]]}
 
 
@@ -1106,9 +1106,10 @@ def _list_awaiting_approval(tenant_id, client, args, member=None, user_id=None) 
 
 
 def _get_product_help(tenant_id, client, args, member=None):
-    from app import platform_help
-    return platform_help.lookup(args.get('query',''),
+    from app import platform_help, plans
+    result = platform_help.lookup(args.get('query',''),
         platform_help.runtime_context(tenant_id,client,member),all_features=args.get('all') is True)
+    return {**result, "public_pricing": plans.pricing_blurb()}
 
 
 _EXECUTORS = {

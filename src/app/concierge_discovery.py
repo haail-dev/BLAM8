@@ -267,7 +267,7 @@ def snapshot(ctx, member) -> dict:
             continue
         if concierge_data.tool_door(name) == "inbox" and not connected:
             continue
-        if name == "search_knowledge_base" and not knowledge.is_configured():
+        if name == "search_knowledge_base" and not knowledge.can_retrieve(ctx.tenant_id):
             continue
         available["read:" + name] = {"description": READS[name], "mode": "understand"}
     for kind in sorted(kinds):
