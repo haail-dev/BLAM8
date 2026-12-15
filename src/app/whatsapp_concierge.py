@@ -16,7 +16,7 @@ LIMIT = "The five-question WhatsApp test has finished. You can still send ping."
 HISTORY_SECONDS = 1800
 
 # Only an existing, successfully exercised pilot can enrol. A lost/empty store
-# must not mint another five calls. The pre-activation claim is never renewable
+# must not renew the paid allowance. The pre-activation claim is never renewable
 # by a new message (timestamps come from Redis). No message content is stored.
 _ALLOW = """
 local now = tonumber(redis.call('TIME')[1])
@@ -25,7 +25,7 @@ if now < start or now >= start + 86400 then return 0 end
 local left = redis.call('GET', KEYS[2])
 if not left then
     if redis.call('ZCOUNT', KEYS[1], '-inf', '(' .. ARGV[1]) == 0 then return 0 end
-    redis.call('SET', KEYS[2], 5, 'EXAT', start + 86500)
+    redis.call('SET', KEYS[2], ARGV[3], 'EXAT', start + 86500)
 end
 if ARGV[2] == 'stop' then
     redis.call('SET', KEYS[2], -1, 'KEEPTTL')
@@ -37,12 +37,14 @@ return redis.call('DECR', KEYS[2]) + 1
 """
 
 
-def allowance(url, scope, start):
+def allowance(url, scope, start, *, calls=False):
     from redis import Redis
     store = Redis.from_url(url, socket_connect_timeout=3, socket_timeout=3)
 
+    counter = ("wa:call-questions:" if calls else "wa:questions:") + scope
+
     def reserve(command):
-        return store.eval(_ALLOW, 2, "wa:pilot:" + scope, "wa:questions:" + scope, start, command)
+        return store.eval(_ALLOW, 2, "wa:pilot:" + scope, counter, start, command, 3 if calls else 5)
 
     return reserve
 

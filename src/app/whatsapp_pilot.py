@@ -37,6 +37,7 @@ class Pilot(WebhookSettings):
     tenant_id: UUID = Field(validation_alias="INTERNAL_TEST_TENANT_ID")
     launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
     concierge_since: int | None = Field(default=None, gt=0)
+    calls_since: int | None = Field(default=None, gt=0)
     access_token: SecretStr = Field(min_length=16)
     waba_id: MetaId
     phone_number_id: MetaId
@@ -135,7 +136,16 @@ def create_app():
         chat = PilotChat(connection.route, cfg.tester, cfg.concierge_since,
                          allowance(url, scope, cfg.concierge_since))
         chat.check()
-    return _build_app(cfg, lookup, chat)
+    calls = None
+    if cfg.calls_since:
+        from app.whatsapp_calls import IncomingCalls
+        from app.whatsapp_concierge import allowance
+        store = os.environ["WHATSAPP_CLAIMS_URL"]
+        scope, _ = _keys(connection.route, "")
+        calls = IncomingCalls(connection.route, cfg.tester, cfg.calls_since, lookup,
+                              allowance(store, scope, cfg.calls_since, calls=True))
+        calls.check()
+    return _build_app(cfg, lookup, chat, calls)
 
 
 def hosted_app():
@@ -160,7 +170,7 @@ def _server(*, ready):
     return app
 
 
-def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None):
+def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None):
     url = os.getenv("WHATSAPP_CLAIMS_URL")
     if url:
         claim = _remote_claims(url)
@@ -198,6 +208,8 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None):
             payload = json.loads(raw)
         except (ValueError, RecursionError):
             raise HTTPException(400) from None
+        if calls:
+            await calls.receive(payload, claim)
         seen = set()
         for message in inbound_messages(payload, lookup):
             key = (message.route, message.message_id)

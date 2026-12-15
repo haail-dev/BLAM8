@@ -4,7 +4,8 @@ This branch contains an opt-in FastAPI entry point for testing a single
 WhatsApp Cloud API number and one consenting tester. The normal BLAM8 server
 does not load it. The default mode only answers a ping. An optional, time-limited
 mode answers typed questions and voice notes through BLAM8's public website Concierge.
-Neither mode has owner credentials, CRM tools, inbox access or call handling.
+A separate switch enables incoming test calls. The pilot has no owner
+credentials, CRM tools or inbox access.
 
 ## What the pilot can access
 
@@ -139,6 +140,36 @@ attempts still count. Read and typing indicators begin after transcription
 when the answer starts. Check the logs for transcription, Graph acknowledgement
 and reply acceptance. Verify the actual result in the test chat.
 
+## Incoming WhatsApp calls
+
+The pilot accepts a [user-initiated audio call](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-initiated-calls)
+from the approved tester to the test number only. It cannot dial out.
+Use one worker and the isolated build above. Confirm a prior ping is still in
+the shared store. With explicit consent for a separate three-question budget,
+set `WHATSAPP_CALLS_SINCE` once to the current Unix timestamp in seconds.
+Check the startup count, subscribe the app to `calls` and allow voice calls
+only on the test number. Leave callback requests off. The free worker may
+sleep, so open `/healthz` and wait for readiness before calling.
+
+* Signed single-line offers expire after 30 seconds. A call consumes one
+  transport attempt. The worker handles one call at a time. It negotiates
+  WebRTC over UDP before accepting. A working HTTPS webhook alone cannot
+  prove media connectivity. Check for connection and playback events in
+  logs and confirm both directions on the actual phone.
+* Wait for the AI greeting to finish. Ask one short English question at a
+  time, then pause for just over one second. Allow for transcription and
+  Concierge latency. Speak for at most 20 seconds per question. The pilot
+  listens between replies and ends after five listening turns or four
+  minutes. Hang up to stop. An already dispatched request can still finish.
+* Whisper.cpp and eSpeak NG run locally on the pilot. Audio is buffered in
+  memory. No recordings or conversation content go to pilot logs. The same
+  public Concierge receives the transcript and prior turns from this call
+  only. History is cleared on exit. A failed request counts against the
+  three attempts shared across calls over 24 hours. The temporary token may
+  expire sooner. Chat commands and the chat budget are separate.
+* To disable, turn off voice calls for the test number, unsubscribe from
+  `calls`, remove `WHATSAPP_CALLS_SINCE` and redeploy the isolated pilot.
+
 ## Connecting customer businesses later
 
 The test process loads one connection from the environment. The reusable
@@ -179,7 +210,7 @@ including billing setup. Never reuse pilot tokens for a customer.
 ## Offline verification
 
 ```sh
-python tests/run_offline.py tests/test_whatsapp_pilot.py -q
+python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.
