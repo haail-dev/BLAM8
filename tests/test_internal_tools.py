@@ -89,6 +89,8 @@ def test_menu_requires_both_tenant_access_and_existing_role(filename, href):
     # Keep the whole guarded link: its class may contain a nested active-state if.
     block = next(line for line in text.splitlines() if f'href="{href}"' in line)
     template = Template(block)
-    assert href not in template.render(people_admin=True, internal_tools=False)
-    assert href not in template.render(people_admin=False, internal_tools=True)
-    assert href in template.render(people_admin=True, internal_tools=True)
+    assert href not in template.render(crm_sequences_on=True, people_admin=True, internal_tools=False)
+    assert href not in template.render(crm_sequences_on=True, people_admin=False, internal_tools=True)
+    assert href in template.render(crm_sequences_on=True, people_admin=True, internal_tools=True)
+    if href == "/app/outreach":
+        assert href not in template.render(crm_sequences_on=False, people_admin=True, internal_tools=True)
