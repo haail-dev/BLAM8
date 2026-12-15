@@ -22787,6 +22787,54 @@
       "owner": "U01",
       "closure_step": "S1b",
       "reason": 8
+    },
+    {
+      "path": "src/app/static/showcase/businesses.js",
+      "line": 98,
+      "kind": "asset",
+      "fingerprint": "4d79fe10b3f0b923b3c3a99ba5b4cb2ad1f88631cb8248d09d96e351b45fa741",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "    question: \"Can I book an MOT by email?\",",
+      "owner": "U01",
+      "closure_step": "S1b",
+      "reason": 7
+    },
+    {
+      "path": "src/app/static/showcase/businesses.js",
+      "line": 16,
+      "kind": "asset",
+      "fingerprint": "81a099002250e4953fb64a9369556c48f067485b40f252d743c2cb6d24b07792",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "    hold: \"Kennel held for all 3 nights\",",
+      "owner": "U01",
+      "closure_step": "S1b",
+      "reason": 7
+    },
+    {
+      "path": "src/app/static/showcase/businesses.js",
+      "line": 128,
+      "kind": "asset",
+      "fingerprint": "8c139213c6bed14c51837dc2067e828e9b1e7074f65ce528df05fa860b7cf950",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "    question: \"Can I book a 90-minute lesson?\",",
+      "owner": "U01",
+      "closure_step": "S1b",
+      "reason": 7
+    },
+    {
+      "path": "src/app/static/showcase/businesses.js",
+      "line": 187,
+      "kind": "asset",
+      "fingerprint": "c4941e99cb5a35ee933b4a620f59dbc4e822278c3cf9f657592af90abd338690",
+      "scope": "<module>",
+      "occurrence": 0,
+      "excerpt": "    question: \"Can I book two horses in one visit?\",",
+      "owner": "U01",
+      "closure_step": "S1b",
+      "reason": 7
     }
   ]
 }

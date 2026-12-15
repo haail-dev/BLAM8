@@ -71,19 +71,20 @@
     if (r.top < 0 || r.bottom > innerHeight)
       phone.scrollIntoView({ block: r.height > innerHeight ? "start" : "center" });
   }
+  function selectBusiness(value) {
+    const url = new URL(location.href);
+    if (value === key && url.searchParams.get("business") === value) return;
+    url.searchParams.set("business", value);
+    url.hash = "";
+    history.pushState(null, "", url);
+    previousPath = location.search;
+    loadBusiness();
+  }
   all("[data-sector]").forEach(
     (b) =>
       (b.onclick = () => {
-        const value = b.dataset.sector;
         picker.close();
-        if (value !== key || new URLSearchParams(location.search).get("business") !== value) {
-          let url = new URL(location.href);
-          url.searchParams.set("business", value);
-          url.hash = "";
-          history.pushState(null, "", url);
-          previousPath = location.search;
-          loadBusiness();
-        }
+        selectBusiness(b.dataset.sector);
         if (window.innerWidth <= 750) window.scrollTo({ top: 0 });
         else $("#demo").scrollIntoView({ block: "nearest" });
       }),
@@ -220,6 +221,7 @@
     const specific = Object.hasOwn(sectors, type);
     key = specific ? type : "kennels";
     x = sectors[key];
+    window.Blam8LandingChat?.select(key, specific, selectBusiness);
     stopFilm();
     document.title = specific
       ? "BLAM8 for " + x.category + " | From enquiry " + x.headline

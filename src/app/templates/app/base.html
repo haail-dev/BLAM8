@@ -532,14 +532,6 @@
       </a>
       {% endif %}
       <div class="my-1 border-t border-slate-100"></div>
-      {# Menu diet (Kris 2026-08-30): the menu is daily surfaces + the two
-         system doors. Everything else — Knowledge, Mailboxes, Usage, Agent
-         log, Requests, Ignored, Refer a business — lives on the Settings
-         hub, one tap behind the Settings row below. #}
-      <a href="/app/modules" class="{{ item }} {% if active=='modules' %}{{ on }}{% endif %}">
-        <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"/></svg>
-        <span class="flex-1">Modules</span>
-      </a>
       <a href="/app/settings" class="{{ item }} {% if active=='settings' %}{{ on }}{% endif %}">
         <svg class="h-4 w-4 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a6.759 6.759 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.281z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         <span class="flex-1">Settings</span>
@@ -705,8 +697,7 @@
   {% endif %}
 
   {# Bottom strip (mobile): the five daily doors, thumb height. The diary
-     slot follows the tenant's own day surface; CRM's slot falls back to
-     Modules until the CRM unlocks. Desktop keeps the full Menu instead. #}
+     slot follows the tenant's own day surface. Desktop keeps the full Menu instead. #}
   <style>
     /* The strip is exactly the height of its five buttons (Kris 2026-08-31:
        "same size as the buttons it holds") — no clearance of the bottom inset
@@ -784,20 +775,13 @@
       Money
     </a>
     {% endif %}
-    {# The CRM door stays on every plan — locked when the plan lacks it (Kris
-       2026-09-13); Modules keeps its place in the menu. #}
+    {# The CRM door stays on every plan — locked when the plan lacks it. #}
     {% if 'crm' in (my_doors or ['crm']) %}
     <a href="/app/crm" class="{{ strip_link }} relative {% if active in ['crm','crm_locked','crm_companies','crm_pipeline','crm_sequences','crm_fields','crm_settings'] %}text-white{% endif %}"{% if not crm_on %} data-crm-locked{% endif %}>
       <span class="relative inline-flex h-6 w-6" data-nav-icon><svg class="h-6 w-6 {% if active in ['crm','crm_locked','crm_companies','crm_pipeline','crm_sequences','crm_fields','crm_settings'] %}text-brand{% endif %}" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg></span>
       {% if not crm_on %}<svg class="absolute top-1.5 right-1/4 h-3 w-3 text-slate-300" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd"/></svg>{% endif %}
       CRM
     </a>
-    {% if false %}
-    <a href="/app/modules" class="{{ strip_link }} {% if active=='modules' %}text-white{% endif %}">
-      <span class="relative inline-flex h-6 w-6" data-nav-icon><svg class="h-6 w-6 {% if active=='modules' %}text-brand{% endif %}" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z"/></svg></span>
-      Modules
-    </a>
-    {% endif %}
     {% endif %}
     {% set day_href = '/app/fsm' if fsm_on else ('/app/tms' if tms_on and not scheduling_on else '/app/diary') %}
     {% set day_on = active in (['fsm','fsm_engineers','fsm_job_types','fsm_pricing','fsm_invoices'] if fsm_on else (['tms','pricing','pod','tracking','compliance'] if tms_on and not scheduling_on else ['diary'])) %}

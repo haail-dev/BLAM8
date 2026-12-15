@@ -1,0 +1,155 @@
+/* Only chat.js enables these rules on the public homepage. */
+#bc-panel.landing-chat {
+  --edge: 20px;
+  font: 15px/1.5 DM, system-ui, sans-serif;
+  color: #f4f7ff;
+  border-color: #a4c9ff69;
+  border-radius: 27px;
+  background: radial-gradient(ellipse 80% 58% at 95% 0%, #2c2b58aa, transparent),
+    radial-gradient(ellipse 90% 65% at 0% 0%, #172e52be, transparent),
+    linear-gradient(#101a33, #0a1224 72%, #0c1428);
+  box-shadow: 0 -10px 50px #03061188;
+}
+.landing-chat svg {
+  width: 20px; height: 20px; stroke: currentColor; fill: none;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none;
+}
+.landing-chat :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+#bc-panel.landing-chat > header {
+  background: transparent; gap: 0; padding: 8px 11px 7px 17px;
+  border-bottom: 1px solid var(--line);
+}
+.landing-chat header img { margin-right: 11px }
+.landing-chat header .ml-auto { gap: 0; margin-right: 0; flex: none }
+.landing-chat #bc-title { display: none }
+.landing-chat[data-scenario] #bc-title { display: block }
+.landing-chat[data-scenario] .chat-type { display: none }
+.chat-type {
+  position: relative; display: flex; align-items: center; gap: 7px;
+  font-size: 16px; font-weight: 700; letter-spacing: -.3px; height: 44px;
+}
+.chat-type span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.chat-type svg { width: 16px; height: 16px; color: #a9c8fb }
+.chat-type select { position: absolute; inset: 0; width: 100%; height: 100%; font-size: 16px; opacity: 0; cursor: pointer }
+.chat-type:focus-within { outline: 1px solid var(--blue) }
+.landing-chat header button { display: grid; place-items: center; padding: 0; width: 44px; height: 44px }
+.landing-chat header button svg {
+  background: #c9d8ff0d; border: 1px solid #c9daff1a; border-radius: 50%;
+  width: 33px; height: 33px; padding: 6px;
+}
+.landing-chat #bc-messages {
+  position: relative; isolation: isolate; background: transparent; overflow-x: hidden;
+  padding: 16px var(--edge); gap: 16px; overscroll-behavior: contain; font: inherit;
+}
+.landing-chat #bc-messages > * { flex: none }
+.chat-welcome { position: relative; padding-top: 13px }
+.chat-welcome::before {
+  content: ""; position: absolute; pointer-events: none; z-index: -1; top: -42px; right: -14px;
+  width: 77%; height: 140px; background: url("../workspace-wave.svg") right center / 100% 100% no-repeat;
+  mask-image: linear-gradient(100deg, transparent 30%, #000 78%);
+}
+.chat-welcome h2 { font: 700 clamp(29px,8vw,35px)/1.22 DM,sans-serif; letter-spacing: -1.55px; margin-bottom: 10px }
+.chat-welcome em {
+  font: italic 400 1em Play,serif; letter-spacing: -1px; background: var(--glow);
+  color: transparent; background-clip: text; -webkit-background-clip: text;
+}
+.chat-welcome p { color: #bdcce2; max-width: 330px; text-wrap: pretty; margin-bottom: 23px }
+.chat-question {
+  display: flex; align-items: center; gap: 12px; letter-spacing: -.16px; color: #eef4ff;
+  border-radius: 16px; background: linear-gradient(110deg,#182841c4,#19243bc9);
+  border: 1px solid #a0bdf12f; padding: 11px 13px; text-align: left; line-height: 1.3;
+  min-height: 58px; width: 100%; margin-top: 9px;
+}
+.chat-question span {
+  flex: none; width: 33px; height: 33px; display: grid; place-items: center;
+  border-radius: 10px; color: var(--blue); background: #458ff624;
+}
+.chat-question:nth-of-type(2) span { color: #c3adff; background: #a075ff22 }
+.chat-question:nth-of-type(3) span { color: var(--mint); background: #46c9b01c }
+.chat-question > svg { width: 17px; color: #c2d4f5; margin-left: auto }
+.chat-question:hover, .chat-follow:hover { border-color: #92c6ff75 }
+.landing-chat [data-bc-role="user"] > div {
+  max-width: 90%; padding: 12px 16px; border-radius: 18px 18px 5px 18px;
+  background: linear-gradient(105deg,#305ea0,#47438e); overflow-wrap: anywhere;
+}
+.landing-chat [data-bc-role="assistant"] {
+  display: block; position: relative; padding-left: 32px;
+}
+.landing-chat [data-bc-role="assistant"]::before {
+  content: ""; position: absolute; left: 0; top: 1px; width: 23px; height: 26px;
+  background: url("../img/blam8-assistant-glass.png") center/contain no-repeat;
+}
+.landing-chat [data-bc-role="assistant"] > div {
+  background: transparent; color: #e4edff; line-height: 1.55; border: none;
+  padding: 0; overflow-wrap: anywhere;
+}
+.chat-example {
+  margin-top: 15px; border: 1px solid #a5bcf33b; border-radius: 17px; padding: 14px 15px;
+  background: radial-gradient(ellipse 73% 73% at 100% 0,#3e347779,transparent),
+    linear-gradient(110deg,#172942,#151d35); font-size: 14px;
+}
+.chat-example small {
+  display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 1.3px;
+  text-transform: uppercase; color: var(--blue); font-weight: 700;
+}
+.chat-example svg, .chat-follow svg { width: 16px; height: 16px }
+.chat-example strong { display: block; font-size: 17px; margin: 7px 0 1px; letter-spacing: -.3px }
+.chat-example p { padding: 6px 0 11px; border-bottom: 1px solid var(--line); margin-bottom: 10px }
+.chat-example strong + p { font-size: 13px; color: #c3d3ec; padding-top: 0 }
+.chat-example div { display: flex; align-items: center; gap: 8px; margin-top: 6px; line-height: 1.45 }
+.chat-example div svg { color: var(--mint) }
+.chat-example strong ~ div:last-of-type svg { color: #ffce82 }
+.chat-follow {
+  margin-top: 14px; background: #14223e; border: 1px solid #8eb9ff45; border-radius: 22px;
+  padding: 8px 13px; font-size: 13.5px; gap: 9px; color: #bad8ff;
+  display: inline-flex; align-items: center;
+}
+.landing-chat .bc-notice, .landing-chat #bc-cta, .landing-chat .bg-brand-50 { background: #192842; color: #d4e4ff }
+.landing-chat .bg-brand-50 :is(p,b,button:not(.bg-brand)) { color: #d4e4ff }
+.landing-chat .bg-brand-50 .text-rose-600 { color: #ffadb5 }
+.landing-chat #bc-form { background: transparent; border: none; padding: 12px var(--edge) 0 }
+.landing-chat #bc-form > div {
+  display: flex; gap: 10px; align-items: center; border: 1px solid transparent;
+  background: linear-gradient(#111c33,#111c33) padding-box,linear-gradient(112deg,#7199d6aa,#7b75bd99) border-box;
+  border-radius: 20px; padding: 8px 8px 8px 16px;
+}
+.landing-chat #bc-form > div:focus-within { box-shadow: 0 0 0 2px #7eafff4a }
+.landing-chat #bc-input {
+  outline: none; box-shadow: none; color: inherit; font-size: 16px; flex: 1;
+  min-width: 0; min-height: 24px; padding: 0; border: 0; background: none;
+}
+.landing-chat #bc-input::placeholder { color: #9cacc9 }
+.landing-chat #bc-send { width: 40px; height: 40px; border-radius: 13px; background: var(--glow); color: #0c1834 }
+.landing-chat #bc-send svg { height: 23px; width: 23px; stroke-width: 2.1 }
+.chat-meta {
+  flex: none; position: relative; display: flex; align-items: center; justify-content: space-between;
+  color: #afbed9; font-size: 12px; padding: 0 var(--edge) max(5px, env(safe-area-inset-bottom));
+}
+.chat-meta summary { cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 40px; color: #b9c8e3 }
+.chat-meta summary::-webkit-details-marker { display: none }
+.chat-meta svg { width: 14px; height: 14px }
+.chat-meta #bc-usage {
+  position: absolute; right: 15px; left: 15px; bottom: 100%; max-height: 28dvh; overflow: auto;
+  border: 1px solid #445a80; background: #202d4a; padding: 14px 18px; border-radius: 14px;
+  color: #deebff; box-shadow: 0 6px 28px #010716cc; font-size: 14px;
+}
+.landing-chat[data-exhausted] summary { color: #ffce82 }
+@media (max-width: 767px) {
+  #bc-panel.landing-chat { border-radius: 27px 27px 0 0; border-bottom: none }
+  #bc-panel.landing-chat > header { padding-block: 12px 3px }
+  .landing-chat #bc-resize-handle { top: 7px; width: 38px; left: calc(50% - 19px); background: #a7bbde66 }
+}
+@media (max-width: 370px), (min-width: 768px) {
+  #bc-panel.landing-chat { --edge: 14px }
+  #bc-panel.landing-chat > header { padding-inline: 11px 7px }
+  .landing-chat header img { width: 24px; margin-right: 7px }
+  .chat-type { font-size: 14px; gap: 3px }
+  .chat-question { font-size: 14px; gap: 8px }
+  .chat-example { margin-left: -32px }
+  .chat-meta { font-size: 11px }
+}
+@media (max-height: 520px) {
+  .landing-chat #bc-form { padding-top: 4px }
+  .chat-meta summary { min-height: 26px }
+  .landing-chat #bc-input { max-height: 3rem !important }
+}

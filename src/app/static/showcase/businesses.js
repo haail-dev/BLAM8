@@ -2,6 +2,7 @@
 const sectors = {
   kennels: {
     name: "Boarding kennels",
+    question: "Can BLAM8 book a stay by email?",
     category: "kennels",
     icon: "M8 14c-6 4-3 9 1 7l3-1 3 1c5 2 7-3 1-7-2-3-6-3-8 0ZM4 7a2 2.5 0 1 0 .1 5A2 2.5 0 1 0 4 7M9 2a2 2.8 0 1 0 .1 5.6A2 2.8 0 1 0 9 2m6 0a2 2.8 0 1 0 .1 5.6A2 2.8 0 1 0 15 2m5 5a2 2.5 0 1 0 .1 5A2 2.5 0 1 0 20 7",
     film: "Boarding",
@@ -12,6 +13,7 @@ const sectors = {
     person: "Sam Riley",
     subject: "Boarding for Pip",
     task: "Pip’s stay",
+    hold: "Kennel held for all 3 nights",
     date: "Fri 12 Mar",
     when: "Mon 15 Mar",
     span: "3 nights",
@@ -31,6 +33,7 @@ const sectors = {
   },
   "wedding-venues": {
     name: "Wedding venues",
+    question: "Can BLAM8 book a viewing?",
     category: "wedding venues",
     film: "Viewings",
     icon: "M12 21 3 12C-3 4 7 0 12 7 17 0 27 4 21 12Z",
@@ -62,6 +65,7 @@ const sectors = {
   },
   plumbers: {
     name: "Plumbing & heating",
+    question: "Can I offer a morning visit?",
     category: "plumbers",
     icon: "M14 6a5 5 0 0 0-6.1-4.1L11 5 8 8 4.8 5A5 5 0 0 0 11 11l8 9a2 2 0 0 0 3-3l-9-8z",
     headline: "to a visit.",
@@ -91,6 +95,7 @@ const sectors = {
   },
   "mot-garage": {
     name: "MOT & service garages",
+    question: "Can I book an MOT by email?",
     category: "garages",
     icon: "M3 11l3-7h12l3 7v8H3Zm0 0h18M6 15h2m8 0h2M5 19v2m14-2v2",
     headline: "to an MOT.",
@@ -120,6 +125,7 @@ const sectors = {
   },
   "driving-instructor": {
     name: "Driving instructors",
+    question: "Can I book a 90-minute lesson?",
     category: "driving instructors",
     icon: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0ZM3 11h18M5 11l7 5 7-5m-7 5v5",
     headline: "to a lesson.",
@@ -148,6 +154,7 @@ const sectors = {
   },
   "swim-school": {
     name: "Swim schools",
+    question: "Can I fill the last place in a class?",
     category: "swim schools",
     icon: "M2 12q2 3 5 0 2-2 5 0t5 0q3-2 5 0M2 17q2 3 5 0 2-2 5 0t5 0q3-2 5 0M6 9l4-5h6M10 4l5 5",
     headline: "to a class.",
@@ -177,6 +184,7 @@ const sectors = {
   },
   farriers: {
     name: "Farriers",
+    question: "Can I book two horses in one visit?",
     category: "farriers",
     icon: "M4 3h5v10a3 3 0 0 0 6 0V3h5v10a8 8 0 0 1-16 0ZM6.5 7v1m11-1v1M7 13v1m10-1v1",
     headline: "to a yard visit.",
@@ -206,6 +214,7 @@ const sectors = {
   },
   "hot-tub-servicing": {
     name: "Hot tub servicing",
+    question: "How would I book a service?",
     category: "hot tub servicing",
     icon: "M2 12h20l-2 6H4ZM6 18v3m12-3v3M7 9c3-3-3-4 0-7m5 7c3-3-3-4 0-7m5 7c3-3-3-4 0-7",
     headline: "to a service.",
@@ -236,6 +245,7 @@ const sectors = {
   },
   stonemasons: {
     name: "Stonemasons",
+    question: "Can I arrange a consultation?",
     category: "stonemasons",
     icon: "M3 21h18M5 18V9a7 7 0 0 1 14 0v9ZM9 10h6m-6 4h4",
     headline: "to a visit.",
@@ -266,6 +276,7 @@ const sectors = {
   },
   "property-management": {
     name: "Property management",
+    question: "Can I schedule an inspection?",
     category: "property managers",
     icon: "M3 21h18M5 21V4l9-2v19m0-13h5v13M8 8h2m-2 4h2m-2 4h2",
     headline: "to a visit.",

@@ -78,5 +78,5 @@ def test_an_unlocked_account_is_untouched(monkeypatch):
     finally:
         app.dependency_overrides.clear()
     shell = _read("src/app/templates/app/base.html")
-    assert "{% if false %}" in shell                                       # the strip's old Modules fallback, retired
-    assert 'href="/app/modules" class="{{ item }}' in shell                # Modules keeps its place in the menu
+    assert 'href="/app/modules"' not in shell
+    assert 'href="/app/settings"' in shell
