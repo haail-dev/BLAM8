@@ -38,6 +38,7 @@ class Pilot(WebhookSettings):
     launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
     concierge_since: int | None = Field(default=None, gt=0)
     calls_since: int | None = Field(default=None, gt=0)
+    live_api_key: SecretStr | None = Field(default=None, min_length=16)
     access_token: SecretStr = Field(min_length=16)
     waba_id: MetaId
     phone_number_id: MetaId
@@ -137,13 +138,15 @@ def create_app():
                          allowance(url, scope, cfg.concierge_since))
         chat.check()
     calls = None
-    if cfg.calls_since:
+    if cfg.calls_since and not cfg.live_api_key:
+        log.info("WhatsApp test calls disabled, dedicated live key missing")
+    if cfg.calls_since and cfg.live_api_key:
         from app.whatsapp_calls import IncomingCalls
         from app.whatsapp_concierge import allowance
         store = os.environ["WHATSAPP_CLAIMS_URL"]
         scope, _ = _keys(connection.route, "")
         calls = IncomingCalls(connection.route, cfg.tester, cfg.calls_since, lookup,
-                              allowance(store, scope, cfg.calls_since, calls=True))
+                              allowance(store, scope, cfg.calls_since, calls=True), cfg.live_api_key)
         calls.check()
     return _build_app(cfg, lookup, chat, calls)
 

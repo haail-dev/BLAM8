@@ -33,12 +33,6 @@ def transcribe(raw):
         return ""
     if rate == 48000:
         frames = frames[:len(frames) // 3 * 3].reshape(-1, 3).mean(axis=1)
-    return recognize(frames)
-
-
-def recognize(frames):
-    import numpy as np
-
     if not np.isfinite(frames).all() or np.max(np.abs(frames)) < 0.005:
         return ""
     segments = _load().transcribe(frames, extract_probability=True)
@@ -54,10 +48,5 @@ if __name__ == "__main__":
             raise RuntimeError("Opus decoder unavailable")
         _load()
         print("WhatsApp pilot English speech model and Opus decoder ready")
-    elif sys.argv[1:] == ["--pcm"]:
-        import numpy as np
-        pcm = sys.stdin.buffer.read(MAX_SECONDS * 32000 + 1)
-        if 16000 <= len(pcm) <= MAX_SECONDS * 32000 and len(pcm) % 2 == 0:
-            sys.stdout.write(recognize(np.frombuffer(pcm, dtype="<i2").astype("float32") / 32768))
     else:
         sys.stdout.write(transcribe(sys.stdin.buffer.read(MAX_BYTES + 1)))

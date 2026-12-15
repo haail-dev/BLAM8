@@ -3,6 +3,7 @@ import asyncio
 import time
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 import pytest
 
 from app import whatsapp_calls as calls, whatsapp_pilot as wa
@@ -22,7 +23,7 @@ def payload(account="101", phone="202", **overrides):
 def line(sent):
     cfg = wa.Pilot()
     conn = cfg.connection()
-    return calls.IncomingCalls(conn.route, TESTER, int(time.time()) - 15, lambda _: [conn], lambda _: 3)
+    return calls.IncomingCalls(conn.route, TESTER, int(time.time()) - 15, lambda _: [conn], lambda _: 3, SecretStr("synthetic-live-key"))
 
 
 @pytest.mark.parametrize("fields", [

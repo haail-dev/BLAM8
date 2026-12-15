@@ -70,9 +70,10 @@ def audio_offer(sdp):
 
 
 class IncomingCalls:
-    def __init__(self, route, tester, start, lookup, reserve):
+    def __init__(self, route, tester, start, lookup, reserve, live_key):
         self.route, self.tester, self.start = route, tester, start
         self.lookup, self.reserve = lookup, reserve
+        self.live_key = live_key
         self.active = None
         self.task = None
         self.lock = asyncio.Lock()
@@ -136,12 +137,13 @@ class IncomingCalls:
                 raise ValueError()
 
     async def _run(self, cid, offer):
-        peer = pump = None
+        peer = None
         signalled = False
         stage = "offer"
         try:
             from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
-            from app.whatsapp_call_audio import Listener, Speaker, converse
+            from app.whatsapp_call_audio import Speaker, microphone
+            from app.whatsapp_live import converse
 
             peer = RTCPeerConnection(RTCConfiguration(iceServers=[]))
             connected = asyncio.Event()
@@ -164,28 +166,22 @@ class IncomingCalls:
                 signalled = True
                 stage = "media connection"
                 await asyncio.wait_for(connected.wait(), 12)
+                stage = "live reservation"
+                if await asyncio.to_thread(self.reserve, "live") <= 0:
+                    return
                 stage = "accept"
                 await self.signal(cid, "accept", answer)
             log.info("WhatsApp test call connected")
             stage = "conversation"
-            listener = Listener()
-            pump = asyncio.create_task(listener.pump(peer.getReceivers()[0].track))
-            def on_end(_):
-                if self.active == cid and not pump.cancelled():
-                    self.task.cancel()
-
-            pump.add_done_callback(on_end)
-            async with asyncio.timeout(240):
-                await converse(speaker, listener, self.route, self.tester, self.start, self.reserve)
+            track = peer.getReceivers()[0].track
+            await converse(self.live_key, self.reserve, speaker.enqueue,
+                           lambda send: microphone(track, send))
         except asyncio.CancelledError:
             log.info("WhatsApp test call disconnected")
             raise
         except Exception as error:
             log.warning("WhatsApp test call failed at %s (%s)", stage, type(error).__name__)
         finally:
-            if pump:
-                pump.cancel()
-                await asyncio.gather(pump, return_exceptions=True)
             if peer:
                 await peer.close()
             if signalled and not asyncio.current_task().cancelling():

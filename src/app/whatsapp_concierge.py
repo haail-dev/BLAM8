@@ -32,7 +32,15 @@ if ARGV[2] == 'stop' then
     return -1
 end
 local remaining = tonumber(redis.call('GET', KEYS[2]))
-if remaining <= 0 or ARGV[2] == 'check' then return remaining end
+if remaining <= 0 then return remaining end
+if ARGV[2] == 'check' then
+    if KEYS[3] and redis.call('EXISTS', KEYS[3]) == 1 then return 0 end
+    return remaining
+end
+if ARGV[2] == 'live' then
+    if not KEYS[3] or not redis.call('SET', KEYS[3], 1, 'NX', 'EXAT', start + 86500) then return 0 end
+    return remaining
+end
 return redis.call('DECR', KEYS[2]) + 1
 """
 
@@ -43,8 +51,12 @@ def allowance(url, scope, start, *, calls=False):
 
     counter = ("wa:call-questions:" if calls else "wa:questions:") + scope
 
+    keys = ["wa:pilot:" + scope, counter]
+    if calls:
+        keys.append("wa:live-used:" + scope)
+
     def reserve(command):
-        return store.eval(_ALLOW, 2, "wa:pilot:" + scope, counter, start, command, 3 if calls else 5)
+        return store.eval(_ALLOW, len(keys), *keys, start, command, 3 if calls else 5)
 
     return reserve
 
@@ -62,6 +74,21 @@ def _begin_reply(lookup, message):
         pass
     log.warning("WhatsApp test read and typing unconfirmed")
     return True
+
+
+def public_reply(response):
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, dict):
+        raise ValueError()
+    if data.get("ticket") is not None or data.get("ticket_status") is not None:
+        return WEB_ONLY
+    reply = data.get("reply")
+    if (not isinstance(reply, str) or not 1 <= len(reply.strip()) <= 1400
+            or reply.strip().startswith(("{", "[", "```"))):
+        raise ValueError()
+    reply.encode("utf-8")
+    return reply.strip()
 
 
 class PilotChat:
@@ -109,18 +136,7 @@ class PilotChat:
                 turns.extend([{"role": "user", "content": prompt},
                               {"role": "assistant", "content": reply}])
         response = self.session.post(ASK, json={"question": question, "history": turns})
-        response.raise_for_status()
-        data = response.json()
-        if not isinstance(data, dict):
-            raise ValueError()
-        if data.get("ticket") is not None or data.get("ticket_status") is not None:
-            return WEB_ONLY
-        reply = data.get("reply")
-        if (not isinstance(reply, str) or not 1 <= len(reply.strip()) <= 1400
-                or reply.strip().startswith(("{", "[", "```"))):
-            raise ValueError()
-        reply.encode("utf-8")
-        return reply.strip()
+        return public_reply(response)
 
     def respond(self, lookup: Lookup, message: InboundText | InboundVoice, send):
         # Serialize reads, public calls and receipts on this one test conversation.

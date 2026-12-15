@@ -144,31 +144,33 @@ and reply acceptance. Verify the actual result in the test chat.
 
 The pilot accepts a [user-initiated audio call](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/user-initiated-calls)
 from the approved tester to the test number only. It cannot dial out.
-Use one worker and the isolated build above. Confirm a prior ping is still in
-the shared store. With explicit consent for a separate three-question budget,
-set `WHATSAPP_CALLS_SINCE` once to the current Unix timestamp in seconds.
-Check the startup count, subscribe the app to `calls` and allow voice calls
-only on the test number. Leave callback requests off. The free worker may
-sleep, so open `/healthz` and wait for readiness before calling.
+Use one worker and the isolated build above. Keep the existing
+`WHATSAPP_CALLS_SINCE` timestamp fixed. The 24-hour window and the same
+three paid public Concierge attempts apply across deployments. The temporary
+Meta credential may expire earlier. There is no automatic renewal.
 
-* Signed single-line offers expire after 30 seconds. A call consumes one
-  transport attempt. The worker handles one call at a time. It negotiates
-  WebRTC over UDP before accepting. A working HTTPS webhook alone cannot
-  prove media connectivity. Check for connection and playback events in
-  logs and confirm both directions on the actual phone.
-* Wait for the AI greeting to finish. Ask one short English question at a
-  time, then pause for just over one second. Allow for transcription and
-  Concierge latency. Speak for at most 20 seconds per question. The pilot
-  listens between replies and ends after five listening turns or four
-  minutes. Hang up to stop. An already dispatched request can still finish.
-* Whisper.cpp and eSpeak NG run locally on the pilot. Audio is buffered in
-  memory. No recordings or conversation content go to pilot logs. The same
-  public Concierge receives the transcript and prior turns from this call
-  only. History is cleared on exit. A failed request counts against the
-  three attempts shared across calls over 24 hours. The temporary token may
-  expire sooner. Chat commands and the chat budget are separate.
-* To disable, turn off voice calls for the test number, unsubscribe from
-  `calls`, remove `WHATSAPP_CALLS_SINCE` and redeploy the isolated pilot.
+* With approval for live audio processing, supply a dedicated OpenAI project
+  key in `WHATSAPP_LIVE_API_KEY` on the isolated service only. Use a project
+  with GPT-Live access. Never share a production key. Without this key the
+  pilot ignores calls. Voice notes still use local transcription. Subscribe
+  the app to `calls`, enable calls on the test line only and leave callbacks off.
+* A fresh signed offer must match the tester, business and receiving line.
+  One successful WebRTC negotiation reserves the single live attempt before
+  acceptance. Failed startup, hang-up or network errors do not refund it.
+  The normal 20-event transport limit also applies. No reconnects. The live
+  session runs for at most 114 seconds plus a short shutdown allowance.
+* The worker exchanges 24 kHz PCM audio with [GPT-Live](https://developers.openai.com/api/docs/guides/live)
+  using a server WebSocket, Marin and client delegation. Only caller speech
+  and the current call's recent questions and public answers go to the
+  anonymous Concierge. No owner session, signed-in tools, transcript archive
+  or account access. The pilot holds audio and text in memory, logs timings
+  and counts, and requests `store: false`. Review [provider retention](https://developers.openai.com/api/docs/guides/your-data)
+  separately. Provider abuse monitoring can retain content.
+* Open `/healthz` to wake a free worker before testing. Confirm the greeting,
+  a spoken product answer and the ability to interrupt. Check the live start,
+  first audio, reservation, answer timing and closure in logs. Only the actual
+  phone verifies playback. Remove the pilot key and redeploy to disable,
+  then turn off voice calls and unsubscribe from `calls` when finished.
 
 ## Connecting customer businesses later
 
@@ -210,7 +212,7 @@ including billing setup. Never reuse pilot tokens for a customer.
 ## Offline verification
 
 ```sh
-python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py -q
+python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.

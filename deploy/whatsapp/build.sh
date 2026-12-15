@@ -2,7 +2,7 @@
 # Build only the isolated WhatsApp pilot. No audio or credentials in build inputs.
 set -euo pipefail
 python -m pip install --only-binary=:all: fastapi==0.135.2 uvicorn==0.32.1 httpx==0.28.1 \
-    pydantic-settings==2.7.1 redis==5.2.1 aiortc==1.17.2 av==19.1.0 espeakng-loader==0.2.4 \
+    pydantic-settings==2.7.1 redis==5.2.1 aiortc==1.17.2 av==19.1.0 websockets==15.0.1 \
     numpy==2.2.6 soundfile==0.13.1 pywhispercpp==1.5.1
 mkdir -p data
 model=data/ggml-tiny.en-q5_1.bin
@@ -15,5 +15,4 @@ if ! echo "$digest  $model" | sha256sum -c --status; then
     mv "$model.part" "$model"
 fi
 OPENBLAS_NUM_THREADS=1 python -I src/app/whatsapp_transcribe.py --check
-python -I -c 'import aiortc, av'
-echo 'Speech check' | python -I src/app/whatsapp_speak.py > /dev/null
+python -I -c 'import aiortc, av, websockets'

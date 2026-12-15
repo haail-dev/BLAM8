@@ -1,0 +1,187 @@
+"""One GPT-Live call. No signed-in session, transcript archive or owner tools."""
+import asyncio
+import base64
+import contextlib
+import json
+import logging
+import re
+import time
+import uuid
+
+import httpx
+
+from app.whatsapp_concierge import ASK, public_reply
+
+log = logging.getLogger("uvicorn.error")
+URL = "wss://api.openai.com/v1/live/sessions"
+# Leave room for explicit shutdown within the two-minute pilot.
+LIVE_SECONDS = 114
+PROMPT = """You are Blam Eight's AI receptionist for a short WhatsApp test.
+Speak warm, natural British English. Keep replies short and let the caller interrupt.
+Delegate every product question or follow-up to the client backend. Never guess
+facts, prices, availability or policies. Speak only from its current result.
+You cannot access private accounts, change records, book, send or call anyone.
+Acknowledge a request briefly as you delegate. If a lookup takes time, stay
+responsive to the caller. Never invent progress. Don't ask for personal data."""
+GREETING = ("Greet the caller immediately in English. Say 'Hi, I’m Blam Eight’s AI "
+            "receptionist. How can I help?' Then pause and listen.")
+
+
+def session_config():
+    return {"model": "gpt-live-1.1", "store": False, "instructions": PROMPT,
+            "input": [{"type": "message", "role": "developer",
+                       "content": [{"type": "input_text", "text": GREETING}]}],
+            "audio": {"format": {"type": "audio/pcm", "rate": 24000},
+                      "output": {"voice": "marin"}},
+            "delegation": {"type": "client"}}
+
+
+class Questions:
+    """Pair a provider delegation with recent caller speech, never with model output."""
+
+    def __init__(self, reserve, client, send):
+        self.reserve, self.client, self.send = reserve, client, send
+        self.pending = []
+        self.seen = set()
+        self.consumed = -1
+        self.jobs = asyncio.Queue(maxsize=12)
+        self.history = []
+        self.count = 0
+
+    def receive(self, event):
+        kind = event.get("type")
+        if kind == "session.input_transcript.delta":
+            start, end, text = event.get("start_ms"), event.get("end_ms"), event.get("delta")
+            if (type(start) is not int or type(end) is not int or not 0 <= start <= end <= 120000
+                    or not isinstance(text, str) or len(text) > 2000 or len(self.pending) >= 512):
+                raise ValueError("Invalid speech fragment")
+            if end > self.consumed and (start, end, text) not in self.pending:
+                self.pending.append((start, end, text))
+        elif kind == "session.delegation.created":
+            job, offset = event["delegation"], event["offset_ms"]
+            ident = job["id"]
+            if (job.get("target") != "client" or type(offset) is not int or not 0 <= offset <= 120000
+                    or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", ident)):
+                raise ValueError("Invalid delegation")
+            if ident not in self.seen:
+                self.seen.add(ident)
+                self.jobs.put_nowait((ident, offset))
+
+    async def answer(self, ident, offset):
+        # A delegation can precede the last transcript delta. Never spend on
+        # an unanchored request, or repeat the previous words for a retry.
+        await asyncio.sleep(0.35)
+        for _ in range(8):
+            if any(start <= offset for start, _, _ in self.pending):
+                break
+            await asyncio.sleep(0.10)
+        else:
+            return "No new question was heard. Ask the caller to repeat if needed."
+        parts = sorted(self.pending, key=lambda p: p[0])
+        self.pending.clear()
+        self.consumed = max(end for _, end, _ in parts)
+        question = re.sub(r"\[[^\]]*\]", " ", "".join(p[2] for p in parts)).strip()
+        if len(question) > 1000 or not any(c.isalpha() for c in question):
+            return "Ask for a shorter, clearer question."
+        if question.casefold().strip(" .!?") in {"stop", "goodbye", "hang up", "end call"}:
+            return "Say goodbye without asking another question."
+        if self.count >= 3 or await asyncio.to_thread(self.reserve, "ask") <= 0:
+            return "The test question allowance is finished. Say goodbye."
+        self.count += 1
+        log.info("WhatsApp test call question reserved, attempt %d", self.count)
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(12):
+                request = asyncio.create_task(self.client.post(
+                    ASK, json={"question": question, "history": self.history}))
+                try:
+                    if not (await asyncio.wait({request}, timeout=4))[0]:
+                        await self.send("session.commentary.append", delegation_id=ident,
+                                        content="The lookup is still running. Give a brief update.")
+                    reply = public_reply(await request)
+                finally:
+                    request.cancel()
+                    await asyncio.gather(request, return_exceptions=True)
+        except (httpx.HTTPError, ValueError, TimeoutError, RecursionError):
+            log.warning("WhatsApp test call Concierge unavailable")
+            return "The lookup failed. Explain that you cannot confirm the answer."
+        log.info("WhatsApp test call Concierge returned in %d ms", (time.monotonic() - started) * 1000)
+        self.history.extend([{"role": "user", "content": question},
+                             {"role": "assistant", "content": reply}])
+        return reply
+
+    async def work(self):
+        while True:
+            ident, offset = await self.jobs.get()
+            result = await self.answer(ident, offset)
+            await self.send("session.commentary.append", delegation_id=ident, content=result)
+
+
+async def bridge(ws, reserve, enqueue, microphone, client):
+    async def send(kind, **fields):
+        data = {"type": kind, "event_id": uuid.uuid4().hex, **fields}
+        await ws.send(json.dumps(data))
+
+    async def capture(pcm):
+        await send("session.input_audio.append", audio=base64.b64encode(pcm).decode("ascii"))
+
+    questions = Questions(reserve, client, send)
+    started = time.monotonic()
+    closed = False
+
+    async def listen():
+        nonlocal closed
+        first = True
+        while True:
+            event = json.loads(await ws.recv())
+            kind = event["type"]
+            if kind == "session.output_audio.delta":
+                pcm = base64.b64decode(event["delta"], validate=True)
+                if pcm:
+                    enqueue(pcm)
+                    if first:
+                        log.info("WhatsApp test call first audio in %d ms", (time.monotonic() - started) * 1000)
+                        first = False
+            elif kind == "session.closed":
+                closed = True
+                return
+            elif kind == "error":
+                raise ValueError("Live stream rejected")
+            else:
+                questions.receive(event)
+
+    tasks = []
+    try:
+        await send("session.start", session=session_config())
+        event = json.loads(await asyncio.wait_for(ws.recv(), 7))
+        if event.get("type") != "session.started":
+            raise ValueError("Live startup rejected")
+        log.info("WhatsApp test call live speech started")
+        tasks = [asyncio.create_task(fn) for fn in (listen(), microphone(capture), questions.work())]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        questions.pending.clear()
+        questions.history.clear()
+        if not closed:
+            with contextlib.suppress(Exception):
+                async with asyncio.timeout(2):
+                    await send("session.close")
+                    while json.loads(await ws.recv()).get("type") != "session.closed":
+                        pass
+
+
+async def converse(key, reserve, enqueue, microphone):
+    from websockets.asyncio.client import connect
+
+    # One connection only. Never reconnect, replay speech or reuse a session.
+    async with asyncio.timeout(LIVE_SECONDS):
+        async with connect(URL, additional_headers={"Authorization": "Bearer " + key.get_secret_value()},
+                           proxy=None, compression=None, open_timeout=6, close_timeout=1,
+                           max_size=1024 * 1024) as ws:
+            async with httpx.AsyncClient(timeout=11, trust_env=False, follow_redirects=False) as client:
+                await bridge(ws, reserve, enqueue, microphone, client)
