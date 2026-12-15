@@ -71,20 +71,15 @@ html, body.bg-white { background: #060d20; }
   display: grid;
   place-items: center;
 }
-.ribbon > svg {
+.ribbon blam8-ribbon {
   position: absolute;
   width: min(100vw, 64rem);
   height: 100%;
   background: radial-gradient(ellipse at center, #3354ca42, transparent 67%);
-  filter: drop-shadow(0 0 5px #628fff70);
   pointer-events: none;
 }
 @media (min-width: 760px) {
-  .ribbon > svg { mask-image: linear-gradient(90deg, transparent, black 24% 76%, transparent); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ribbon > svg { animation: login-wave 7s ease-in-out infinite alternate; }
-  @keyframes login-wave { from { transform: scaleY(.91); } to { transform: scaleY(1.09); } }
+  .ribbon blam8-ribbon { mask-image: linear-gradient(90deg, transparent, black 24% 76%, transparent); }
 }
 .welcome .public-glass-brand {
   width: var(--mark); height: var(--mark);

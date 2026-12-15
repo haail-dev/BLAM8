@@ -3,6 +3,7 @@
 {% block meta_description %}Sign in to your BLAM8 workspace. You choose your customer inbox separately during setup.{% endblock %}
 {% block head_extra %}
 <link rel="stylesheet" href="/static/login.css?v={{ asset_rev }}">
+<script defer src="/static/ribbon.js?v={{ asset_rev }}"></script>
 {% endblock %}
 {% block public_header %}{% endblock %}
 {% block public_footer %}{% endblock %}
@@ -36,31 +37,7 @@
   <main>
     <header>
       <div class="ribbon" aria-hidden="true">
-        <svg viewBox="0 0 500 200" preserveAspectRatio="none" fill="none">
-          <defs>
-            <linearGradient id="silk">
-              <stop stop-color="#2684ff"/><stop offset=".2" stop-color="#65daff"/>
-              <stop offset=".5" stop-color="#5881ef"/><stop offset=".85" stop-color="#bc76ff"/>
-              <stop offset="1" stop-color="#7453ef"/>
-            </linearGradient>
-            <radialGradient id="flare">
-              <stop stop-color="white"/><stop offset=".09" stop-color="#9eeaff"/>
-              <stop offset=".32" stop-color="#48ccff" stop-opacity=".38"/>
-              <stop offset="1" stop-color="#458cff" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <g stroke="url(#silk)" stroke-width=".65">
-            {% for i in range(28) %}
-            <path opacity="{{ (0.14 + (i / 27)**4 * 0.55)|round(3) }}" d="M0 {{ 33 + 2*i }} C88 {{ 55 + i }}, 138 {{ 163 + i }}, 245 116 S393 {{ 15 + i*2 }}, 500 {{ 75 + i*2 }}"/>
-            <path opacity="{{ (0.12 + (i / 27)**5 * 0.65)|round(3) }}" d="M0 {{ 120 + i }} C102 {{ 100 - i }}, 130 {{ 55 - i }}, 235 95 S382 {{ 164 + i }}, 500 {{ 68 + i }}"/>
-            {% endfor %}
-          </g>
-          <circle cx="62" cy="105" r="35" fill="url(#flare)"/>
-          <circle cx="62" cy="105" r="2.2" fill="white"/>
-          {% for i in range(112) %}
-          <circle cx="{{ (i*71 + i*i*11) % 499 }}" cy="{{ 22 + (i*i*47 + 37*i) % 157 }}" r="{{ 0.35 + (i%5)*0.11 }}" fill="#a7ceff" opacity="{{ 0.24 + (i%4)*0.15 }}"/>
-          {% endfor %}
-        </svg>
+        <blam8-ribbon></blam8-ribbon>
         <span class="public-glass-brand" data-assistant-glass-logo="large">
           <img src="/static/img/blam8-assistant-glass.png?v={{ asset_rev }}" srcset="/static/showcase/sample/b.png 392w" sizes="180px" width="44" height="44" alt="">
         </span>
