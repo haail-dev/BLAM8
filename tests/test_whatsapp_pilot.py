@@ -9,8 +9,11 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app import whatsapp_pilot as wa
+from app import whatsapp, whatsapp_pilot as wa
 
+TENANT = "00000000-0000-4000-8000-000000000001"
+OTHER = "00000000-0000-4000-8000-000000000002"
+SECOND_TOKEN = "synthetic-other-token"
 SECRET = "synthetic-app-secret"
 VERIFY = "synthetic-verification-token"
 TOKEN = "synthetic-access-token"
@@ -20,6 +23,7 @@ TESTER = "447700900123"
 @pytest.fixture
 def sent(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("INTERNAL_TEST_TENANT_ID", TENANT)
     for key, value in {"APP_SECRET": SECRET, "VERIFY_TOKEN": VERIFY, "ACCESS_TOKEN": TOKEN,
                        "TESTER": TESTER, "WABA_ID": "101", "PHONE_NUMBER_ID": "202"}.items():
         monkeypatch.setenv("WHATSAPP_" + key, value)
@@ -137,9 +141,139 @@ def test_no_blind_retry_or_secret_leak(sent, monkeypatch, caplog, failure):
     assert TOKEN not in caplog.text and TESTER not in caplog.text
 
 
-def test_atomic_claim_and_rolling_limit(tmp_path):
+def test_atomic_claim_and_rolling_limit(tmp_path, sent):
+    route = wa.Pilot().connection().route
     db = tmp_path / "seen.sqlite3"
     with ThreadPoolExecutor(max_workers=4) as pool:
-        assert sum(pool.map(lambda _: wa._claim(db, "wamid.same"), range(8))) == 1
-    assert sum(wa._claim(db, f"wamid.{i}") for i in range(25)) == 19
+        assert sum(pool.map(lambda _: wa._claim(db, route, "wamid.same"), range(8))) == 1
+    assert sum(wa._claim(db, route, f"wamid.{i}") for i in range(25)) == 19
     assert b"wamid.same" not in db.read_bytes()
+
+
+def other_connection(tenant=OTHER, account="303", phone="404"):
+    return whatsapp.Connection(
+        route=whatsapp.Route(tenant_id=tenant, connection_id="00000000-0000-4000-8000-000000000003",
+                             waba_id=account, phone_number_id=phone, active_from=1),
+        token=SECOND_TOKEN, active=True,
+    )
+
+
+def directory(*connections):
+    return lambda phone: [c for c in connections if c.route.phone_number_id == phone]
+
+
+def entry_for(connection, **kwargs):
+    entry = event(**kwargs)["entry"][0]
+    entry["id"] = connection.route.waba_id
+    entry["changes"][0]["value"]["metadata"]["phone_number_id"] = connection.route.phone_number_id
+    return entry
+
+
+def test_pilot_must_be_explicitly_bound_to_internal_tenant(sent, monkeypatch):
+    monkeypatch.delenv("INTERNAL_TEST_TENANT_ID")
+    monkeypatch.setenv("WHATSAPP_TENANT_ID", OTHER)
+    with pytest.raises(ValidationError):
+        wa.create_app()
+
+
+def test_signed_mixed_batch_same_person_and_message_id_two_businesses(sent):
+    first, second = wa.Pilot().connection(), other_connection()
+    lookup = directory(first, second)
+    payload = event(tenant_id=OTHER, connection_id=str(second.route.connection_id))
+    payload["entry"].append(entry_for(second, tenant_id=TENANT))
+    payload["entry"].append(entry_for(first))
+    for _ in range(2):
+        client = TestClient(wa._build_app(wa.WebhookSettings(), lookup))
+        assert post(client, payload).status_code == 200
+    assert [(url.split("/")[-2], kwargs["headers"]["Authorization"], kwargs["json"]["to"])
+            for url, kwargs in sent] == [
+        ("202", "Bearer " + TOKEN, TESTER), ("404", "Bearer " + SECOND_TOKEN, TESTER)]
+
+
+def test_one_business_can_have_two_lines_with_a_shared_budget(sent, tmp_path):
+    first = wa.Pilot().connection()
+    second = other_connection(tenant=TENANT, account="101")
+    client = TestClient(wa._build_app(wa.WebhookSettings(), directory(first, second)))
+    payload = event()
+    payload["entry"][0]["changes"] += entry_for(second)["changes"]
+    assert post(client, payload).status_code == 200
+    assert [url.split("/")[-2] for url, _ in sent] == ["202", "404"]
+    db = tmp_path / "data/whatsapp-pilot.sqlite3"
+    assert sum(wa._claim(db, second.route, f"wamid.test{i}") for i in range(20)) == 18
+    assert wa._claim(db, other_connection().route, "wamid.in")
+    assert all(raw.encode() not in db.read_bytes() for raw in (TOKEN, TENANT, TESTER, "wamid.in"))
+
+
+def test_reject_ambiguous_number_and_mismatched_account(sent):
+    first = wa.Pilot().connection()
+    collision = other_connection(phone="202")
+    for lookup in (directory(first, collision), directory(collision), directory(),
+                   directory(first.model_copy(update={"active": False}))):
+        assert post(TestClient(wa._build_app(wa.WebhookSettings(), lookup)), event()).status_code == 200
+    assert not sent
+
+
+@pytest.mark.parametrize("change", ["disconnect", "disable", "reassign", "reconnect", "rotate"])
+def test_recheck_current_grant_immediately_before_send(sent, change):
+    current = wa.Pilot().connection()
+    changes = {
+        "disconnect": [],
+        "disable": [current.model_copy(update={"active": False})],
+        "reassign": [other_connection(account="101", phone="202")],
+        "reconnect": [current.model_copy(update={
+            "route": current.route.model_copy(update={"connection_id": other_connection().route.connection_id})})],
+        "rotate": [current.model_copy(update={"token": other_connection().token})],
+    }
+    results = iter([[current], changes[change]])
+    app = wa._build_app(wa.WebhookSettings(), lambda phone: next(results))
+    assert post(TestClient(app), event()).status_code == 200
+    if change == "rotate":
+        assert len(sent) == 1 and sent[0][1]["headers"]["Authorization"] == "Bearer " + SECOND_TOKEN
+    else:
+        assert not sent
+
+
+def test_transport_preserves_text_but_pilot_does_not_forward_it(sent):
+    conn = wa.Pilot().connection()
+    body = "Synthetic question about availability"
+    payload = event(text={"body": body}, tenant_id=OTHER)
+    message, = whatsapp.inbound_texts(payload, directory(conn))
+    assert str(message.route.tenant_id) == TENANT and message.body == body
+    assert TESTER not in repr(message) and body not in repr(message)
+    assert TOKEN not in repr(conn) and "token" not in conn.model_dump()
+    assert post(TestClient(wa.create_app()), payload).status_code == 200
+    assert not sent
+
+
+def test_pilot_disabled_for_launch_database(sent, monkeypatch):
+    monkeypatch.setenv("LAUNCH_SCHEMA", "true")
+    with pytest.raises(RuntimeError):
+        wa.create_app()
+
+
+def test_delayed_message_from_before_this_grant_is_ignored(sent):
+    connection = wa.Pilot().connection()
+    start = int(time.time()) - 10
+    route = connection.route.model_copy(update={"active_from": start})
+    lookup = directory(connection.model_copy(update={"route": route}))
+    app = wa._build_app(wa.WebhookSettings(), lookup)
+    assert post(TestClient(app), event(timestamp=str(start - 1))).status_code == 200
+    assert not sent
+
+
+def test_pilot_responds_only_as_the_test_business_in_direct_chat(sent):
+    client = TestClient(wa.create_app())
+    group = event(group_id="group")
+    echo = event()
+    echo["entry"][0]["changes"][0]["field"] = "smb_message_echoes"
+    other_inbox = event()
+    other_inbox["entry"][0]["changes"][0]["value"]["metadata"]["phone_number_id"] = TESTER
+    for payload in (group, echo, other_inbox):
+        assert post(client, payload).status_code == 200
+    assert not sent
+    assert post(client, event()).status_code == 200
+    assert len(sent) == 1
+    url, request = sent[0]
+    assert url.endswith("/202/messages") and TESTER not in url
+    assert request["json"]["to"] == TESTER and request["json"]["text"]["body"] == wa.REPLY
+    assert client.post("/messages", json=event()).status_code == 404

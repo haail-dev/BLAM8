@@ -5,6 +5,15 @@ WhatsApp Cloud API number and one consenting tester. The normal BLAM8 server
 does not load it. There is no customer account, AI, database connection to
 BLAM8, campaign, call handling or inbox integration in this phase.
 
+## What the pilot can access
+
+The tester acts as a customer. The business side is the Meta test sender.
+Verifying a recipient gives this app no permission to access the recipient's
+inbox, groups or drafts. The webhook can receive messages sent to the business
+number. The pilot responds only to a recent direct text **ping** from the
+approved tester. It discards ordinary enquiries and never calls the drafter.
+A sample message from Meta establishes outbound delivery only.
+
 ## Connect a development app
 
 1. Follow [Meta's quickstart](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started).
@@ -20,6 +29,7 @@ BLAM8, campaign, call handling or inbox integration in this phase.
 
 | Variable | Source |
 | --- | --- |
+| `INTERNAL_TEST_TENANT_ID` | Required private UUID of the permitted BLAM8 test tenant. The pilot refuses launch-schema mode. |
 | `WHATSAPP_APP_SECRET` | Meta app secret used for webhook signatures |
 | `WHATSAPP_VERIFY_TOKEN` | Separate random secret of at least 24 characters shared with the webhook configuration |
 | `WHATSAPP_ACCESS_TOKEN` | Temporary test access token with WhatsApp messaging permission |
@@ -55,11 +65,51 @@ are rejected. An in-process task sends the fixed reply after acknowledgement.
 A process crash can lose that task. A timeout or rejection consumes the
 attempt, so check the device and token before sending a fresh ping.
 
-The ignored `data/whatsapp-pilot.sqlite3` file holds only hashed inbound
-message IDs and timestamps. Use one persistent working directory. Claims
-are limited to 20 per rolling 24 hours and cleaned on subsequent attempts.
+The ignored `data/whatsapp-pilot.sqlite3` file stores hashes of tenant and
+message identifiers plus timestamps. Use one persistent working directory.
+Each tenant gets 20 attempts per rolling 24 hours across its numbers. A replay
+on the same tenant and receiving line counts once. The scoped claims table
+starts empty, so allow 24 hours after any earlier unscoped pilot run before
+switching versions. Expired entries are cleaned on subsequent attempts.
 Events more than 15 minutes old are ignored. Do not reset the ledger while
 testing or share this endpoint with production numbers.
+
+## Connecting customer businesses later
+
+The test process loads one connection from the environment. The reusable
+transport in `src/app/whatsapp.py` accepts a server-side lookup. It routes
+each signed change using the receiving phone number ID and Messaging account
+ID (`waba_id`). A sender's mobile number can appear in several businesses.
+Never use it as a tenant identifier. Unknown, inactive, ambiguous and mismatched
+routes fail closed. Credentials stay out of the routed message. A queued reply
+must still match the same tenant, connection, account and number at dispatch.
+
+The following customer flow is planned and remains disabled.
+
+1. An authorised owner starts **Connect WhatsApp** from their signed-in
+   BLAM8 account. Bind a single-use signup session to that owner and tenant.
+   Recheck authorisation on completion. Use Meta's [Embedded Signup v4](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview)
+   with a production app under the approved business portfolio. Offer
+   [Coexistence](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users)
+   for eligible WhatsApp Business app users. Keep history import optional.
+2. Exchange the code on the server and verify the account and phone against
+   Meta with the customer-scoped token. Encrypt credentials at rest. Register
+   standard Cloud API numbers where required, skip registration for Coexistence
+   and confirm the webhook subscription before activating the line.
+3. Store one connection per line with a unique active owner per phone number
+   ID. Assign a new connection UUID and activation time on each new grant.
+   The pilot's deterministic identity and zero start time apply only to its
+   fixed test assets. Do not overwrite another tenant's binding or reuse
+   the SMS helper that selects one row per tenant and channel.
+4. Use durable claims and a queue before acknowledging production messages.
+   Scope conversations, drafts, permissions and delivery receipts by tenant
+   and connection. Start in draft review. Recheck sending permissions and the
+   service window at dispatch. Disconnect must deactivate the grant, cancel
+   pending sends and retire its credentials.
+
+Before launch complete [Tech Provider verification and App Review](https://developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers)
+and the applicable [customer onboarding steps](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-customers-as-a-tech-provider),
+including billing setup. Never reuse pilot tokens for a customer.
 
 ## Offline verification
 

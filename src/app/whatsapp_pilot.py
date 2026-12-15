@@ -8,6 +8,7 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
@@ -15,77 +16,58 @@ from fastapi.responses import PlainTextResponse
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.whatsapp import Connection, InboundText, Lookup, MetaId, Route, inbound_texts, send_reply
+
 log = logging.getLogger("uvicorn.error")
 PATH = "/webhook/whatsapp"
 REPLY = "BLAM8 WhatsApp test received. Two-way messaging is working."
 
 
-class Pilot(BaseSettings):
+class WebhookSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="WHATSAPP_", hide_input_in_errors=True)
     app_secret: SecretStr = Field(min_length=16)
     verify_token: SecretStr = Field(min_length=24)
-    access_token: SecretStr = Field(min_length=16)
-    waba_id: str = Field(pattern=r"^[0-9]{1,30}$")
-    phone_number_id: str = Field(pattern=r"^[0-9]{1,30}$")
     tester: str = Field(pattern=r"^[1-9][0-9]{6,14}$")
 
 
-def _objects(value):
-    if isinstance(value, list):
-        yield from (item for item in value if isinstance(item, dict))
+class Pilot(WebhookSettings):
+    tenant_id: UUID = Field(validation_alias="INTERNAL_TEST_TENANT_ID")
+    launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
+    access_token: SecretStr = Field(min_length=16)
+    waba_id: MetaId
+    phone_number_id: MetaId
+
+    def connection(self) -> Connection:
+        # Stable identity only for the single, fixed test grant across process restarts.
+        key = f"blam8:whatsapp:pilot:{self.tenant_id}:{self.waba_id}:{self.phone_number_id}"
+        route = Route(tenant_id=self.tenant_id, connection_id=uuid5(NAMESPACE_URL, key),
+                      waba_id=self.waba_id, phone_number_id=self.phone_number_id, active_from=0)
+        return Connection(route=route, token=self.access_token, active=True)
 
 
-def _test_messages(payload, cfg):
-    """Only explicit, recent tests from our own device on the configured number."""
-    if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
-        return
-    for entry in _objects(payload.get("entry")):
-        if entry.get("id") != cfg.waba_id:
-            continue
-        for change in _objects(entry.get("changes")):
-            value = change.get("value")
-            if change.get("field") != "messages" or not isinstance(value, dict):
-                continue
-            meta = value.get("metadata")
-            if (value.get("messaging_product") != "whatsapp" or not isinstance(meta, dict)
-                    or meta.get("phone_number_id") != cfg.phone_number_id):
-                continue
-            for msg in _objects(value.get("messages")):
-                if msg.get("from") != cfg.tester or msg.get("type") != "text":
-                    continue
-                mid, stamp, text = msg.get("id"), msg.get("timestamp"), msg.get("text")
-                body = text.get("body") if isinstance(text, dict) else None
-                if (isinstance(mid, str) and re.fullmatch(r"wamid\.[!-~]{1,500}", mid)
-                        and isinstance(stamp, str) and re.fullmatch(r"[0-9]{1,11}", stamp)
-                        and -60 <= time.time() - int(stamp) <= 900
-                        and isinstance(body, str) and body.strip().casefold() == "ping"):
-                    yield mid
-
-
-def _claim(db, mid):
-    """Reserve before the network call. No automatic resend after uncertain delivery."""
-    digest = hashlib.sha256(mid.encode()).hexdigest()
+def _claim(db, route: Route, mid: str) -> bool:
+    """Deduplicate per receiving line and limit attempts across a tenant's lines."""
+    scope = hashlib.sha256(route.tenant_id.bytes).hexdigest()
+    digest = hashlib.sha256(f"{scope}:{route.phone_number_id}:{mid}".encode()).hexdigest()
     with closing(sqlite3.connect(db)) as conn, conn:
-        conn.execute("CREATE TABLE IF NOT EXISTS seen (digest TEXT PRIMARY KEY, created INTEGER)")
-        conn.execute("DELETE FROM seen WHERE created < unixepoch() - 86400")
+        conn.execute("CREATE TABLE IF NOT EXISTS claims "
+                     "(digest TEXT PRIMARY KEY, scope TEXT NOT NULL, created INTEGER NOT NULL)")
+        conn.execute("DELETE FROM claims WHERE created < unixepoch() - 86400")
         return conn.execute(
-            "INSERT OR IGNORE INTO seen SELECT ?, unixepoch() WHERE (SELECT count(*) FROM seen) < 20",
-            (digest,),
+            "INSERT OR IGNORE INTO claims SELECT ?, ?, unixepoch() "
+            "WHERE (SELECT count(*) FROM claims WHERE scope = ?) < 20",
+            (digest, scope, scope),
         ).rowcount == 1
 
 
-def _reply(cfg, db, mid):
-    if not _claim(db, mid):
+def _reply(lookup: Lookup, db: Path, message: InboundText):
+    if not _claim(db, message.route, message.message_id):
         return
     try:
-        response = httpx.post(
-            f"https://graph.facebook.com/v27.0/{cfg.phone_number_id}/messages",
-            headers={"Authorization": "Bearer " + cfg.access_token.get_secret_value()},
-            json={"messaging_product": "whatsapp", "recipient_type": "individual",
-                  "to": cfg.tester, "type": "text", "context": {"message_id": mid},
-                  "text": {"preview_url": False, "body": REPLY}},
-            timeout=8, follow_redirects=False, trust_env=False,
-        )
+        response = send_reply(lookup, message, REPLY)
+        if response is None:
+            log.warning("WhatsApp test stopped because the connection changed.")
+            return
         if not response.is_success:
             log.warning("WhatsApp test rejected (HTTP %d)", response.status_code)
             return
@@ -101,6 +83,17 @@ def _reply(cfg, db, mid):
 def create_app():
     """No automatic mount in the customer app, no production database or mailbox jobs."""
     cfg = Pilot()
+    if cfg.launch_schema or not cfg.tenant_id.int:
+        raise RuntimeError("WhatsApp pilot requires an internal test tenant outside the launch schema")
+    connection = cfg.connection()
+
+    def lookup(phone: str):
+        return (connection,) if phone == connection.route.phone_number_id else ()
+
+    return _build_app(cfg, lookup)
+
+
+def _build_app(cfg: WebhookSettings, lookup: Lookup):
     db = Path("data/whatsapp-pilot.sqlite3").resolve()
     db.parent.mkdir(parents=True, exist_ok=True)
     app = FastAPI(openapi_url=None)
@@ -130,8 +123,13 @@ def create_app():
             payload = json.loads(raw)
         except (ValueError, RecursionError):
             raise HTTPException(400) from None
-        for mid in set(_test_messages(payload, cfg)):
-            tasks.add_task(_reply, cfg, db, mid)
+        seen = set()
+        for message in inbound_texts(payload, lookup):
+            key = (message.route, message.message_id)
+            if (message.sender == cfg.tester and message.body.strip().casefold() == "ping"
+                    and -60 <= time.time() - message.timestamp <= 900 and key not in seen):
+                seen.add(key)
+                tasks.add_task(_reply, lookup, db, message)
         return PlainTextResponse("OK")
 
     return app
