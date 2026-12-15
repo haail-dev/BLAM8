@@ -237,7 +237,8 @@ def test_intake_page_uses_generic_base_when_fresh(client, monkeypatch):
     r = client.get("/app/diary/intake")
     assert r.status_code == 200
     assert "Customer name" in r.text and "Collection address" not in r.text
-    assert "Finish setting up scheduling" in r.text          # the not-configured banner
+    assert 'id="required-count" aria-live="polite">3 required' in r.text
+    assert "Preview reply" in r.text and "Bookings are off" not in r.text
 
 
 def test_fresh_intake_page_keeps_its_save_bar_in_view(client, monkeypatch):
@@ -249,7 +250,7 @@ def test_fresh_intake_page_keeps_its_save_bar_in_view(client, monkeypatch):
     _env(monkeypatch, cfg=None, industry="logistics")
     r = client.get("/app/diary/intake")
     assert "data-save-row data-save-always" in r.text
-    assert "Looks right" in r.text
+    assert "Save requirements" in r.text and "activate scheduling" not in r.text
     js = Path("src/app/static/dirty_save.js").read_text(encoding="utf-8")
     assert "if (row.hasAttribute('data-save-always')) { row.dataset.dirtyWatched = '1'; row.hidden = false; return; }" in js
     # once saved, the bar earns its place again
@@ -265,7 +266,7 @@ def test_intake_page_shows_saved_fields_when_configured(client, monkeypatch):
            "intake_fields": [{"label": "Pet name", "required": True, "hint": ""}]}
     _env(monkeypatch, cfg=cfg)
     r = client.get("/app/diary/intake")
-    assert "Pet name" in r.text and "Finish setting up scheduling" not in r.text
+    assert "Pet name" in r.text and "Save requirements" not in r.text
 
 
 def test_intake_page_serves_every_tier(client, monkeypatch):
@@ -546,3 +547,26 @@ def test_a_service_name_with_a_comma_stays_one_scope_entry():
 def _established_booking_policy(monkeypatch):
     from app import db
     monkeypatch.setattr(db, "get_scheduling_config", lambda *a, **k: carried_config())
+
+def test_saved_checklist_still_points_to_incomplete_diary(client, monkeypatch):
+    _env(monkeypatch)
+    snapshot = {"page": "booking_details", "config": {}, "definitions": []}
+    monkeypatch.setattr(dashboard.setup_forms, "load", lambda *a, **k: snapshot)
+    monkeypatch.setattr(dashboard.setup_forms, "save",
+                        lambda ctx, page, expected, ops: snapshot["config"].update(ops[-1]["fields"]))
+    result = client.post("/app/diary/intake", follow_redirects=False, data={
+        "settings_snapshot": json.dumps(snapshot), "label": ["Name"], "required": ["1"],
+    })
+    assert result.headers["location"] == "/app/diary/intake?intake=saved"
+    html = client.get(result.headers["location"]).text
+    assert "Your booking requirements have been saved" in html
+    assert "Bookings are off" in html and 'href="/app/diary/settings"' in html
+    assert "intake_configured_at" in snapshot["config"]
+    assert "booking_mode" not in snapshot["config"]
+
+
+def test_email_only_checklist_does_not_suggest_activating_bookings(client, monkeypatch):
+    _env(monkeypatch, modules=())
+    html = client.get("/app/diary/intake").text
+    assert "for you to confirm" in html
+    assert "Bookings are off" not in html

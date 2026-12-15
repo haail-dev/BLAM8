@@ -280,7 +280,9 @@
   {% endif %}
   <link rel="stylesheet" href="/static/workspace.css?v={{ asset_rev }}">
   <script defer src="/static/workspace.js?v={{ asset_rev }}"></script>
-  {% if workspace_page in ['home', 'conversations', 'diary', 'conversation'] %}<script defer src="/static/ribbon.js?v={{ asset_rev }}"></script>{% endif %}
+  {% set settings_view = workspace_page in ['settings', 'requirements'] %}
+  {% if settings_view %}<link rel="stylesheet" href="/static/settings.css?v={{ asset_rev }}">{% endif %}
+  {% if settings_view or workspace_page in ['home', 'conversations', 'diary', 'conversation'] %}<script defer src="/static/ribbon.js?v={{ asset_rev }}"></script>{% endif %}
 </head>
 {% from "app/_avatar.html" import avatar %}
 {% set overview = workspace_page in ['home', 'conversations', 'diary'] %}
@@ -317,7 +319,7 @@
     <a href="{{ back[0] }}" data-back-up="{{ back[0] }}" data-back-label="{{ back[1] }}"
        class="flex-none text-sm text-white/60 hover:text-white transition">&larr; {{ back[1] }}</a>
     {% endif %}
-    {% if overview %}
+    {% if overview or workspace_page == 'settings' %}
     <img class="workspace-mark" width="32" height="32" src="/static/showcase/sample/b.png" alt="BLAM8">
     <span class="truncate font-semibold text-white">{{ workspace_name or (tenant.name if tenant else '') or 'Workspace' }}</span>
     {% elif workspace_page == 'conversation' %}
@@ -348,8 +350,9 @@
          'pod': '/app/tms/pricing', 'pricing': '/app/tms/pricing',
          'compliance': '/app/tms/pricing', 'import': '/app/tms/pricing',
        } %}
-    {% set settings_href = SETTINGS_FOR.get(active) %}
+    {% set settings_href = '/app/settings' if workspace_page == 'requirements' else SETTINGS_FOR.get(active) %}
     <div class="ml-auto flex items-center gap-2 flex-none">
+      {% if settings_view %}<div id="settings-tour"></div>{% endif %}
       <div class="flex items-center gap-3 text-sm text-white/60">{% block toolbar %}{% endblock %}</div>
       {# Search (Kris 2026-09-21): a magnifying glass beside the cog, on every
          page — a booking, quote or invoice by its reference, a customer by
@@ -627,7 +630,7 @@
   <div class="px-4 py-1 text-xs"><a href="/app/setup/{{ review_target[0] }}#{{ review_target[1] }}" class="text-brand underline">Return to grouped setup review →</a></div>
   {% endif %}
   <!-- Main -->
-  {% if overview %}
+  {% if overview or settings_view %}
   <div class="workspace-intro">
     <strong aria-hidden="true">{{ self.heading() }}</strong>
     <div class="workspace-meta">
@@ -636,7 +639,11 @@
         {% set weekday, gap, date_part = (today_label|default('')).partition(' ') %}
         <span>{{ weekday[:3] }}{{ gap }}{{ date_part }}</span>
       {% elif workspace_page == 'conversations' %}<span data-inbox-total>{{ waiting_count }} awaiting review</span>
-      {% else %}<span data-current-month>{{ weeks[0].days[0].month_label if weeks else '' }}</span>{% endif %}
+      {% elif workspace_page == 'settings' %}
+        {% set remaining = (1 if scheduling_cfg and not scheduling_cfg.intake_configured_at else 0) + (1 if diary_setup_needed else 0) %}
+        {% set remaining = remaining + (1 if cfg.draft_hold else 0) + (1 if connected and cfg.voice_learning_status == 'ready' else 0) %}
+        {% if remaining %}<span>{{ remaining }} to review</span>{% endif %}
+      {% elif workspace_page == 'diary' %}<span data-current-month>{{ weeks[0].days[0].month_label if weeks else '' }}</span>{% endif %}
     </div>
   </div>
   {% endif %}
@@ -681,7 +688,13 @@
     x.textContent = "×";
     x.addEventListener("click", function () { try { sessionStorage.removeItem(found.key); } catch (e) {} chip.remove(); });
     chip.appendChild(back); chip.appendChild(x);
-    document.body.appendChild(chip);
+    var slot = document.getElementById("settings-tour");
+    if (slot) {
+      back.title = back.textContent;
+      back.setAttribute("aria-label", back.title);
+      back.textContent = "";
+      slot.appendChild(chip);
+    } else document.body.appendChild(chip);
   })();
   </script>
 
