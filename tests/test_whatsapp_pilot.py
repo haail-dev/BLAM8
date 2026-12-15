@@ -324,3 +324,148 @@ def test_hosted_retries_across_instances_share_claims(sent, monkeypatch):
         assert post(TestClient(wa.hosted_app()), event()).status_code == 200
     assert len(sent) == 1
     assert all(raw not in repr(claims) for raw in (TENANT, TESTER, TOKEN, "wamid.in"))
+
+
+@pytest.fixture
+def assistant(sent, monkeypatch):
+    from app import whatsapp_concierge as chat
+    claims = set()
+    calls = []
+    state = {"left": 5, "reply": {"reply": "Synthetic answer.", "offer_signup": False},
+             "start": int(time.time()) - 30}
+
+    def claim(route, mid):
+        if mid in claims:
+            return False
+        claims.add(mid)
+        return True
+
+    def reserve(command):
+        if command == "stop":
+            state["left"] = -1
+        left = state["left"]
+        if left > 0 and command == "ask":
+            state["left"] -= 1
+        return left
+
+    class PublicClient(httpx.Client):
+        def post(self, url, **kwargs):
+            return ask(self, url, **kwargs)
+
+    def ask(self, url, **kwargs):
+        assert not self.follow_redirects and not self.trust_env
+        assert url == "https://blam8.com/concierge/ask"
+        assert set(kwargs) == {"json"}
+        calls.append(kwargs["json"])
+        if isinstance(state["reply"], Exception):
+            raise state["reply"]
+        return httpx.Response(state.get("status", 200), request=httpx.Request("POST", url),
+                              json=state["reply"])
+
+    monkeypatch.setenv("WHATSAPP_CONCIERGE_SINCE", str(state["start"]))
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid")
+    monkeypatch.setattr(wa, "_remote_claims", lambda url: claim)
+    monkeypatch.setattr(chat, "allowance", lambda *args: reserve)
+    monkeypatch.setattr(httpx, "Client", PublicClient)
+    client = TestClient(wa.hosted_app())
+
+    def incoming(text, mid, **extra):
+        return post(client, event(id="wamid." + str(mid), text={"body": text}, **extra))
+    return incoming, state, calls
+
+
+def test_questions_use_only_public_contract_and_accepted_history(assistant, sent):
+    incoming, state, calls = assistant
+    for _ in range(2):
+        assert incoming("  What can I do?  ", 1, tenant_id=OTHER, history=["fake"]).status_code == 200
+    assert calls == [{"question": "What can I do?", "history": []}]
+    assert len(sent) == 1 and sent[0][1]["json"]["text"]["body"] == "Synthetic answer."
+    incoming("ping", 2)
+    incoming("And the cost?", 3)
+    assert calls[1] == {"question": "And the cost?", "history": [
+        {"role": "user", "content": "What can I do?"},
+        {"role": "assistant", "content": "Synthetic answer."}]}
+    assert all(item not in repr(calls) for item in (TENANT, OTHER, TESTER, TOKEN, SECRET, "wamid."))
+    assert state["left"] == 3
+    incoming("RESET", 4)
+    incoming("Another question", 5)
+    assert calls[-1]["history"] == [] and state["left"] == 2
+
+
+def test_pilot_cap_and_history(assistant, sent):
+    from app.whatsapp_concierge import LIMIT
+    incoming, state, calls = assistant
+    for i in range(6):
+        incoming(f"Question {i}", i)
+    assert [len(call["history"]) for call in calls] == [0, 2, 4, 6, 8]
+    assert sent[-1][1]["json"]["text"]["body"] == LIMIT
+    incoming("reset", 6)
+    incoming("more", 7)
+    assert sent[-1][1]["json"]["text"]["body"] == LIMIT
+    assert state["left"] == 0 and len(calls) == 5
+
+
+def test_stop_disables_questions_without_forwarding(assistant, sent):
+    incoming, state, calls = assistant
+    incoming("stop", 1)
+    incoming("question", 2)
+    assert not calls and not sent and state["left"] < 0
+
+
+def test_approved_window_direct_text_only(assistant, sent):
+    incoming, state, calls = assistant
+    for i, extra in enumerate([{"from": "447700900124"}, {"group_id": "group"},
+                               {"timestamp": str(state["start"] - 1)}, {"type": "image"}]):
+        incoming("question", i, **extra)
+    assert not calls and not sent
+    incoming("x" * 1001, 4)
+    assert not calls and len(sent) == 1 and state["left"] == 5
+
+
+@pytest.mark.parametrize("bad", [
+    {"reply": ""}, {"reply": 1}, {"reply": "x" * 1401}, {"reply": '{"ticket": "private"}'},
+    {"ticket": {"email": "private"}, "reply": "private"}, {"ticket_status": {"body": "private"}},
+    httpx.ReadTimeout("private"), None,
+])
+def test_never_send_web_cards_or_errors(assistant, sent, caplog, bad):
+    incoming, state, calls = assistant
+    state["reply"] = bad
+    incoming("question", 1)
+    state["reply"] = {"reply": "fine"}
+    incoming("next", 2)
+    assert len(sent) == 2 and "private" not in repr(sent) + caplog.text
+    assert calls[1]["history"] == []
+
+
+def test_failed_delivery_absent_from_history(assistant, sent, monkeypatch):
+    incoming, state, calls = assistant
+    monkeypatch.setattr(wa, "send_reply", lambda *args: httpx.Response(500))
+    incoming("first", 1)
+    incoming("next", 2)
+    assert calls[1]["history"] == []
+
+
+def test_no_ai_when_grant_changed(assistant, sent):
+    from app.whatsapp_concierge import PilotChat
+    conn = wa.Pilot().connection()
+    message, = whatsapp.inbound_texts(event(text={"body": "Hi"}), directory(conn))
+    chat = PilotChat(conn.route, TESTER, int(time.time()) - 10, lambda cmd: pytest.fail(cmd))
+    assert not chat.accepts(whatsapp.InboundText(other_connection().route, "wamid.1",
+                                                 TESTER, message.timestamp, "Hi"))
+    chat.respond(directory(), message, wa._reply)
+    assert not sent
+
+
+def test_expired_turns_excluded(assistant, monkeypatch):
+    from app import whatsapp_concierge
+    incoming, state, calls = assistant
+    incoming("first", 1)
+    monkeypatch.setattr(whatsapp_concierge, "HISTORY_SECONDS", 0)
+    incoming("second", 2)
+    assert calls[1]["history"] == []
+
+
+def test_enabling_ai_requires_shared_storage(sent, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_CONCIERGE_SINCE", "1")
+    with pytest.raises(RuntimeError):
+        wa.create_app()

@@ -2,16 +2,17 @@
 
 This branch contains an opt-in FastAPI entry point for testing a single
 WhatsApp Cloud API number and one consenting tester. The normal BLAM8 server
-does not load it. There is no customer account, AI, database connection to
-BLAM8, campaign, call handling or inbox integration in this phase.
+does not load it. The default mode only answers a ping. An optional, time-limited
+mode answers questions about BLAM8 through its public website Concierge.
+Neither mode has owner credentials, CRM tools, inbox access or call handling.
 
 ## What the pilot can access
 
 The tester acts as a customer. The business side is the Meta test sender.
 Verifying a recipient gives this app no permission to access the recipient's
 inbox, groups or drafts. The webhook can receive messages sent to the business
-number. The pilot responds only to a recent direct text **ping** from the
-approved tester. It discards ordinary enquiries and never calls the drafter.
+number. By default, only a recent direct text **ping** from the approved
+tester qualifies. The pilot never calls the email drafter.
 A sample message from Meta establishes outbound delivery only.
 
 ## Connect a development app
@@ -59,10 +60,10 @@ python -m uvicorn app.whatsapp_pilot:create_app --factory --app-dir src --host 1
 
 ## Failure boundaries
 
-Only signed recent text pings qualify. A message without a matching sender
+Only recent, signed direct texts from the approved tester qualify. A message without a matching sender
 number is ignored, including an identifier-only event. Bodies above 1 MiB
 are rejected. An in-process task sends the fixed reply after acknowledgement.
-A process crash can lose that task. A timeout or rejection consumes the
+The optional chat uses the same task and delivery safeguards. A process crash can lose a task. A timeout or rejection consumes the
 attempt, so check the device and token before sending a fresh ping.
 
 The ignored `data/whatsapp-pilot.sqlite3` file stores hashes of tenant and
@@ -73,6 +74,42 @@ starts empty, so allow 24 hours after any earlier unscoped pilot run before
 switching versions. Expired entries are cleaned on subsequent attempts.
 Events more than 15 minutes old are ignored. Do not reset the ledger while
 testing or share this endpoint with production numbers.
+
+## Optional five-question Concierge test
+
+Use the hosted pilot with one worker. First confirm a successful **ping**.
+With consent for paid model calls and temporary chat history, set
+`WHATSAPP_CONCIERGE_SINCE` to the current Unix timestamp in seconds and
+deploy the approved branch. Keep the timestamp fixed. Check the startup
+log for five attempts left. A prior ping must still be in the shared ledger
+when enabling this mode. An empty store cannot initialise the allowance.
+Remove this variable and redeploy to return to ping only.
+
+* The same tester can now ask a normal question of up to 1,000 characters.
+  Wait for each reply before following up. Use synthetic enquiries only.
+  **ping** checks transport. **reset** clears the local conversation.
+  **stop** clears it and disables further AI questions for this test.
+  These commands use no AI. The transport's rolling 20-attempt limit still applies.
+* Up to five requests can reach the public Concierge in the 24 hours from
+  activation, subject to the temporary messaging credential expiring earlier.
+  Redis reserves each attempt before dispatch. Failures consume attempts.
+  Restarts and resets do not replenish the budget. Timeouts are never retried.
+* The fixed HTTPS destination is BLAM8's anonymous `POST /concierge/ask`.
+  Its existing public product facts, guides, Anthropic processing, metering
+  and website limits apply. Only the question and recent text pairs are sent,
+  without WhatsApp identifiers or credentials. Content typed into messages
+  is forwarded as written. The website may perform its normal public support
+  status check. Ticket cards and status data are suppressed, and the pilot
+  cannot submit a ticket. It does not use the signed-in owner assistant.
+* Each in-process chat binds to a single test grant and sender. Only answers
+  accepted by Graph enter history. The last four exchanges expire individually
+  after 30 minutes. Restarting or spinning down the worker loses history.
+  The Redis ledger holds hashes, timestamps and an allowance, never chat text.
+  These limits do not delete messages from the phone or WhatsApp.
+
+Verify by asking what BLAM8 does for a particular business, then refer to
+that business indirectly in the next question. Check both received replies.
+Test the paid limit with a substitute transport before activation.
 
 ## Connecting customer businesses later
 

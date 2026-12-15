@@ -35,6 +35,7 @@ class WebhookSettings(BaseSettings):
 class Pilot(WebhookSettings):
     tenant_id: UUID = Field(validation_alias="INTERNAL_TEST_TENANT_ID")
     launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
+    concierge_since: int | None = Field(default=None, gt=0)
     access_token: SecretStr = Field(min_length=16)
     waba_id: MetaId
     phone_number_id: MetaId
@@ -95,9 +96,9 @@ def _remote_claims(url):
     return claim
 
 
-def _reply(lookup: Lookup, message: InboundText):
+def _reply(lookup: Lookup, message: InboundText, body: str = REPLY):
     try:
-        response = send_reply(lookup, message, REPLY)
+        response = send_reply(lookup, message, body)
         if response is None:
             log.warning("WhatsApp test stopped because the connection changed.")
             return
@@ -107,7 +108,7 @@ def _reply(lookup: Lookup, message: InboundText):
         receipt = response.json()["messages"][0]["id"]
         if isinstance(receipt, str) and receipt.startswith("wamid."):
             log.info("WhatsApp test accepted by Graph. Check delivery on the test phone.")
-            return
+            return True
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         pass
     log.warning("WhatsApp test delivery uncertain. Check the phone before another ping.")
@@ -123,7 +124,17 @@ def create_app():
     def lookup(phone: str):
         return (connection,) if phone == connection.route.phone_number_id else ()
 
-    return _build_app(cfg, lookup)
+    chat = None
+    if cfg.concierge_since:
+        from app.whatsapp_concierge import PilotChat, allowance
+        url = os.getenv("WHATSAPP_CLAIMS_URL")
+        if not url:
+            raise RuntimeError("WhatsApp Concierge requires the shared pilot store")
+        scope, _ = _keys(connection.route, "")
+        chat = PilotChat(connection.route, cfg.tester, cfg.concierge_since,
+                         allowance(url, scope, cfg.concierge_since))
+        chat.check()
+    return _build_app(cfg, lookup, chat)
 
 
 def hosted_app():
@@ -148,7 +159,7 @@ def _server(*, ready):
     return app
 
 
-def _build_app(cfg: WebhookSettings, lookup: Lookup):
+def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None):
     url = os.getenv("WHATSAPP_CLAIMS_URL")
     if url:
         claim = _remote_claims(url)
@@ -189,11 +200,15 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup):
         seen = set()
         for message in inbound_texts(payload, lookup):
             key = (message.route, message.message_id)
-            if (message.sender == cfg.tester and message.body.strip().casefold() == "ping"
+            ping = message.body.strip().casefold() == "ping"
+            if (message.sender == cfg.tester and (ping or (chat and chat.accepts(message)))
                     and -60 <= time.time() - message.timestamp <= 900 and key not in seen):
                 seen.add(key)
                 if await run_in_threadpool(claim, message.route, message.message_id):
-                    tasks.add_task(_reply, lookup, message)
+                    if ping:
+                        tasks.add_task(_reply, lookup, message)
+                    else:
+                        tasks.add_task(chat.respond, lookup, message, _reply)
         return PlainTextResponse("OK")
 
     return app
