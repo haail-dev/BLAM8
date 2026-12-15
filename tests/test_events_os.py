@@ -577,8 +577,8 @@ def test_events_industry_lingo_and_seeds_present():
 def test_events_is_a_managed_module_via_industry_meta():
     assert "events" in plans.MANAGED_MODULES
     assert plans.INDUSTRY_MODULE["events"] == "events"
-    assert plans.modules_for("professional", "events") == {"scheduling", "crm", "events"}
-    assert plans.modules_for("starter", "events") == {"scheduling", "crm"}   # Core = base only
+    assert plans.modules_for("professional", "events") == {"scheduling", "crm", "crm_sequences", "events"}
+    assert plans.modules_for("starter", "events") == {"scheduling", "crm", "crm_sequences"}   # Core = base only
 
 
 def test_managed_modules_match_operator_switchboard_with_events():
@@ -595,7 +595,7 @@ def test_apply_plan_modules_events_activates_no_keyerror(monkeypatch):
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: None)
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: None)
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "events"}
+    assert got == {"scheduling", "crm", "crm_sequences", "events"}
     assert states["events"] is True and states["scheduling"] is True
     assert states["tms"] is False and states["assets"] is False   # never another vertical's
 

@@ -2398,8 +2398,7 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
     else:
         can_propose = (f"{reply_kind}move_booking, {stay_kind}, {cancel_kind}, {block_kind}, {bulk_kind}, add_kb_entry, define_dependants, {dep_kind}, {renew_kind}, {invoice_kinds}, "
                        f"{quote_kinds} — "
-                       "CRM actions (deal stages, follow-ups, contacts) are part "
-                       "of the Pro plan; if asked, say so and add a 'billing' link")
+                       "CRM actions are unavailable on this account. Never infer a subscription tier.")
     if actions:
         rule1 = (
             "1. YOU NEVER EXECUTE proposed changes. Use action to PROPOSE one "
@@ -2766,11 +2765,8 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
                 "Interrupting speech never means cancelling a durable task.")
     if not full_qa:
         sections.append(
-            "PLAN LIMIT: this customer is on the Starter plan, so you only "
-            "have inbox and knowledge-base tools. If they ask about CRM "
-            "contacts, deals, the pipeline, follow-ups or diary bookings, say "
-            "those insights are part of the Pro plan and add a 'billing' link "
-            "— then still help with any inbox side of their question.")
+            "CRM access is unavailable in this session. Explain the limitation when relevant. "
+            "Never infer the plan. Continue with the tools available.")
     from app import owner_goals
     if goals_context := owner_goals.context(goals):
         sections.append(goals_context)
@@ -2811,7 +2807,7 @@ def build_business_prompt(*, business_name: str | None = None, today: str = "",
                 "and ask them to say it again — offering your best guess if there is an obvious one ('Did you "
                 "mean the record we were discussing?'). A marked message that is complete and clear is "
                 "answered normally.\n"
-                # update_contact is a Pro kind (allowed_kinds), so only a Pro prompt names it.
+                # Only name update_contact when the current permissions allow it.
                 + ("- HEARD AS A QUESTION, MEANT AS A NOTE. Speech-to-text turns 'write on X' or 'note on X' "
                    "into 'right on X' or a question ('Who wants…'). When a message names ONE customer and "
                    "states a fact only the owner could know about them (a preference, how they want to be "

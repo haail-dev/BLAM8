@@ -1222,18 +1222,6 @@
       "reason": 0
     },
     {
-      "path": "src/app/concierge_data.py",
-      "line": 415,
-      "kind": "string",
-      "fingerprint": "f77c0576587fb3d13d7437ac9ec9eac9f13b5fe326bc7da4a4203f1437e05664",
-      "scope": "tools_for",
-      "occurrence": 0,
-      "excerpt": "person may open. Starter still SEES no Pro tools at all (cleaner than a",
-      "owner": "U21",
-      "closure_step": "S4b",
-      "reason": 0
-    },
-    {
       "path": "src/app/concierge_reads.py",
       "line": 9,
       "kind": "string",
@@ -20615,9 +20603,9 @@
     },
     {
       "path": "src/app/main.py",
-      "line": 831,
+      "line": 840,
       "kind": "f-string",
-      "fingerprint": "606f60b8c1f2a1703834ba27d8ec4cb73c789473ad40ff7b4ab9ef3d563b1d89",
+      "fingerprint": "31bd2e1cf13138cc6ef567e1d4f3daed8098a1b5b63b0fac943e4abbd1dfabb5",
       "scope": "llms_txt",
       "occurrence": 0,
       "excerpt": "# BLAM8\n\n> BLAM8 is the inbox that books the job and fills the CRM, for UK small businesses. It reads every customer email, replies in the business's own voice ",
@@ -20677,7 +20665,7 @@
       "path": "src/app/platform_articles.json",
       "line": 47,
       "kind": "asset",
-      "fingerprint": "edda5f1ae908dad0d347d85a0e998842ffb7fba250d92f25354165571c76bac0",
+      "fingerprint": "de62df40032019759b823ca4af664494afe4ac41a78e5c13c3b9873a00de2473",
       "scope": "<module>",
       "occurrence": 0,
       "excerpt": "      \"For hauliers and distribution, Field OS · Transport models your branches and vehicles (pallet spaces and weight limits) and books each order onto a speci",

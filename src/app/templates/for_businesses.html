@@ -32,7 +32,7 @@
         {
           "@type": "Question",
           "name": "How much does BLAM8 cost?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Starter is {{ product_price('email') }}/month — AI-drafted replies in your voice, scheduling with calendar sync, quotes and invoices, on one mailbox with 300 emails a month. Pro is {{ product_price('starter') }}/month — adds the self-filling CRM (contacts, deals, promises, follow-up sequences), 750 emails a month, additional mailboxes at {{ product_value('addon.mailbox') }} each and priority support. Pro + Concierge is {{ product_price('concierge') }}/month — everything in Pro plus the Concierge, an assistant that knows your business and acts once you confirm, on the same allowance as Pro. Every account starts with a free 14-day trial of the full product — every feature open, the Concierge included, no card to start — and plans are monthly with no contract." }
+          "acceptedAnswer": { "@type": "Answer", "text": "Starter is {{ product_price('email') }}/month — AI-drafted replies in your voice, scheduling with calendar sync, quotes and invoices, plus a built-in CRM on one mailbox with 300 emails a month. Pro is {{ product_price('starter') }}/month — includes automated follow-up sequences, 750 emails a month, additional mailboxes at {{ product_value('addon.mailbox') }} each and priority support. Pro + Concierge is {{ product_price('concierge') }}/month — everything in Pro plus the Concierge, an assistant that knows your business and acts once you confirm, on the same allowance as Pro. Every account starts with a free 14-day trial of the full product — every feature open, the Concierge included, no card to start — and plans are monthly with no contract." }
         },
         {
           "@type": "Question",
@@ -112,8 +112,8 @@
     <div>
       <h2 class="text-3xl font-bold tracking-tight text-navy">Three plans, monthly, cancel anytime</h2>
       <ul class="mt-6 space-y-4 text-slate-600 leading-relaxed">
-        <li><span class="font-semibold text-navy">Starter, {{ product_price('email') }}/mo.</span> AI-drafted replies in your voice, scheduling with calendar sync, quotes and invoices. The CRM pre-fills quietly, ready to open on Pro. 1 mailbox, {{ product_value('allowance.email') }}.</li>
-        <li><span class="font-semibold text-navy">Pro, {{ product_price('starter') }}/mo.</span> Adds the self-filling CRM — contacts, deals, promises, follow-up sequences, customer-mood flags — plus {{ product_value('allowance.starter') }}, additional mailboxes at {{ product_value('addon.mailbox') }} each and priority support.</li>
+        <li><span class="font-semibold text-navy">Starter, {{ product_price('email') }}/mo.</span> AI-drafted replies in your voice, scheduling with calendar sync, quotes and invoices. The self-filling CRM is included. 1 mailbox, {{ product_value('allowance.email') }}.</li>
+        <li><span class="font-semibold text-navy">Pro, {{ product_price('starter') }}/mo.</span> Automated follow-up sequences, {{ product_value('allowance.starter') }}, additional mailboxes at {{ product_value('addon.mailbox') }} each and priority support.</li>
         <li><span class="font-semibold text-navy">Pro + Concierge, {{ product_price('concierge') }}/mo.</span> Everything in Pro, plus the Concierge — ask her anything about your business, by typing or by voice, and she drafts the card and acts once you confirm. Same allowance as Pro.</li>
       </ul>
       <p class="mt-4 text-slate-600 leading-relaxed"><span class="font-semibold text-navy">People, on every plan.</span> Your team, including people who never sign in. Choose what each person can see and do, see the app exactly as they do with "View as", and put one or several people on a job. No seat charges.</p>

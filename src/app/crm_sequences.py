@@ -2,7 +2,7 @@
 
 Sequence → ordered steps → per-contact enrollments, processed on the 15-min
 timer (src/app/jobs/process_sequences.py). This extends the single-touch gone-quiet
-nudge into multi-step outreach; it's in Core.
+nudge into multi-step outreach for Pro and above.
 
 A step's template_body is a BRIEF, not a literal email — send_email steps run it
 through the outbound composer (app/agent.compose_outbound) so the message comes out
@@ -79,7 +79,12 @@ def _build_ctx(tenant: dict, cfg: dict, contact: dict, deal: dict | None,
     }
 
 
-async def _do_send_email(tenant_id: str, cfg: dict, to: str, step: dict, ctx: dict) -> None:
+def _sequences_enabled(tenant_id: str) -> bool:
+    return {"crm", "crm_sequences"} <= db.active_modules(tenant_id)
+
+
+async def _do_send_email(tenant_id: str, cfg: dict, to: str, step: dict, ctx: dict,
+                         *, enrollment_id: str) -> bool:
     """Compose + queue (and maybe auto-send) one sequence email. Mirrors
     app/jobs/send_service_reminders._remind_one — outbound composer, pending draft
     unless the tenant is full-auto."""
@@ -95,12 +100,20 @@ async def _do_send_email(tenant_id: str, cfg: dict, to: str, step: dict, ctx: di
     db.log_agent_event(
         tenant_id, "sequence", f"Sequence nudge queued for {to}",
         direction="outbound", contact=to, subject=subject, email_log_id=log_id)
+    # Composing can outlast a plan change. Keep the draft and usage receipt,
+    # but never automatically send or advance a stopped enrolment.
+    if not _sequences_enabled(tenant_id):
+        return False
+    enrollment = db.crm_get_enrollment(enrollment_id, tenant_id)
+    if not enrollment or enrollment["status"] != "active":
+        return False
     if cfg.get("auto_send"):
         await mailbox.send_mail(tenant_id, to, subject, disclosure.wrap(cfg, result.text))
         db.mark_email_log_sent(log_id, tenant_id, via="auto", edited=False)
         db.log_agent_event(tenant_id, "sent", f"Sent the sequence nudge to {to} (auto)",
                            direction="outbound", contact=to, subject=subject,
                            email_log_id=log_id, detail={"via": "auto"})
+    return True
 
 
 def _side_effect_stage(step: dict) -> str | None:
@@ -117,12 +130,8 @@ async def _process_one(enr: dict) -> str:
     Returns an outcome tag for the run summary. Raises on unexpected failure —
     the caller isolates it so one bad enrollment never breaks the sweep."""
     tenant_id = enr["tenant_id"]
-    # CRM tier gate (docs/crm-vs-os-architecture.md §1, Julius 2026-07-24): a
-    # tenant who leaves the CRM tier (downgrade to £39, lapse) must stop paying —
-    # and stop SENDING — sequence steps. Exit rather than skip: a skipped-but-due
-    # enrollment would re-scan every sweep forever; on re-upgrade the tenant
-    # re-enrols from a reviewed sequence, never from a forgotten one.
-    if not db.module_active(tenant_id, "crm"):
+    # A Starter downgrade retains CRM access but removes automatic follow-ups.
+    if not _sequences_enabled(tenant_id):
         db.crm_exit_enrollment(enr["id"], tenant_id, reason="module_off")
         return "exited"
     seq = db.crm_get_sequence(enr["sequence_id"], tenant_id)
@@ -177,7 +186,8 @@ async def _process_one(enr: dict) -> str:
             return "outreach_held"
     elif action == "send_email":
         if to:
-            await _do_send_email(tenant_id, cfg, to, step, ctx)
+            if not await _do_send_email(tenant_id, cfg, to, step, ctx, enrollment_id=enr["id"]):
+                return "held"
     elif action == "update_stage":
         stage_id = _side_effect_stage(step)
         if enr.get("deal_id") and stage_id:

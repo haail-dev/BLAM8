@@ -876,9 +876,7 @@ def _crm_context(tenant_id: str, from_address: str | None, *,
     already on record and was blind to the dependants whose certificate expiry
     gates the booking.
 
-    CRM-tier gate (docs/crm-vs-os-architecture.md §1, Julius 2026-07-24): the
-    CRM unlocks at Core — a £39 email-tier tenant's draft carries no CRM
-    context (there'd be nothing meaningful to read: intel is gated below too).
+    Drafts use customer records when the CRM module is active.
 
     Best-effort throughout: each sub-block carries its own try/except, so a
     failure in any one leaves the draft exactly as it would otherwise be.
@@ -1803,13 +1801,7 @@ async def draft_for_email(
                             escalated=escalated, channel=channel)
         # CRM ingest (docs/architecture/CRM_design.md): fold the inbound into companies/contacts/
         # activities. Best-effort — the CRM must never cost a tenant their draft.
-        # Tier split (docs/crm-vs-os-architecture.md §1, Julius 2026-07-24): the
-        # zero-LLM ingest below runs for EVERY tenant (a few DB writes riding data
-        # we already log — so the CRM is pre-filled the day a £39 tenant upgrades),
-        # but the LLM passes (field extraction + deal/promise/sentiment intel) run
-        # only with the 'crm' module on: the email tier never pays CRM AI costs.
-        # Consequence: below Core there is no sentiment hold — escalation keywords
-        # (tenant_config, matched in agent.escalation_match) remain that tier's guard.
+        # Basic ingest runs independently of the CRM enrichment permission.
         sentiment_hot = False   # set by intel below; holds full-auto send
         try:
             ingested = crm.ingest_email_log_row(tenant_id, {

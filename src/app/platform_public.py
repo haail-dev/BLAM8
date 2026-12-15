@@ -58,7 +58,7 @@ def resolve_data(data):
 
 
 def pricing_copy():
-    labels={'scheduling':'scheduling','crm':'self-filling CRM','concierge':'Concierge with typed and live voice assistance'}
+    labels={'scheduling':'scheduling','crm':'self-filling CRM','crm_sequences':'automated follow-up sequences','concierge':'Concierge with typed and live voice assistance'}
     lines=[f'Pricing: a {settings.trial_days}-day free trial with no card to start, ending at '
            f'{settings.trial_days} days or {settings.trial_email_cap} handled emails. Trial access does not enable disabled or restricted features.']
     for p in plans.CATALOG:

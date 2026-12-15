@@ -152,7 +152,7 @@ def test_form_tells_the_user_double_billing_is_impossible(client):
 
 def test_crm_teaser_shows_for_a_non_crm_tenant(client):
     r = client.get("/app/invoices")
-    assert "Pick customers from your CRM" in r.text and "Pro" in r.text
+    assert "Pick customers from your CRM" in r.text and "CRM is included from Starter" in r.text
 
 
 def test_crm_teaser_hidden_once_the_crm_is_active(client, monkeypatch):

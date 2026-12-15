@@ -37,7 +37,7 @@
           var locked = !!document.querySelector('[data-tour="crm"][data-locked]');
           return "Every customer who emails gets a card here by itself" +
                  (plural ? ", with their " + plural + " on it" : "") +
-                 (locked ? ". It's already filling itself in from your inbox — unlock it on Pro to open the cards."
+                 (locked ? ". It's already filling itself in from your inbox — check CRM access to open the cards."
                          : ". Tap it any time to open your contacts.");
         } },
       // The diary rail along the bottom (Kris 2026-09-13: "a step 5 for the

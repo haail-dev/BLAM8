@@ -50,9 +50,8 @@ class _Result(SimpleNamespace):
 
 def _stub_common(monkeypatch, *, cfg=None):
     """Stub the reads every _process_one path touches."""
-    # CRM unlocks at Core (2026-07-24): the engine exits any enrollment whose
-    # tenant lost the module — these tests exercise an entitled tenant.
-    monkeypatch.setattr(seqmod.db, "module_active", lambda *a, **k: True)
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: {"crm", "crm_sequences"})
+    monkeypatch.setattr(db, "crm_get_enrollment", lambda *a, **k: {"status": "active"})
     monkeypatch.setattr(seqmod.db, "effective_config", lambda *a, **k: cfg or {"auto_send": False})
     monkeypatch.setattr(seqmod.db, "get_tenant", lambda *a, **k: {"name": "Koth"})
     monkeypatch.setattr(seqmod.db, "crm_get_contact",
@@ -111,7 +110,8 @@ def test_engine_advances_a_due_enrollment_and_composes(monkeypatch):
     assert calls["advance"][0]["next_action_at"]
 
 
-def test_engine_auto_send_tenant_sends(monkeypatch):
+@pytest.mark.parametrize("downgrade", [False, True])
+def test_engine_auto_send_tenant_sends(monkeypatch, downgrade):
     seq = {"id": "sq1", "status": "active", "name": "x"}
     steps = [{"id": "s1", "step_order": 0, "delay_days": 3, "action_type": "send_email",
               "exit_on_reply": False, "template_subject": "hi", "template_body": "b"}]
@@ -120,6 +120,8 @@ def test_engine_auto_send_tenant_sends(monkeypatch):
     monkeypatch.setattr(seqmod.db, "crm_list_steps", lambda *a, **k: steps)
 
     async def fake_compose(cfg, purpose, facts, **kwargs):
+        if downgrade:
+            monkeypatch.setattr(db, "active_modules", lambda *a, **k: {"crm"})
         return _Result(text="body", usage={}, model="m")
     monkeypatch.setattr(seqmod.agent, "compose_outbound", fake_compose)
     monkeypatch.setattr(seqmod.db, "insert_email_log", lambda *a, **k: ("log-1", True))
@@ -138,6 +140,9 @@ def test_engine_auto_send_tenant_sends(monkeypatch):
     enr = {"id": "e1", "tenant_id": "t1", "sequence_id": "sq1", "contact_id": "c1",
            "deal_id": None, "current_step": 0, "enrolled_at": "2026-06-01T00:00:00+00:00"}
     outcome = asyncio.run(seqmod._process_one(enr))
+    if downgrade:
+        assert outcome == "held" and not sent and not marked
+        return
     assert outcome == "completed"           # only step → completes after sending
     assert sent and sent[0][0] == "rob@x.co"
     assert marked and marked[0][1]["via"] == "auto"
@@ -227,13 +232,11 @@ def test_default_sequences_per_vertical():
 # ── routes ───────────────────────────────────────────────────────────────────
 
 @pytest.fixture
-def client():
-    from app import crm_routes
+def client(monkeypatch):
     app.dependency_overrides[require_onboarded] = lambda: TenantCtx(tenant_id="t1", client=None)
     app.dependency_overrides[require_csrf] = lambda: None
-    # CRM unlocks at Core (2026-07-24): these tests exercise an entitled tenant,
-    # so the router-level module gate is overridden like the auth deps above.
-    app.dependency_overrides[crm_routes._require_crm_module] = lambda: None
+    monkeypatch.setattr(seqmod.db, "active_modules", lambda *a, **k: {"crm", "crm_sequences"})
+    monkeypatch.setattr(seqmod.db, "visible_modules", seqmod.db.active_modules)
     yield TestClient(app)   # no `with`: startup events must not run
     app.dependency_overrides.clear()
 
@@ -241,7 +244,7 @@ def client():
 def _nav_stubs(monkeypatch):
     """The _ctx nav reads that every /app page hits."""
     monkeypatch.setattr(dashboard.db, "list_email_log", lambda *a, **k: [])
-    monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: {"crm"})   # CRM unlocks at Core (2026-07-24)
+    monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: {"crm", "crm_sequences"})
     monkeypatch.setattr(dashboard.db, "get_tenant", lambda *a, **k: {"name": "Koth"})
     monkeypatch.setattr(dashboard.db, "is_enterprise", lambda *a, **k: False)
 
@@ -345,3 +348,32 @@ def test_sequences_page_renders(client, monkeypatch):
     r = client.get("/app/crm/sequences")
     assert r.status_code == 200
     assert "Re-engage" in r.text and "Sequences" in r.text
+
+
+def test_starter_keeps_manual_tasks_but_cannot_manage_sequences(client, monkeypatch):
+    from app import plans
+
+    _nav_stubs(monkeypatch)
+    modules = plans.modules_for("email")
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: modules)
+    monkeypatch.setattr(db, "visible_modules", lambda *a, **k: modules)
+    monkeypatch.setattr(db, "crm_create_task", lambda tid, **kw: kw)
+    response = client.post("/api/crm/tasks", data={"title": "Call back"})
+    assert response.status_code == 200
+    assert response.json()["task"]["source"] == "manual"
+    assert client.get("/api/crm/sequences").status_code == 403
+    assert client.post("/api/crm/sequences", data={"name": "Check in"}).status_code == 403
+    assert client.post("/api/crm/sequences/s/enroll", data={"contact_id": "c"}).status_code == 403
+    assert client.post("/api/crm/enrollments/e/pause").status_code == 403
+    assert client.get("/app/crm/sequences", follow_redirects=False).status_code == 403
+
+
+def test_worker_exits_after_conversion_to_starter_before_composing(monkeypatch):
+    from app import plans
+
+    monkeypatch.setattr(db, "active_modules", lambda *a, **k: plans.modules_for("email"))
+    exits = []
+    monkeypatch.setattr(db, "crm_exit_enrollment", lambda eid, tid, reason: exits.append((eid, tid, reason)))
+    outcome = asyncio.run(seqmod._process_one({"id": "e", "tenant_id": "t"}))
+    assert outcome == "exited"
+    assert exits == [("e", "t", "module_off")]

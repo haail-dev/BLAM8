@@ -472,8 +472,7 @@ def _ctx(active: str, ctx: TenantCtx, **extra) -> dict:
             # Events OS (docs/os/events.md §8/§10) — the events-vertical add-on; its
             # /app/events board is the events tenant's home surface.
             "events_on": "events" in mods,
-            # CRM unlocks at Core (docs/crm-vs-os-architecture.md §1) — a module
-            # like scheduling since 2026-07-24; the email tier navigates without it.
+            "crm_sequences_on": {"crm", "crm_sequences"} <= ch["active_mods"],
             "crm_on": "crm" in mods,
             # The business Concierge (Pro + Concierge, 2026-09-25): without it
             # there is no person icon, no modal, no voice — App help is in search.
@@ -666,12 +665,7 @@ MODULES = (
      "blurb": "Bookings, slots and diary management — quote requests become scheduled jobs "
               "without the back-and-forth."},
     # The CRM is module-gated like scheduling. Tier ladder (Julius 2026-07-25):
-    # Starter £39 = email + scheduling; the CRM unlocks on Pro £99
-    # (plans.BASE_PLAN_MODULES). Below Pro the card is the TEASER: the zero-LLM
-    # ingest pre-fills the CRM for every tenant, so the locked card shows what
-    # it already knows (contact/company counts) — see a little, use nothing.
-    # It remains the sharpest single-line differentiator BLAM8 has.
-    {"id": "crm", "name": "CRM", "group": "core", "badge": "Pro", "href": "/app/crm",
+    {"id": "crm", "name": "CRM", "group": "core", "badge": "Starter", "href": "/app/crm",
      "blurb": "The CRM that fills itself in — contacts, companies and every conversation, "
               "auto-populated from your inbox. Nothing to type, ever."},
     # Invoicing was extracted from Field OS into a standalone core module (2026-07-26):
@@ -968,9 +962,8 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
 
     # CRM on Today (dashboard presence): one routing card with the shape of
     # the book — who the CRM knows, what's open in the pipeline — plus the
-    # gone-quiet nudge card when someone's overdue. Module-gated (the CRM
-    # unlocks at Core, docs/crm-vs-os-architecture.md §1) and best-effort: a
-    # CRM read failure hides the cards, never the dashboard.
+    # gone-quiet nudge card when someone's overdue. Only show these cards with CRM access.
+    # A failed CRM read must leave the rest of the dashboard available.
     try:
         cfg_row = f_cfg.result() or {}
     except Exception:                                   # noqa: BLE001
@@ -1336,7 +1329,7 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     brief = _todays_brief(ctx, f_notes, _mine)
     # Today's numbers gain a Concierge row (Kris 2026-09-25). With Pro +
     # Concierge: what she has waiting and has done today, a tap opens her.
-    # Without it: a locked row to the plans page, like the CRM on Starter —
+    # Without it: a locked row to the plans page, like a disabled CRM —
     # shown to whoever can change the plan.
     if f_cz is not None:
         concierge_card = f_cz.result()
@@ -1399,9 +1392,7 @@ def modules_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
 
     modules = [_card(m) for m in MODULES]
 
-    # CRM teaser (Julius 2026-07-25): the zero-LLM ingest pre-fills the CRM for
-    # EVERY tenant, so the locked card can show what it already knows — enough
-    # to want it, nothing usable.
+    # Disabled accounts can still have records from inbox processing.
     crm_teaser = None if ({"crm"} & (active | previewing)) else _crm_teaser(ctx)
 
     return templates.TemplateResponse(request, "app/modules.html", _ctx(
@@ -3105,7 +3096,7 @@ def invoices_generate(period_from: str = Form(...), period_to: str = Form(...),
         # concierge paths already do. Without this the BULK path — the main one —
         # orphaned every invoice it created, so client history and the assistant's
         # grounding both missed everything generated in bulk. Contacts pre-fill on
-        # every tier, so this works on Starter too; only *viewing* the CRM is Pro.
+        # every tier, so this works on Starter too; the CRM is included.
         email = (d.get("customer_email") or "").strip()
         contact = db.crm_contact_by_email(ctx.tenant_id, email,
                                           client=ctx.client) if email else None
@@ -6928,13 +6919,7 @@ def _crm_unlocked(ctx: TenantCtx) -> bool:
 
 
 def require_crm(ctx: TenantCtx = Depends(require_onboarded)) -> TenantCtx:
-    """CRM tier gate (docs/crm-vs-os-architecture.md §1, Julius 2026-07-24): the
-    CRM unlocks at Core (£99) as the 'crm' module, bundled by
-    plans.BASE_PLAN_MODULES from starter up. Visible counts preview too, matching
-    every other module surface; the pipeline's LLM passes gate separately on
-    module_active. A locked account is sent to the CRM's front door, which
-    shows the lock (Kris 2026-09-13: "when someone has used the trial and gone
-    for Starter, the CRM should be locked" — a door, not a 404)."""
+    """Keep legacy and disabled accounts behind the CRM door."""
     if not _crm_unlocked(ctx):
         raise HTTPException(status_code=303, headers={"Location": "/app/crm"})
     return ctx
@@ -7031,13 +7016,10 @@ def crm_contacts_page(request: Request, q: str = "", sort: str = "",
                       ctx: TenantCtx = Depends(require_onboarded)):
     """The CRM's front door: everyone BLAM8 has met, newest activity first —
     auto-populated from email_log, never typed in. Locked on a plan without
-    the CRM: the same door, showing what is behind it and the way to Pro."""
+    the CRM: the same door, showing what is behind it and the available plans."""
     if not _crm_unlocked(ctx):
-        from app import plans as _plans
         return templates.TemplateResponse(request, "app/crm_locked.html", _ctx(
-            "crm_locked", ctx, crm_teaser=_crm_teaser(ctx),
-            unlock_plan=_plans.plan_name("starter") or "Pro",
-            unlock_price=_plans.plan_price_gbp("starter")))
+            "crm_locked", ctx, crm_teaser=_crm_teaser(ctx)))
     # Ignored senders are not contacts (Kris 2026-09-01). Telling the agent to
     # ignore someone is the operator saying "this is not a customer" — and on the
     # BLAM8 tenant that was already 7 of 11 rows: Cloudflare, Perplexity,
@@ -7308,16 +7290,18 @@ def crm_contact_page(request: Request, contact_id: str,
     except Exception:
         dep_groups, dep_instances, dep_suggestions = [], [], []
     # Phase 4b: this contact's sequence enrollments (best-effort — never 500 the page).
-    try:
-        enrollments = db.crm_list_enrollments(ctx.tenant_id, contact_id=contact_id,
-                                              client=ctx.client)
-        seq_names = {s["id"]: s.get("name")
-                     for s in db.crm_list_sequences(ctx.tenant_id, include_archived=True,
-                                                    client=ctx.client)}
-        for e in enrollments:
-            e["sequence_name"] = seq_names.get(e.get("sequence_id"))
-    except Exception:
-        enrollments = []
+    enrollments = []
+    if {"crm", "crm_sequences"} <= db.active_modules(ctx.tenant_id, client=ctx.client):
+        try:
+            enrollments = db.crm_list_enrollments(ctx.tenant_id, contact_id=contact_id,
+                                                  client=ctx.client)
+            seq_names = {s["id"]: s.get("name")
+                         for s in db.crm_list_sequences(ctx.tenant_id, include_archived=True,
+                                                        client=ctx.client)}
+            for e in enrollments:
+                e["sequence_name"] = seq_names.get(e.get("sequence_id"))
+        except Exception:
+            enrollments = []
     # Documents on the record (src/app/documents.py): the files kept from their
     # emails and uploads; the checklist's document-type labels they can be
     # filed as; their bookings and dependants they can be pinned to.
@@ -7927,6 +7911,8 @@ def crm_tasks_page(request: Request, status: str = "open",
 @router.get("/crm/sequences")
 def crm_sequences_page(request: Request, ctx: TenantCtx = Depends(require_crm)):
     """Phase 4b §19.3: sequence list + builder."""
+    if not {"crm", "crm_sequences"} <= db.active_modules(ctx.tenant_id, client=ctx.client):
+        raise HTTPException(status_code=403, detail="Automated follow-up sequences require Pro or above.")
     sequences = db.crm_list_sequences(ctx.tenant_id, client=ctx.client)
     for seq in sequences:
         seq["steps"] = db.crm_list_steps(seq["id"], ctx.tenant_id, client=ctx.client)

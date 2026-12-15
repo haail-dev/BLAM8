@@ -6560,3 +6560,48 @@ begin
 end $$;
 revoke all on function public.save_onboarding_voice(uuid,jsonb,jsonb,text[]) from public,anon,authenticated;
 grant execute on function public.save_onboarding_voice(uuid,jsonb,jsonb,text[]) to service_role;
+
+-- Sequence access also applies to direct tenant database requests.
+-- Restrictive policies compose with the existing tenant isolation policies.
+drop policy if exists sequence_grant_insert on subscriptions;
+create policy sequence_grant_insert on subscriptions as restrictive for insert
+  with check (module <> 'crm_sequences');
+drop policy if exists sequence_grant_update on subscriptions;
+create policy sequence_grant_update on subscriptions as restrictive for update
+  using (module <> 'crm_sequences') with check (module <> 'crm_sequences');
+drop policy if exists sequence_grant_delete on subscriptions;
+create policy sequence_grant_delete on subscriptions as restrictive for delete
+  using (module <> 'crm_sequences');
+
+do $$
+declare target text;
+begin
+  foreach target in array array['crm_sequences','crm_sequence_steps','crm_sequence_enrollments']
+  loop
+    execute format('drop policy if exists sequence_access on %I', target);
+    execute format($policy$
+      create policy sequence_access on %I as restrictive for all using (
+        tenant_id in (
+          select s.tenant_id from subscriptions s
+          where s.status = 'active' and s.module in ('crm','crm_sequences')
+          group by s.tenant_id having count(distinct s.module) = 2
+        )
+      )
+    $policy$, target);
+  end loop;
+end $$;
+
+-- End scheduled work in the same transaction as a downgrade. A later upgrade
+-- must never resume old campaigns. Billing and operator writes use service role.
+create or replace function end_disabled_sequences() returns trigger
+language plpgsql set search_path = public, pg_temp as $$
+begin
+  update crm_sequence_enrollments
+     set status = 'exited', exit_reason = 'module_off', exited_at = now()
+   where tenant_id = old.tenant_id and status = 'active';
+  return null;
+end $$;
+drop trigger if exists end_disabled_sequences on subscriptions;
+create trigger end_disabled_sequences after update of status on subscriptions
+  for each row when (old.module = 'crm_sequences' and old.status = 'active' and new.status <> 'active')
+  execute function end_disabled_sequences();

@@ -7,10 +7,7 @@ the server session plus the caller's RLS-bound client — belt (explicit tenant_
 filter in every db helper) and braces (RLS on every table). There is no write
 path anywhere in this module.
 
-Tier gating: the CRM/diary/follow-up tools are the Pro unlock (the 'crm' module
-— the same boundary as the CRM pages themselves). On Starter the executor
-returns a `locked` payload instead of data, and the engine's prompt tells the
-model to relay the upgrade route honestly.
+CRM tools require the CRM module and the relevant staff permissions.
 
 Caps: results per tool call are capped at MAX_ROWS (context overflow guard);
 the engine caps calls per question (runaway-loop guard). Bodies are snipped —
@@ -29,7 +26,7 @@ log = logging.getLogger(__name__)
 MAX_ROWS = 50          # hard ceiling per tool call, whatever the model asks for
 SNIPPET_CHARS = 400    # email-body / KB-chunk excerpt length
 
-# The Pro unlock: these tools exist only when the 'crm' module is visible —
+# These tools exist only when the 'crm' module is visible —
 # exactly the boundary the CRM pages gate on (db.visible_modules).
 # What a tool says when the asker's door is shut. Phrased so the model relays
 # a fact about permissions rather than inventing an outage.
@@ -50,10 +47,7 @@ PRO_TOOLS = frozenset((
     "get_contact_record", "list_dormant_contacts",
 ))
 
-LOCKED = {"locked": True,
-          "message": "CRM, pipeline, follow-up and diary queries are part of the "
-                     "Pro plan. The customer can upgrade on the Plans & billing "
-                     "page — answer inbox and knowledge questions as normal."}
+LOCKED = {"locked": True, "message": "CRM access is unavailable in this session."}
 
 # ── The catalogue (Anthropic tool definitions) ───────────────────────────────
 TOOLS = [
@@ -458,11 +452,10 @@ def tool_door(name: str) -> str | None:
 
 
 def tools_for(full_qa: bool, member: dict | None = None) -> list[dict]:
-    """The catalogue this tenant's tier may call, narrowed to the doors THIS
-    person may open. Starter still SEES no Pro tools at all (cleaner than a
-    refusal loop); the engine prompt explains the upgrade. `member` None is an
-    account that predates People — its single user owns it, so nothing is
-    narrowed."""
+    """Filter tools by CRM access and staff permissions.
+
+    Accounts predating People have a single owner and no member record.
+    """
     out = TOOLS if full_qa else [t for t in TOOLS if t["name"] not in PRO_TOOLS]
     if member is None:
         return out

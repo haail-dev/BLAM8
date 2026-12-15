@@ -3886,17 +3886,8 @@ def ensure_tenant_for_user(user_id: str, company_name: str | None,
             "email": (email or "").strip().lower() or None, "active": True})
     except Exception:
         log.warning("owner team row failed (tenant=%s)", tenant_id, exc_info=True)
-    # Full-product trial (Julius, 2026-07-31): a brand-new tenant gets the Pro
-    # module set (scheduling + CRM) from day one — the trial's job is to show
-    # the aha-moments, not an email-only slice, and the LLM cost is already
-    # bounded by TRIAL_EMAIL_CAP (+ the concierge trial cap). 'starter' is the
-    # plan KEY for the Pro tier (legacy naming); it is not an industry tier, so
-    # no vertical OS ever leaks into a trial. When a real subscription lands,
-    # billing → apply_plan_modules reconciles these rows to the purchased tier
-    # (a Starter £39 purchase correctly strips the CRM back off). Best-effort:
-    # a seeding failure must never block sign-in.
-    # Since 2026-09-25 the trial is Pro + Concierge ('concierge'): the
-    # Concierge is its own tier now, and the trial shows everything.
+    # The full trial includes sequences and Concierge. Conversion to Starter
+    # keeps CRM records available and removes those two permissions.
     try:
         apply_plan_modules(tenant_id, "concierge")
     except Exception:

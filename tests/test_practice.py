@@ -252,8 +252,8 @@ def test_practice_is_a_managed_module_via_industry_meta():
     assert "practice" in plans.MANAGED_MODULES
     assert plans.INDUSTRY_MODULE["dentist"] == "practice"
     # a dental tenant on the +industry tier gets scheduling + practice (its OWN module)
-    assert plans.modules_for("professional", "dentist") == {"scheduling", "crm", "practice"}
-    assert plans.modules_for("starter", "dentist") == {"scheduling", "crm"}     # Core = base only
+    assert plans.modules_for("professional", "dentist") == {"scheduling", "crm", "crm_sequences", "practice"}
+    assert plans.modules_for("starter", "dentist") == {"scheduling", "crm", "crm_sequences"}     # Core = base only
 
 
 def test_managed_modules_match_operator_switchboard_with_practice():
@@ -269,7 +269,7 @@ def test_apply_plan_modules_dentist_activates_practice_no_keyerror(monkeypatch):
     monkeypatch.setattr(db, "seed_tms_defaults", lambda t: None)
     monkeypatch.setattr(db, "seed_fsm_defaults", lambda t: None)
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "practice"}
+    assert got == {"scheduling", "crm", "crm_sequences", "practice"}
     assert states["practice"] is True and states["scheduling"] is True
     assert states["tms"] is False and states["fsm"] is False   # never another vertical's module
 

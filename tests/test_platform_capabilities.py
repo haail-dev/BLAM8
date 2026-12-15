@@ -42,7 +42,7 @@ def test_closed_doors_and_inactive_member_never_gain_discovery_access():
 
 def test_discovery_has_no_business_type_input_and_uses_public_plan_entitlements():
     result=product.catalogue(product.Context())
-    assert states()['crm']['plans']==['starter','concierge']
+    assert states()['crm']['plans']==['email','starter','concierge']
     assert states()['owner.assistant']['plans']==['concierge']
     assert len(result['definition_version'])==64
     assert set(product.Context.__dataclass_fields__)=={'active','preview','member'}

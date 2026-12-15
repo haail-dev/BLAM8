@@ -250,8 +250,8 @@ def test_assets_is_a_managed_module_via_industry_meta():
     assert "assets" in plans.MANAGED_MODULES
     assert plans.INDUSTRY_MODULE["lettings"] == "assets"
     # a lettings tenant on the +industry tier gets scheduling + assets (its OWN module)
-    assert plans.modules_for("professional", "lettings") == {"scheduling", "crm", "assets"}
-    assert plans.modules_for("starter", "lettings") == {"scheduling", "crm"}   # Core = base only
+    assert plans.modules_for("professional", "lettings") == {"scheduling", "crm", "crm_sequences", "assets"}
+    assert plans.modules_for("starter", "lettings") == {"scheduling", "crm", "crm_sequences"}   # Core = base only
 
 
 def test_managed_modules_match_operator_switchboard_with_assets():
@@ -269,7 +269,7 @@ def test_apply_plan_modules_lettings_activates_assets_no_keyerror(monkeypatch):
     seeded = {}
     monkeypatch.setattr(db, "seed_assets_defaults", lambda t: seeded.setdefault("t", t))
     got = db.apply_plan_modules("T", "professional")
-    assert got == {"scheduling", "crm", "assets"}
+    assert got == {"scheduling", "crm", "crm_sequences", "assets"}
     assert states["assets"] is True and states["scheduling"] is True
     assert states["tms"] is False and states["storefront"] is False   # never another vertical's
     assert seeded["t"] == "T"                                 # activation seeded example units

@@ -117,13 +117,18 @@ def test_the_settings_rows_left_the_dropdown(target):
             "%s still lists %s" % (os.path.basename(p), target)
 
 
-def test_navigation_stayed(client, monkeypatch):
+@pytest.mark.parametrize("sequences", [False, True])
+def test_navigation_stayed(client, monkeypatch, sequences):
     """The rows that move people between pages are not settings, and several of
     them have no link anywhere else in the app."""
+    from app import dashboard
     CrmEnv(monkeypatch)
+    if sequences:
+        monkeypatch.setattr(dashboard.db, "active_modules", lambda *a, **k: {"crm", "crm_sequences"})
     html = client.get("/app/crm").text
+    assert ('href="/app/crm/sequences"' in html) is sequences
     for target in ("/app/crm/companies", "/app/crm/pipeline", "/app/crm/tasks",
-                   "/app/crm/sequences", "/app/crm/reports"):
+                   "/app/crm/reports"):
         assert 'href="%s"' % target in html, "%s lost its only route" % target
 
 

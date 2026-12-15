@@ -58,7 +58,7 @@ def test_locked_crm_card_teases_with_real_counts(client, monkeypatch):
     html = client.get("/app/modules").text
     assert "Already filling itself in from your inbox" in html
     assert "12 contacts" in html and "3 companies" in html
-    assert "unlock on Pro" in html
+    assert "check CRM access" in html
 
 
 def test_no_teaser_when_crm_is_active_or_book_is_empty(client, monkeypatch):

@@ -14,19 +14,13 @@ from app.config import settings
 # monthly allowance, `summary`/`features` the marketing copy. No price ids here —
 # `billing_plans()` attaches those. `key` ties a row to its Stripe price-id env.
 #
-# Tier ladder (Julius, 2026-07-25 — supersedes the 07-24 "full loop on both
-# tiers" collapse): Starter £39 = email + scheduling; Pro £99 adds the
-# self-filling CRM. The CRM still PRE-FILLS for every tenant (zero-LLM ingest,
-# src/app/pipeline.py) — below Pro it's the upgrade teaser, visible as counts on the
-# locked modules card but not openable. The keys keep their historical names
-# ('email' = Starter £39, 'starter' = Pro £99) because Stripe price ids, live
-# tenants.plan values and the entitlement map all reference them; only display
-# copy and bundles changed. `public: False` rows are PARKED, not deleted:
+# Keep historical keys for billing and existing tenants. The email key sells
+# Starter and the starter key sells Pro. `public: False` rows are PARKED, not deleted:
 # professional (Core + OS) and enterprise stay valid for legacy/operator-set
 # subscriptions and may return, but no public surface sells them.
 CATALOG = [
     {"key": "email", "name": "Starter", "price": "£39", "per": "per month",
-     "summary": "Replies & booking, for one-person businesses", "emails": "300 emails/month",
+     "summary": "Email, booking and a built-in CRM", "emails": "300 emails/month",
      "included_mailboxes": 1, "public": True, "highlight": True,
      "features": ["AI-drafted replies in your voice",
                   "Knowledge base — your prices, policies, FAQs",
@@ -34,16 +28,16 @@ CATALOG = [
                   "Booking details gathered & pinned",
                   "Scheduling & capacity diary",
                   "Calendar sync — Outlook & Google",
+                  "Built-in CRM that records contacts, companies, deals and promises",
+                  "Customer mood flags and manual follow-up tasks",
                   "Draft-only by default"]},
     {"key": "starter", "name": "Pro", "price": "£99", "per": "per month",
-     "summary": "The full loop — replies, booking and the self-filling CRM",
+     "summary": "More email capacity and automated follow-ups",
      "emails": "750 emails/month",
      "included_mailboxes": 1, "public": True,
      "features": ["Everything in Starter",
-                  "Self-filling CRM: contacts, deals, promises",
-                  "Follow-up sequences & customer-mood flags",
+                  "Automated follow-up sequences",
                   "Higher email volume — 750 emails/month",
-                  "Additional mailboxes available; see the current add-on price and allowance",
                   "Priority support"]},
     # Pro + Concierge (Kris 2026-09-25): Pro plus the business Concierge — her
     # chat, cards and live voice. Below it there is no Concierge at all (App
@@ -237,25 +231,16 @@ def os_module_price_gbp(industry: str | None) -> int:
 
 
 # ── Plan-bundled module entitlement (industry-aware) ─────────────────────────
-# Email is the always-on base. Scheduling and the self-filling CRM come with
-# EVERY paid tier — the loop (reply → book → CRM) is the product, and it is
-# identical on both public tiers; Pro differs by volume, mailboxes and support
-# only (Julius's landing overhaul, 2026-07-24 — this deliberately supersedes
-# the same-day "CRM unlocks at Core" rule in docs/crm-vs-os-architecture.md §1;
-# see docs/archive/2026-07/landing-overhaul-2026-07-24.md). The INDUSTRY module is custom-built
-# PER VERTICAL — Logistics' is TMS; other verticals get their own as they're
-# built — and the tenant's own one is unlocked on the "+ industry" tiers (all
-# parked from public sale). So a paid plan gives base modules by tier PLUS the
-# tenant's industry module (never another vertical's). Keys match
-# price_to_plan() / tenants.plan. Billing reconciles a tenant's modules to this
-# when a subscription goes active (app/db.apply_plan_modules).
+# Trial sign-up uses the Concierge bundle. Legacy paid plans retain sequences.
+# Keep the CRM and sequence permissions independent on subscription changes.
+_PRO_MODULES = {"scheduling", "crm", "crm_sequences"}
 BASE_PLAN_MODULES: dict[str, set[str]] = {
-    "email":        {"scheduling"},          # Starter £39 — email + scheduling
-    "starter":      {"scheduling", "crm"},   # Pro £99 — the CRM unlocks here
-    "concierge":    {"scheduling", "crm", "concierge"},   # Pro + Concierge £249
-    "professional": {"scheduling", "crm"},
-    "scale":        {"scheduling", "crm"},
-    "enterprise":   {"scheduling", "crm"},
+    "email": {"scheduling", "crm"},
+    "starter": set(_PRO_MODULES),
+    "concierge": _PRO_MODULES | {"concierge"},
+    "professional": set(_PRO_MODULES),
+    "scale": set(_PRO_MODULES),
+    "enterprise": set(_PRO_MODULES),
 }
 
 # Each vertical's custom industry module: display metadata + the switchboard key.
@@ -452,7 +437,7 @@ def industry_module_meta(industry: str | None) -> dict:
 INDUSTRY_TIERS = ("professional", "scale", "enterprise")
 
 # Every switchboard module the entitlement manages = base + all industry modules.
-MANAGED_MODULES = ("scheduling", "crm", "concierge") + tuple(dict.fromkeys(INDUSTRY_MODULE.values()))
+MANAGED_MODULES = ("scheduling", "crm_sequences", "crm", "concierge") + tuple(dict.fromkeys(INDUSTRY_MODULE.values()))
 
 
 def modules_for(plan_name: str | None, industry: str | None = None) -> set[str]:

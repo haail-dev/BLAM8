@@ -23,6 +23,20 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    'src/app/crm_routes.py': 'crm',
+    'src/app/crm_sequences.py': 'crm',
+    'src/app/templates/app/crm_locked.html': 'crm',
+    'src/app/templates/app/home.html': 'crm',
+    'src/app/static/tour.js': 'crm',
+    'src/app/templates/app/invoices.html': 'money',
+    'src/app/templates/billing/plans.html': 'billing',
+    'src/app/templates/security.html': 'billing',
+    'db/migrations/20261210_starter_crm.sql': 'crm',
+    'docs/starter-crm-rollout.md': 'crm',
+    'tests/test_starter_crm_database.py': 'crm',
+    'tests/test_crm_gating.py': 'crm',
+    'tests/test_crm_sequences.py': 'crm',
+    'tests/test_plan_modules.py': 'billing',
     'src/app/jobs/ready_reminders.py': 'extensions',
     'tests/test_stock_settlement_database.py': 'extensions',
     'db/migrations/20261204_stock_settlement.sql': 'extensions',

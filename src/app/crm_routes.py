@@ -17,10 +17,7 @@ from app.security import require_csrf
 
 
 def _require_crm_module(ctx: TenantCtx = Depends(require_onboarded)) -> None:
-    """CRM tier gate (docs/crm-vs-os-architecture.md §1, Julius 2026-07-24): the
-    whole CRM API unlocks at Core (£99) via the 'crm' module row — router-level,
-    so every endpoint (present and future) inherits it. FastAPI caches the
-    require_onboarded sub-dependency, so per-route ctx params cost nothing extra."""
+    """Preserve module and People permissions on every CRM endpoint."""
     if "crm" not in db.visible_modules(ctx.tenant_id, client=ctx.client):
         raise HTTPException(status_code=404, detail="The CRM is not active for this account")
 
@@ -254,6 +251,14 @@ def complete_task(task_id: str, ctx: TenantCtx = Depends(require_onboarded)):
 
 # ── Phase 4b: Sequences (§19.3) ─────────────────────────────────────────────
 
+def _require_sequences(ctx: TenantCtx = Depends(require_onboarded)) -> None:
+    if not {"crm", "crm_sequences"} <= db.active_modules(ctx.tenant_id, client=ctx.client):
+        raise HTTPException(status_code=403, detail="Automated follow-up sequences require Pro or above.")
+
+
+sequence_router = APIRouter(dependencies=[Depends(_require_sequences)])
+
+
 def _require_sequence(sequence_id: str, ctx: TenantCtx) -> dict:
     seq = db.crm_get_sequence(sequence_id, ctx.tenant_id, client=ctx.client)
     if seq is None:
@@ -261,19 +266,19 @@ def _require_sequence(sequence_id: str, ctx: TenantCtx) -> dict:
     return seq
 
 
-@router.get("/sequences")
+@sequence_router.get("/sequences")
 def list_sequences(ctx: TenantCtx = Depends(require_onboarded)):
     return {"sequences": db.crm_list_sequences(ctx.tenant_id, client=ctx.client)}
 
 
-@router.get("/sequences/{sequence_id}")
+@sequence_router.get("/sequences/{sequence_id}")
 def get_sequence(sequence_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     seq = _require_sequence(sequence_id, ctx)
     return {"sequence": seq,
             "steps": db.crm_list_steps(sequence_id, ctx.tenant_id, client=ctx.client)}
 
 
-@router.post("/sequences", dependencies=[Depends(require_csrf)])
+@sequence_router.post("/sequences", dependencies=[Depends(require_csrf)])
 def create_sequence(name: str = Form(...), description: str = Form(""),
                     trigger_type: str = Form("manual"),
                     ctx: TenantCtx = Depends(require_onboarded)):
@@ -292,7 +297,7 @@ def create_sequence(name: str = Form(...), description: str = Form(""),
     return {"sequence": seq}
 
 
-@router.patch("/sequences/{sequence_id}", dependencies=[Depends(require_csrf)])
+@sequence_router.patch("/sequences/{sequence_id}", dependencies=[Depends(require_csrf)])
 def update_sequence(sequence_id: str, name: Optional[str] = Form(None),
                     description: Optional[str] = Form(None),
                     trigger_type: Optional[str] = Form(None),
@@ -321,7 +326,7 @@ def update_sequence(sequence_id: str, name: Optional[str] = Form(None),
     return {"ok": True}
 
 
-@router.delete("/sequences/{sequence_id}", dependencies=[Depends(require_csrf)])
+@sequence_router.delete("/sequences/{sequence_id}", dependencies=[Depends(require_csrf)])
 def archive_sequence(sequence_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     """Soft-delete: archive the sequence (status='archived')."""
     _require_sequence(sequence_id, ctx)
@@ -330,13 +335,13 @@ def archive_sequence(sequence_id: str, ctx: TenantCtx = Depends(require_onboarde
     return {"ok": True}
 
 
-@router.get("/sequences/{sequence_id}/steps")
+@sequence_router.get("/sequences/{sequence_id}/steps")
 def list_steps(sequence_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     _require_sequence(sequence_id, ctx)
     return {"steps": db.crm_list_steps(sequence_id, ctx.tenant_id, client=ctx.client)}
 
 
-@router.post("/sequences/{sequence_id}/steps", dependencies=[Depends(require_csrf)])
+@sequence_router.post("/sequences/{sequence_id}/steps", dependencies=[Depends(require_csrf)])
 def add_step(sequence_id: str, delay_days: int = Form(3),
              action_type: str = Form("send_email"),
              template_subject: str = Form(""), template_body: str = Form(""),
@@ -360,7 +365,7 @@ def add_step(sequence_id: str, delay_days: int = Form(3),
     return {"step": step}
 
 
-@router.patch("/sequences/{sequence_id}/steps/{step_id}",
+@sequence_router.patch("/sequences/{sequence_id}/steps/{step_id}",
               dependencies=[Depends(require_csrf)])
 def update_step(sequence_id: str, step_id: str, delay_days: Optional[int] = Form(None),
                 action_type: Optional[str] = Form(None),
@@ -391,7 +396,7 @@ def update_step(sequence_id: str, step_id: str, delay_days: Optional[int] = Form
     return {"ok": True}
 
 
-@router.delete("/sequences/{sequence_id}/steps/{step_id}",
+@sequence_router.delete("/sequences/{sequence_id}/steps/{step_id}",
                dependencies=[Depends(require_csrf)])
 def delete_step(sequence_id: str, step_id: str,
                 ctx: TenantCtx = Depends(require_onboarded)):
@@ -400,7 +405,7 @@ def delete_step(sequence_id: str, step_id: str,
     return {"ok": True}
 
 
-@router.post("/sequences/{sequence_id}/enroll", dependencies=[Depends(require_csrf)])
+@sequence_router.post("/sequences/{sequence_id}/enroll", dependencies=[Depends(require_csrf)])
 def enroll(sequence_id: str, contact_id: str = Form(...),
            deal_id: Optional[str] = Form(None),
            ctx: TenantCtx = Depends(require_onboarded)):
@@ -414,14 +419,14 @@ def enroll(sequence_id: str, contact_id: str = Form(...),
     return {"enrollment": enrollment}
 
 
-@router.get("/sequences/{sequence_id}/enrollments")
+@sequence_router.get("/sequences/{sequence_id}/enrollments")
 def list_enrollments(sequence_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     _require_sequence(sequence_id, ctx)
     return {"enrollments": db.crm_list_enrollments(ctx.tenant_id, sequence_id=sequence_id,
                                                    client=ctx.client)}
 
 
-@router.post("/enrollments/{enrollment_id}/pause", dependencies=[Depends(require_csrf)])
+@sequence_router.post("/enrollments/{enrollment_id}/pause", dependencies=[Depends(require_csrf)])
 def pause_enrollment(enrollment_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     if db.crm_get_enrollment(enrollment_id, ctx.tenant_id, client=ctx.client) is None:
         raise HTTPException(status_code=404, detail="Enrollment not found")
@@ -429,9 +434,12 @@ def pause_enrollment(enrollment_id: str, ctx: TenantCtx = Depends(require_onboar
     return {"ok": True}
 
 
-@router.post("/enrollments/{enrollment_id}/exit", dependencies=[Depends(require_csrf)])
+@sequence_router.post("/enrollments/{enrollment_id}/exit", dependencies=[Depends(require_csrf)])
 def exit_enrollment(enrollment_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     if db.crm_get_enrollment(enrollment_id, ctx.tenant_id, client=ctx.client) is None:
         raise HTTPException(status_code=404, detail="Enrollment not found")
     db.crm_set_enrollment_status(enrollment_id, ctx.tenant_id, "exited", client=ctx.client)
     return {"ok": True}
+
+
+router.include_router(sequence_router)
