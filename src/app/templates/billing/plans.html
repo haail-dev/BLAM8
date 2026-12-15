@@ -14,6 +14,7 @@
   </div>
   {% endif %}
 
+{% if not launch_schema %}
   {% if os_requested %}
   <div class="mt-8 rounded-xl border border-brand/30 bg-brand-50/50 px-5 py-4 text-sm text-navy">
     <strong>Founding access requested.</strong> We review every founding partner personally — you'll hear from us shortly, usually within a day. Everything on your current plan keeps working in the meantime.
@@ -23,6 +24,7 @@
     Core + your OS is founding-partner access right now — request access below and we'll be in touch.
   </div>
   {% endif %}
+{% endif %}
 
   {% if concierge_upsell %}
   <div class="mt-8 rounded-xl border border-brand/30 bg-brand-50/50 px-5 py-4 text-sm text-navy" data-concierge-upsell>

@@ -57,7 +57,7 @@ def plans_page(request: Request, ctx: TenantCtx = Depends(require_tenant)):
     os_granted = _os_access_granted(tenant)
     # The founding-partner look-inside: this tenant's industry OS, if built,
     # can be opened in preview (dashboard's POST /app/os/preview).
-    industry_os = plans.INDUSTRY_MODULE.get((tenant.get("industry") or "").lower())
+    industry_os = None if settings.launch_schema else plans.INDUSTRY_MODULE.get((tenant.get("industry") or "").lower())
     os_previewing = bool(industry_os and industry_os
                          in db.preview_modules(ctx.tenant_id, client=ctx.client))
     # Trial truth for the banner — the SAME state machine the /app gate runs
@@ -80,7 +80,7 @@ def plans_page(request: Request, ctx: TenantCtx = Depends(require_tenant)):
                                                "professional", "scale", "enterprise"},
         # Founding-partner gate state for the "Core + your OS" card.
         "os_access_granted": os_granted,
-        "os_request_pending": (None if os_granted
+        "os_request_pending": (None if os_granted or settings.launch_schema
                                else db.tenant_pending_os_request(ctx.tenant_id)),
         "os_requested": request.query_params.get("os_requested"),
         # Sent here from /app/concierge by a plan without the Concierge
@@ -151,6 +151,9 @@ def start_checkout(request: Request, price_id: str = Form(...),
         settings.stripe_scale_price_id,
         settings.stripe_enterprise_price_id,
     } - {""}
+    if settings.launch_schema:
+        valid_ids &= {settings.stripe_email_price_id, settings.stripe_starter_price_id,
+                      settings.stripe_concierge_price_id}
     if price_id not in valid_ids:
         raise HTTPException(status_code=400, detail="Unknown plan")
 

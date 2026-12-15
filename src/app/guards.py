@@ -22,6 +22,8 @@ _NO = "You don't have permission to do that. Ask whoever runs this account."
 
 def internal_tools_available(tenant_id: str | None) -> bool:
     """Deployment-owned tenant gate; never infer access from a business name or role."""
+    if settings.launch_schema:
+        return False
     allowed = settings.internal_test_tenant_id.strip()
     return bool(allowed and tenant_id and str(tenant_id) == allowed)
 

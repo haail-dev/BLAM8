@@ -41,6 +41,25 @@ def entries():
     return deepcopy(_ENTRIES)
 
 
+# New capabilities stay out of product answers until their release is reviewed.
+LAUNCH_CAPABILITIES = frozenset({
+    "email", "knowledge", "scheduling", "calendar", "crm", "subjects", "packages",
+    "progress", "money", "people", "portal", "mailboxes", "owner.assistant",
+    "product.help", "billing", "installable",
+})
+
+
+def runtime_entries():
+    """Describe the installed features while keeping full source review coverage."""
+    from app.config import settings
+    rows = entries()
+    if settings.launch_schema:
+        return [{**r, "title": "Owner assistance and confirmed actions"}
+                if r["id"] == "owner.assistant" else r
+                for r in rows if r["id"] in LAUNCH_CAPABILITIES and r["status"] == "implemented"]
+    return rows
+
+
 def validate(items=None, root=None):
     root = Path(root) if root else Path(__file__).resolve().parents[2]
     items = entries() if items is None else items

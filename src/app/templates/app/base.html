@@ -428,7 +428,7 @@
          (masthead rule) — pages fill this via {% block menu_sections %} with
          their _*_nav partial; empty on pages that have no sections. #}
       {% block menu_sections %}{% endblock %}
-      {% if people_admin %}<a href="/app/plan" class="{{ item }} {% if active=='scheduled_plan' %}{{ on }}{% endif %}"><span class="flex-1">Scheduled plan</span></a>{% endif %}
+      {% if people_admin and not launch_schema %}<a href="/app/plan" class="{{ item }} {% if active=='scheduled_plan' %}{{ on }}{% endif %}"><span class="flex-1">Scheduled plan</span></a>{% endif %}
       {# Phone (Kris 2026-10-16): the owner-only telephone page, linked here until it has a proper home. #}
       {% if people_admin and internal_tools %}<a href="/app/phone" class="{{ item }}"><span class="flex-1">Phone</span></a>{% endif %}
       <a href="/app/" class="{{ strip_item }} {% if active=='home' %}{{ on }}{% endif %}">

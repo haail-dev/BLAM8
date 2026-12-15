@@ -10,8 +10,9 @@
   <link rel="icon" type="image/png" sizes="64x64" href="/static/img/blam8-tab-icon-64.png?v={{ asset_rev }}">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-glass.png?v={{ asset_rev }}">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  {% set water_page = true %}
+  {% set default_theme = "dark" %}
   {% include "_theme_head.html" %}
+  <link rel="stylesheet" href="/static/workspace.css?v={{ asset_rev }}">
   <link rel="stylesheet" href="/static/onboarding_story.css?v={{ asset_rev }}">
   <style>
     @media (scripting: enabled) {
@@ -89,8 +90,9 @@
     [data-onboarding-email] > span { right:0;left:auto;max-width:100%;overflow:hidden;text-overflow:ellipsis; }
     @media(prefers-reduced-motion:reduce) { .onboarding-drum > span { transition:none; } }
   </style>
+  <link rel="stylesheet" href="/static/onboarding_workspace.css?v={{ asset_rev }}">
 </head>
-<body data-onboarding-shell class="h-full font-sans bg-slate-100 text-slate-800 antialiased">
+<body data-onboarding-shell data-workspace="setup" class="h-full font-sans bg-slate-100 text-slate-800 antialiased">
 <script>
   // Reserve the desktop column before the first visible element is laid out.
   (function () {

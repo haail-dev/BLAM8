@@ -5,7 +5,7 @@ from app.config import settings
 
 
 def plan(key):
-    return next(p for p in plans.CATALOG if p['key']==key and p.get('public'))
+    return next(p for p in public_plans() if p['key']==key)
 
 
 def price(key):
@@ -25,7 +25,12 @@ def value(key):
 
 
 def public_plans():
-    return [p for p in plans.CATALOG if p.get('public')]
+    result = [p for p in plans.CATALOG if p.get('public')]
+    if settings.launch_schema:
+        return [{**p, 'summary': 'Pro with business questions and reviewed actions',
+                 'features': [line for line in p['features'] if not line.startswith('Live voice:')]}
+                if p['key'] == 'concierge' else p for p in result]
+    return result
 
 
 def price_number(key):
@@ -59,6 +64,8 @@ def resolve_data(data):
 
 def pricing_copy():
     labels={'scheduling':'scheduling','crm':'self-filling CRM','crm_sequences':'automated follow-up sequences','concierge':'Concierge with typed and live voice assistance'}
+    if settings.launch_schema:
+        labels['concierge'] = 'Concierge with reviewed actions'
     lines=[f'Pricing: a {settings.trial_days}-day free trial with no card to start, ending at '
            f'{settings.trial_days} days or {settings.trial_email_cap} handled emails. Trial access does not enable disabled or restricted features.']
     for p in plans.CATALOG:
@@ -67,10 +74,13 @@ def pricing_copy():
         included=', '.join(labels.get(m,m) for m in sorted(modules))
         lines.append(f"{p['name']} ({p['price']} {p['per']}): {p['emails']}; {p['included_mailboxes']} mailbox(es). Includes email and {included}.")
     lines.append(f"Extra mailbox: {plans.EXTRA_MAILBOX['price']} {plans.EXTRA_MAILBOX['per']}. See Plans and billing for the current allowance.")
+    if settings.launch_schema:
+        lines.append('Draft-first by default. Auto-send is opt-in. App help is separate from Concierge.')
+        return '\n'.join(lines)
     lines.append('Draft-first by default. Auto-send is opt-in. CRM access and Concierge access follow module entitlements; App help remains separate. There is no free-forever tier. Restricted operational modules are not on public sale; contact hello@blam8.com for larger requirements.')
     return '\n'.join(lines)
 
 
 def public_capabilities():
     from app import product_inventory, product_guides
-    return [{**r,'instructions':product_guides.GUIDES[r['id']]} for r in product_inventory.entries()]
+    return [{**r,'instructions':product_guides.instructions(r['id'])} for r in product_inventory.runtime_entries()]

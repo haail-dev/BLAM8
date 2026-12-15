@@ -46,11 +46,13 @@
       <p class="mt-1 text-slate-700">{{ j.visits.last_seen.strftime('%d %b %Y · %H:%M') if j.visits.last_seen else (j.last_sign_in_at.strftime('%d %b %Y · %H:%M') if j.last_sign_in_at else '—') }}</p>
       {% if not j.visits.last_seen and j.last_sign_in_at %}<p class="text-xs text-slate-500 mt-0.5">from auth sign-in (visit tracking began 14 Aug)</p>{% endif %}
     </div>
+{% if not launch_schema %}
     <div>
       <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Visits</p>
       <p class="mt-1 text-slate-700">{{ j.visits.count }} visit{{ '' if j.visits.count == 1 else 's' }} · {{ j.visits.active_days }} day{{ '' if j.visits.active_days == 1 else 's' }} active</p>
       {% if j.visits.count %}<p class="text-xs text-slate-500 mt-0.5">≈ {{ j.visits.minutes }} min on platform</p>{% endif %}
     </div>
+{% endif %}
     <div>
       <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Activity</p>
       <p class="mt-1 text-xs text-slate-600 leading-5">
@@ -109,6 +111,7 @@
         </form>
       </div>
     </div>
+{% if not launch_schema %}
     <div class="rounded-xl border border-slate-200 bg-white p-5">
       <h2 class="font-semibold text-navy text-sm mb-1">OS founding access</h2>
       <p class="text-xs text-slate-500 mb-3">Unlocks the Core + your OS checkout for this tenant (the founding-partner gate on /billing/plans). Grant directly for partners recruited in person; requests queue at <a href="/admin/os-access" class="text-brand hover:underline">OS access</a>. Revoking re-locks the checkout only — a live subscription keeps working.</p>
@@ -129,6 +132,7 @@
         </form>
       </div>
     </div>
+{% endif %}
     <div class="rounded-xl border border-slate-200 bg-white p-5">
       <h2 class="font-semibold text-navy text-sm mb-1">Free access (comp)</h2>
       <p class="text-xs text-slate-500 mb-3">Grant free access independent of tier and billing — indefinite, or until a date — for free-for-feedback users. Overrides the trial/subscription gate; the Stripe webhook never touches it.</p>
@@ -174,14 +178,14 @@
     </div>
     <div class="rounded-xl border border-slate-200 bg-white p-5">
       <h2 class="font-semibold text-navy text-sm mb-1">Modules</h2>
-      <p class="text-xs text-slate-500 mb-3">Flipping a module is the whole rollout — the tenant's hub card lights up and the agent gains its tools. Email is always on. Field OS · Transport supersedes Scheduling's window capacity — a tenant runs one or the other, not both.</p>
+      <p class="text-xs text-slate-500 mb-3">Flipping a module is the whole rollout — the tenant's hub card lights up and the agent gains its tools. Email is always on.{% if not launch_schema %} Field OS · Transport supersedes Scheduling's window capacity — a tenant runs one or the other, not both.{% endif %}</p>
       <div class="space-y-4">
         {% for mod_id, mod_name, mod_desc in [
           ('stock_control', 'Stock control', 'Optional for any business. Tracks inventory and releases expired reservations. Customer messages require the separate Storefront service. Switching this off preserves records and any existing Storefront access.'),
           ('scheduling', 'Scheduling', 'Capacity diary + booking tools on the draft call.'),
           ('concierge', 'Concierge', 'Pro + Concierge (£249): the person icon, her chat, cards and live voice. Off = App help in search only.'),
           ('tms', 'Field OS · Transport', 'The logistics add-on: vehicles & pallet-space capacity, routing + load planner, pricing, POD, driver app, customer tracking, live fleet view and compliance. Activation seeds pallet types, a Main branch and a default rate card.'),
-        ] %}
+        ] if not launch_schema or mod_id in ('scheduling', 'concierge') %}
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="text-sm font-medium text-navy">{{ mod_name }}

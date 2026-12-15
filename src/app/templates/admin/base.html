@@ -44,12 +44,14 @@
         <div class="my-1 border-t border-slate-100"></div>
         <a href="/admin" class="{{ item }}"><span class="flex-1">Overview</span></a>
         <a href="/admin/invites" class="{{ item }}"><span class="flex-1">Invites</span></a>
+{% if not launch_schema %}
         <a href="/admin/os-access" class="{{ item }}"><span class="flex-1">OS access</span>
           {% if pending_os_requests %}<span class="inline-flex items-center justify-center rounded-full bg-amber-400 text-navy text-[10px] font-bold leading-none min-w-[1.15rem] h-[1.15rem] px-1">{{ pending_os_requests }}</span>{% endif %}</a>
         <a href="/admin/partners" class="{{ item }}"><span class="flex-1">Partners</span></a>
         <a href="/admin/src" class="{{ item }}"><span class="flex-1">Sources</span></a>
         <a href="/admin/voice-crm" class="{{ item }}"><span class="flex-1">Voice CRM</span></a>
         <a href="/admin/outreach" class="{{ item }}"><span class="flex-1">Outreach</span></a>
+{% endif %}
         <a href="/admin/llm" class="{{ item }}"><span class="flex-1">LLM calls</span></a>
         <a href="/admin/live-allowance" class="{{ item }}"><span class="flex-1">Live voice allowance</span></a>
         <a href="/admin/requests" class="{{ item }}"><span class="flex-1">Requests</span>

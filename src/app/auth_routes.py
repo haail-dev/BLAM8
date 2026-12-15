@@ -53,13 +53,13 @@ async def login_page(request: Request):
     resp = templates.TemplateResponse(
         request, "login.html",
         {"error": request.query_params.get("error"),
-         "partner_join": request.query_params.get("partner") == "1",
+         "partner_join": not settings.launch_schema and request.query_params.get("partner") == "1",
          "signed_in_as": signed_in_as,
          "continue_blocked": request.query_params.get("continue_blocked") == "1"},
     )
     # Partner referral links land here (blam8.com/login?ref=CODE). SSO leaves
     # the site, so the code rides a cookie to /auth/callback for attribution.
-    if request.query_params.get("ref"):
+    if not settings.launch_schema and request.query_params.get("ref"):
         partners.set_ref_cookie(resp, request.query_params["ref"])
     if refreshed_session and signed_in_as:
         auth.set_session_cookies(resp, refreshed_session)
@@ -99,6 +99,8 @@ def _partner_landing(request: Request, user: dict, is_new: bool) -> bool:
     Keep this decision shared by SSO callbacks and an already-authenticated
     Continue action so neither path provisions a business for a partner.
     """
+    if settings.launch_schema:
+        return False
     partner = None
     if is_new:
         try:
@@ -164,6 +166,8 @@ def _record_signup_attribution(request: Request, response, user: dict,
                                tenant_id: str | None, is_new: bool) -> None:
     """Apply and clear referral/source cookies after a completed landing."""
     email = user.get("email")
+    if settings.launch_schema:
+        return
     # Referral work is best-effort; attribution must never break sign-in.
     try:
         if is_new:

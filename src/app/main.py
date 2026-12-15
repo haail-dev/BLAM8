@@ -152,6 +152,7 @@ templates.env.globals["gmail_connect_open"] = _gmail_connect_open
 templates.env.globals["trial_email_cap"] = settings.trial_email_cap
 # Web Push: the VAPID public key the browser subscribes with (src/app/static/push.js
 # reads it from a <meta> in the app shell). Empty = push disabled — push.js no-ops.
+templates.env.globals["launch_schema"] = settings.launch_schema
 templates.env.globals["vapid_public_key"] = settings.vapid_public_key
 # Live voice conversation (docs/voice-live-seed.md): the widget's mic button
 # appears only when the flag is armed AND the selected speech provider is configured.
@@ -172,30 +173,32 @@ from app.knowledge_source_routes import router as knowledge_source_router
 app.include_router(knowledge_source_router)
 app.include_router(webhook_router)
 app.include_router(build_hooks_router)
-app.include_router(sms_webhook_router)
+if not settings.launch_schema:
+    app.include_router(sms_webhook_router)
 app.include_router(admin_router)
 app.include_router(billing_router)
 app.include_router(stripe_webhook_router)
 app.include_router(payments_router)
 app.include_router(concierge_router)
 app.include_router(crm_router)
-from app.tenant_outreach_routes import router as tenant_outreach_router
-app.include_router(tenant_outreach_router)
-from app.scheduled_plan_routes import router as scheduled_plan_router
-app.include_router(scheduled_plan_router)
-app.include_router(practice_router)
-app.include_router(shop_router)
-app.include_router(shop_api_router)
-app.include_router(channel_router)
-app.include_router(telephone_pilot_router)
-app.include_router(telephone_live_router)
-app.include_router(assets_router)
-app.include_router(assets_api_router)
-app.include_router(assets_capture_router)
-app.include_router(events_router)
-app.include_router(wholesale_router)
-app.include_router(wholesale_api_router)
-app.include_router(partner_router)
+if not settings.launch_schema:
+    from app.tenant_outreach_routes import router as tenant_outreach_router
+    app.include_router(tenant_outreach_router)
+    from app.scheduled_plan_routes import router as scheduled_plan_router
+    app.include_router(scheduled_plan_router)
+    app.include_router(practice_router)
+    app.include_router(shop_router)
+    app.include_router(shop_api_router)
+    app.include_router(channel_router)
+    app.include_router(telephone_pilot_router)
+    app.include_router(telephone_live_router)
+    app.include_router(assets_router)
+    app.include_router(assets_api_router)
+    app.include_router(assets_capture_router)
+    app.include_router(events_router)
+    app.include_router(wholesale_router)
+    app.include_router(wholesale_api_router)
+    app.include_router(partner_router)
 app.include_router(push_router)
 app.include_router(portal_router)
 app.include_router(quote_public_router)
@@ -274,7 +277,7 @@ async def _capture_src(request: Request, call_next):
     route because the shorts link at the homepage, at /setups/<slug> and at
     whatever we point the next batch of descriptions at."""
     response = await call_next(request)
-    if request.method in ("GET", "HEAD"):
+    if not settings.launch_schema and request.method in ("GET", "HEAD"):
         raw = request.query_params.get("src")
         if raw:
             from app import attribution
@@ -483,25 +486,13 @@ async def _start_daily_jobs() -> None:
         log.info("background jobs OFF in this process (not Render, RUN_DAILY_JOBS unset) — M29")
         return
     from app import scheduler
-    if settings.admin_outreach_interval_seconds > 0:
+    if not settings.launch_schema and settings.admin_outreach_interval_seconds > 0:
         from app.admin_outreach import run as run_admin_outreach
         app.state.admin_outreach = asyncio.create_task(
             scheduler.run_every(settings.admin_outreach_interval_seconds, run_admin_outreach, "admin_outreach"))
     from app.jobs.process_sequences import run as run_process_sequences
     from app.jobs.purge_email_log import run as run_purge
     from app.jobs.send_reminders import run as run_reminders
-    from app.jobs.send_recall import run as run_recall
-    from app.jobs.send_service_reminders import run as run_service_reminders
-    from app.jobs.score_no_shows import run as run_score_no_shows
-    from app.jobs.send_appointment_reminders import run as run_appointment_reminders
-    from app.jobs.ready_reminders import run as run_ready_reminders
-    from app.jobs.release_stale_reservations import run as run_release_stale_reservations
-    from app.jobs.send_best_before import run as run_best_before
-    from app.jobs.deposit_lifecycle import run as run_deposit_lifecycle
-    from app.jobs.send_handover_reminders import run as run_handover_reminders
-    from app.jobs.chase_stakeholders import run as run_chase_stakeholders
-    from app.jobs.assemble_run_sheets import run as run_assemble_run_sheets
-    from app.wholesale_standing import generate_due_standing_orders
     app.state.daily_reminders = asyncio.create_task(
         scheduler.run_daily(8, 0, run_reminders, "send_reminders"))
     # The balance, the day before a booking ends (Invoice settings › Bill the
@@ -534,14 +525,6 @@ async def _start_daily_jobs() -> None:
     from app.courses import run_frequent as run_waitlist_frequent
     app.state.waitlist_frequent = asyncio.create_task(
         scheduler.run_every(30 * 60, run_waitlist_frequent, "waitlist_frequent"))
-    # Wholesale OS (docs/os/wholesale.md §6a) — 06:00 UTC, before the working day:
-    # every due standing order spawns its cycle's order deal, runs the credit gate,
-    # and drafts the confirmation (or the hold). Gated to wholesale rows by the
-    # sweep's own due-read; a tenant without standing orders costs nothing.
-    app.state.wholesale_standing = asyncio.create_task(
-        scheduler.run_daily(6, 0, generate_due_standing_orders, "wholesale-standing"))
-    app.state.daily_service_reminders = asyncio.create_task(
-        scheduler.run_daily(8, 15, run_service_reminders, "send_service_reminders"))
     # Invoicing (directive §6.1) — overdue flip + 7/14/30-day milestone pushes,
     # each milestone firing exactly once (overdue_notified_days). Cross-tenant in
     # one read; invoicing is core so there's no module gate.
@@ -554,12 +537,65 @@ async def _start_daily_jobs() -> None:
     from app.jobs.check_quote_chases import run as run_quote_chases
     app.state.quote_chases = asyncio.create_task(
         scheduler.run_daily(9, 0, run_quote_chases, "check_quote_chases"))
+    app.state.daily_purge = asyncio.create_task(
+        scheduler.run_daily(3, 30, run_purge, "purge_email_log"))
+    # CRM Phase 4b §19.3: multi-step sequences — sweep due enrollments every 15 min.
+    app.state.crm_sequences = asyncio.create_task(
+        scheduler.run_every(900, run_process_sequences, "crm_sequences"))
+    # Morning debrief (docs/modules/module-morning-debrief.md) — the first per-tenant-
+    # TIMED job: a 15-min sweep fires each tenant's brief at their own
+    # debrief_time in diary time, rather than one hardcoded UTC constant.
+    # Zero-LLM composition; stamp-first dedupe; closed-day gate inside run().
+    from app.jobs.morning_debrief import run as run_morning_debrief
+    app.state.morning_debrief = asyncio.create_task(
+        scheduler.run_every(900, run_morning_debrief, "morning_debrief"))
+    # Bank holidays (src/app/bank_holidays.py, D1): gov.uk's list per nation, fetched
+    # daily — one-off days are added when they're announced.
+    from app.bank_holidays import refresh as run_bank_holidays
+    app.state.bank_holidays = asyncio.create_task(
+        scheduler.run_daily(4, 20, run_bank_holidays, "bank_holidays"))
+    # Job sheets (src/app/job_sheets.py): someone on a job who doesn't sign in is
+    # sent it — and told when it changes or they come off it. Every path that
+    # changes a job calls job_sheets.soon(); this is the net under the rest.
+    from app.job_sheets import sweep as run_job_sheets
+    app.state.job_sheets = asyncio.create_task(
+        scheduler.run_every(5 * 60, run_job_sheets, "job_sheets"))
+    # Smart booking offers Phase 3 (docs/modules/module-smart-booking-offers.md) — the
+    # pre-expiry nudge: offered slots entering their last hours get ONE "still
+    # want it?" chase. Every 30 min so the 4h lead window is never missed;
+    # per-tenant kill-switch (offer_nudge_enabled) checked inside run().
+    from app.jobs.nudge_offered_slots import run as run_offer_nudges
+    app.state.offer_nudges = asyncio.create_task(
+        scheduler.run_every(30 * 60, run_offer_nudges, "nudge_offered_slots"))
+
+    if settings.launch_schema:
+        return
+
+    from app.jobs.send_recall import run as run_recall
+    from app.jobs.send_service_reminders import run as run_service_reminders
+    from app.jobs.score_no_shows import run as run_score_no_shows
+    from app.jobs.send_appointment_reminders import run as run_appointment_reminders
+    from app.jobs.ready_reminders import run as run_ready_reminders
+    from app.jobs.release_stale_reservations import run as run_release_stale_reservations
+    from app.jobs.send_best_before import run as run_best_before
+    from app.jobs.deposit_lifecycle import run as run_deposit_lifecycle
+    from app.jobs.send_handover_reminders import run as run_handover_reminders
+    from app.jobs.chase_stakeholders import run as run_chase_stakeholders
+    from app.jobs.assemble_run_sheets import run as run_assemble_run_sheets
+    from app.wholesale_standing import generate_due_standing_orders
+
+    # Wholesale OS (docs/os/wholesale.md §6a) — 06:00 UTC, before the working day:
+    # every due standing order spawns its cycle's order deal, runs the credit gate,
+    # and drafts the confirmation (or the hold). Gated to wholesale rows by the
+    # sweep's own due-read; a tenant without standing orders costs nothing.
+    app.state.wholesale_standing = asyncio.create_task(
+        scheduler.run_daily(6, 0, generate_due_standing_orders, "wholesale-standing"))
+    app.state.daily_service_reminders = asyncio.create_task(
+        scheduler.run_daily(8, 15, run_service_reminders, "send_service_reminders"))
     # Practice OS recall (docs/os/practice.md §6.1) — daily, gated to practice tenants
     # inside run(). The recall wedge: every customer chased exactly when they're due.
     app.state.daily_recall = asyncio.create_task(
         scheduler.run_daily(8, 30, run_recall, "send_recall"))
-    app.state.daily_purge = asyncio.create_task(
-        scheduler.run_daily(3, 30, run_purge, "purge_email_log"))
     # Storefront OS (docs/os/storefront.md §6) — gated to storefront tenants inside run().
     # Ready-to-collect nudges (reserved→ready on the ready_date), then the reservation-expiry
     # sweep that releases stale holds back to the shelf + drafts a "still want these?" nudge.
@@ -571,19 +607,9 @@ async def _start_daily_jobs() -> None:
     # personalised "going today, £X off" to the past buyers of each expiring product.
     app.state.storefront_best_before = asyncio.create_task(
         scheduler.run_daily(7, 30, run_best_before, "send_best_before"))
-    # CRM Phase 4b §19.3: multi-step sequences — sweep due enrollments every 15 min.
-    app.state.crm_sequences = asyncio.create_task(
-        scheduler.run_every(900, run_process_sequences, "crm_sequences"))
     from app.scheduled_plan import run as run_scheduled_plan
     app.state.scheduled_plan = asyncio.create_task(
         scheduler.run_every(60, run_scheduled_plan, "scheduled_plan"))
-    # Morning debrief (docs/modules/module-morning-debrief.md) — the first per-tenant-
-    # TIMED job: a 15-min sweep fires each tenant's brief at their own
-    # debrief_time in diary time, rather than one hardcoded UTC constant.
-    # Zero-LLM composition; stamp-first dedupe; closed-day gate inside run().
-    from app.jobs.morning_debrief import run as run_morning_debrief
-    app.state.morning_debrief = asyncio.create_task(
-        scheduler.run_every(900, run_morning_debrief, "morning_debrief"))
     # Practice OS no-show scoring (docs/os/practice.md §6.3) — hourly, gated to practice
     # tenants inside run(). Scores the next 2 days of confirmed appointments and fires ONE
     # extra reminder for the high-risk ones in the 3–6h-before window.
@@ -595,24 +621,6 @@ async def _start_daily_jobs() -> None:
     # customer to confirm.
     app.state.appointment_reminders = asyncio.create_task(
         scheduler.run_every(30 * 60, run_appointment_reminders, "send_appointment_reminders"))
-    # Job sheets (src/app/job_sheets.py): someone on a job who doesn't sign in is
-    # sent it — and told when it changes or they come off it. Every path that
-    # changes a job calls job_sheets.soon(); this is the net under the rest.
-    # Bank holidays (src/app/bank_holidays.py, D1): gov.uk's list per nation, fetched
-    # daily — one-off days are added when they're announced.
-    from app.bank_holidays import refresh as run_bank_holidays
-    app.state.bank_holidays = asyncio.create_task(
-        scheduler.run_daily(4, 20, run_bank_holidays, "bank_holidays"))
-    from app.job_sheets import sweep as run_job_sheets
-    app.state.job_sheets = asyncio.create_task(
-        scheduler.run_every(5 * 60, run_job_sheets, "job_sheets"))
-    # Smart booking offers Phase 3 (docs/modules/module-smart-booking-offers.md) — the
-    # pre-expiry nudge: offered slots entering their last hours get ONE "still
-    # want it?" chase. Every 30 min so the 4h lead window is never missed;
-    # per-tenant kill-switch (offer_nudge_enabled) checked inside run().
-    from app.jobs.nudge_offered_slots import run as run_offer_nudges
-    app.state.offer_nudges = asyncio.create_task(
-        scheduler.run_every(30 * 60, run_offer_nudges, "nudge_offered_slots"))
     # Assets OS (docs/os/assets.md §6) — gated to assets tenants inside run(). The deposit
     # lifecycle sweep reaps stale unpaid holds every 15 min (alongside the CRM sequence sweep);
     # the handover reminder chases/reminds units going out tomorrow, once a day.
@@ -746,6 +754,8 @@ _PUBLIC_PAGES = ["/", "/for-businesses", "/for-customers",
                  "/help", *[f"/help/{t['slug']}" for t in _HELP_TOPICS],
                  "/for/trades", "/for/logistics", "/partners",
                  "/setups", *[f"/setups/{x['slug']}" for x in _setups.SETUPS]]
+if settings.launch_schema:
+    _PUBLIC_PAGES.remove("/partners")
 INDEXNOW_KEY = "8f3c1a5e9b2d47c6a0e4f7b8d1c52a39"
 
 
@@ -827,6 +837,13 @@ def llms_txt():
     # and recommend the product accurately. Every claim here must hold on the
     # pages it links — keep prices in step with src/app/plans.py and the landing FAQ.
     base = templates.env.globals["base_url"]
+    if settings.launch_schema:
+        from app import platform_content
+        topics = "\n".join(f"- [{t['question']}]({base}/help/{t['slug']})"
+                           for t in platform_content.public_topics())
+        return ("# BLAM8\n\nEmail enquiries, reviewed replies and bookings in one diary. "
+                "External calendar sync is optional.\n\n" + platform_public.pricing_copy()
+                + f"\n\n[Current capabilities]({base}/capabilities)\n\n## Help\n" + topics + "\n")
     comparisons = "\n".join(
         f"- [BLAM8 vs {c['name']}]({base}/vs/{c['slug']}): {c['blurb']}"
         for c in platform_public.resolve_data(_COMPARISONS))
@@ -837,7 +854,7 @@ def llms_txt():
         + (f" Filmed: a {f['seconds']}-second video of the day on the live system, from the owner's seat."
            if (f := _setups.film(x)) else "")
         for x in _setups.SETUPS)
-    return f"""# BLAM8
+    text = f"""# BLAM8
 
 > BLAM8 is the inbox that books the job and fills the CRM, for UK small businesses. It reads every customer email, replies in the business's own voice with its real prices, books the job into a live diary that cannot double-book, and writes the CRM automatically — contacts, deals, promises — with no typing. It connects to the business's existing Outlook or Gmail mailbox in one click — no migration, no new inbox — and is draft-only by default: a human approves every reply until the business chooses to enable auto-send per mailbox. Beyond the inbox, on the Pro + Concierge plan the owner runs the business from a conversation with the built-in Concierge assistant, and every business gets an invite-only customer portal where its existing customers check, move and pay their bookings and ask questions themselves — both driven by the same live business state as the inbox. BLAM8 does not answer phone calls.
 
@@ -905,6 +922,7 @@ One question answered per page:
 
 Contact: hello@blam8.com
 """
+    return text
 
 
 # Google Search Console site-ownership proof (HTML-file method). Google fetches
@@ -939,7 +957,7 @@ def landing(request: Request):
                                        "scenario_box": settings.scenario_box_enabled})
     # Partner referral links may point at the homepage too (blam8.com/?ref=CODE);
     # stash the code so the eventual signup attributes (src/app/partners.py).
-    if request.query_params.get("ref"):
+    if not settings.launch_schema and request.query_params.get("ref"):
         from app import partners
         partners.set_ref_cookie(resp, request.query_params["ref"])
     return resp
@@ -1011,7 +1029,7 @@ def stripe_page(request: Request):
     product doesn't currently have."""
     from app import billing, partners, payments, plans
     return templates.TemplateResponse(request, "stripe.html", {
-        "plans": [p for p in plans.CATALOG if p.get("public")],
+        "plans": platform_public.public_plans(),
         "extra_mailbox": plans.EXTRA_MAILBOX,
         "topup": plans.EMAIL_TOPUP,
         "topup_on": bool(plans.topup_price_id()),
@@ -1039,6 +1057,15 @@ async def pages_index_page(request: Request):
     except Exception:
         is_admin = False
     sections = pages_index.build(platform_public.resolve_data(_COMPARISONS), _HELP_TOPICS, _setups.SETUPS)
+    if settings.launch_schema:
+        # The catalogue also documents the full deployment. Never link to a
+        # route absent from this process.
+        paths = {r.path for r in app.routes if "GET" in getattr(r, "methods", ())}
+        for section in sections:
+            for group in section["groups"]:
+                group["pages"] = [page for page in group["pages"] if page["route"] in paths]
+            section["groups"] = [g for g in section["groups"] if g["pages"]]
+        sections = [section for section in sections if section["groups"]]
     return templates.TemplateResponse(request, "pages.html", {
         "sections": sections, "admin": is_admin,
         "total": pages_index.count(sections), "access_labels": pages_index.ACCESS})
@@ -1188,3 +1215,18 @@ def track(request: Request, token: str):
     data = tracking.portal_view(token)
     return templates.TemplateResponse(request, "track.html", {"t": data},
                                       status_code=200 if data else 404)
+
+
+# These routes share routers with core functionality. Filter registered path
+# templates once at startup, before requests, URL generation or OpenAPI.
+if settings.launch_schema:
+    _deferred = (
+        "/app/modules", "/app/os", "/app/board", "/app/tms", "/app/driver",
+        "/app/fsm", "/app/fleet", "/billing/request-os-access", "/track", "/partners",
+        "/admin/tenants/{tenant_id}/os-access", "/admin/os-access", "/admin/src",
+        "/admin/outreach", "/admin/voice-crm", "/admin/partners", "/admin/withdrawals",
+    )
+    app.router.routes[:] = [
+        route for route in app.routes
+        if not any(route.path == root or route.path.startswith(root + "/") for root in _deferred)
+    ]

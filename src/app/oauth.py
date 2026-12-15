@@ -11,7 +11,7 @@ import secrets
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app import billing, db, gmail, graph, mailbox, member_calendar, slots
@@ -71,6 +71,16 @@ def _gate_return_path(tenant_id: str, mode: str) -> str:
     return "/app/settings" if db.is_onboarded(tenant_id) else "/onboarding/mailbox"
 
 
+_CALENDAR_INTENT = "google-calendar:"
+
+
+def _calendar_target(tenant_id):
+    boxes = db.list_mailboxes(tenant_id)
+    if not boxes or boxes[0].get("provider") != "google" or not boxes[0].get("address"):
+        return None
+    return boxes[0]
+
+
 @router.get("/connect")
 def connect(request: Request, provider: str = "microsoft", mode: str = "replace",
                   ctx: TenantCtx = Depends(require_tenant)):
@@ -96,8 +106,20 @@ def connect(request: Request, provider: str = "microsoft", mode: str = "replace"
     # to 'replace' — it stays single-mailbox. Resolved server-side; the callback
     # never trusts the URL.
     effective_mode = "add" if (mode == "add" and billing.can_add_mailbox(ctx.tenant_id)) else "replace"
+    if settings.launch_schema and provider == "google":
+        scopes = gmail.MAIL_SCOPES
+        if mode == "calendar":
+            target = _calendar_target(ctx.tenant_id)
+            if not target or "scheduling" not in db.active_modules(ctx.tenant_id, client=ctx.client):
+                raise HTTPException(409, "Connect your Google inbox and enable Diary first.")
+            effective_mode = _CALENDAR_INTENT + target["id"]
+            scopes = gmail.SCOPES
+        # One refresh token serves this mailbox. Explicitly request just the
+        # required union, never inherit unrelated grants from the same client.
+        url = gmail.build_authorize_url(state, scope=scopes, incremental=False)
+    else:
+        url = gmail.build_authorize_url(state) if provider == "google" else graph.build_authorize_url(state)
     db.put_oauth_state(state, ctx.tenant_id, mode=effective_mode)
-    url = gmail.build_authorize_url(state) if provider == "google" else graph.build_authorize_url(state)
     resp = RedirectResponse(url)
     _security.bind_consent(resp, state, "/oauth")   # M8: only this browser may finish it
     return resp
@@ -361,6 +383,8 @@ async def callback(request: Request):
         )
     # One person's own calendar — a different grant entirely (see slice 5).
     # Branched before the exchange, which would otherwise ask for mail scopes.
+    if mode.startswith(_CALENDAR_INTENT):
+        raise HTTPException(400, "Use the original Google connection.")
     if mode == member_calendar.MODE:
         return await _finish_member_calendar(request, tenant_id, state_user, "microsoft", code)
 
@@ -469,8 +493,22 @@ async def google_callback(request: Request):
     if mode == member_calendar.MODE:
         return await _finish_member_calendar(request, tenant_id, state_user, "google", code)
 
+    calendar = mode.startswith(_CALENDAR_INTENT)
+    def incomplete(message):
+        return templates.TemplateResponse(
+            request, "oauth_result.html",
+            {"ok": False, "title": "Google connection unchanged", "message": message,
+             "next_url": "/app/diary/settings" if calendar else _gate_return_path(tenant_id, mode)},
+            status_code=400)
+
     try:
         tokens = await gmail.exchange_code_for_tokens(code)
+        if settings.launch_schema or calendar:
+            expected = gmail.SCOPES if calendar else gmail.MAIL_SCOPES
+            if (set((tokens.get("scope") or "").split()) != set(expected.split())
+                    or not tokens.get("refresh_token") or not tokens.get("access_token")):
+                return incomplete("Google did not return the requested permissions for ongoing access. "
+                                  "Try again when you are ready.")
         access = tokens["access_token"]
         expires = gmail.expiry_from_now(tokens["expires_in"])
         mailbox_addr = await gmail.get_profile_email(access)
@@ -483,6 +521,24 @@ async def google_callback(request: Request):
              "next_url": "/app/conversations"}, status_code=502)
         response.delete_cookie(slots.INVITE_EMAIL_COOKIE, path="/")
         return response
+
+    if calendar:
+        target = _calendar_target(tenant_id)
+        if (not settings.launch_schema or not target or mode != _CALENDAR_INTENT + target["id"]
+                or not mailbox_addr or target["address"].casefold() != mailbox_addr.casefold()
+                or "scheduling" not in db.active_modules(tenant_id)
+                or not db.grant_google_calendar(tenant_id, target["id"], target["address"],
+                                                access, tokens["refresh_token"], expires)):
+            return incomplete("Return to Diary and choose the same Google account as your connected inbox.")
+        return RedirectResponse("/app/diary/settings", status_code=303)
+    if settings.launch_schema:
+        if not mailbox_addr:
+            return incomplete("Google did not identify this inbox. Please try again.")
+        # An email-only reconnect must not silently switch off calendar sync.
+        if any(m.get("provider") == "google" and m.get("calendar_connected_at")
+               and (m.get("address") or "").casefold() == mailbox_addr.casefold()
+               for m in db.list_mailboxes(tenant_id)):
+            return incomplete("This inbox also syncs events. Reconnect it from Diary settings.")
 
     expected_invite_email = slots.google_invite_email_from_cookie(
         request.cookies.get(slots.INVITE_EMAIL_COOKIE))
@@ -571,7 +627,7 @@ async def google_callback(request: Request):
 
 @router.get("/status")
 def status(ctx: TenantCtx = Depends(require_tenant)):
-    conn = db.get_email_connection(ctx.tenant_id, client=ctx.client)
+    conn = db.get_connection_status(ctx.tenant_id, client=ctx.client)
     return {
         "connected": bool(conn),
         "token_expires": conn["token_expires"] if conn else None,

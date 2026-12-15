@@ -271,7 +271,7 @@ def set_tenant_industry(tenant_id: str, industry: str, client: Client | None = N
     # it when the industry is on the map — never clobber a known OS back to null
     # for the free-text long tail.
     fields: dict = {"industry": industry}
-    os_id = operating_systems.os_for_industry(industry)
+    os_id = None if settings.launch_schema else operating_systems.os_for_industry(industry)
     if os_id:
         fields["operating_system"] = os_id
     (client or db()).table("tenants").update(fields).eq("id", tenant_id).execute()
@@ -478,7 +478,8 @@ def update_mailbox_meta(
 ) -> None:
     """The mailbox's grouping labels (D6 — free text in v1), tenant-scoped."""
     (client or db()).table("email_connections").update(
-        {"label": label, "department": department, "category": category}
+        {"label": label, "department": department, "category": category},
+        **({"returning": "minimal"} if settings.launch_schema else {}),
     ).eq("id", connection_id).eq("tenant_id", tenant_id).execute()
 
 
@@ -575,7 +576,7 @@ def get_connection_status(tenant_id: str, client: Client | None = None) -> dict 
     The DEFAULT (oldest) mailbox, matching get_email_connection."""
     res = (
         (client or db()).table("email_connections")
-        .select("subscription_id,sub_expires").eq("tenant_id", tenant_id)
+        .select("subscription_id,sub_expires,token_expires").eq("tenant_id", tenant_id)
         .order("created_at").limit(1).execute()
     )
     return res.data[0] if res.data else None
@@ -631,7 +632,11 @@ def active_modules(tenant_id: str, client: Client | None = None) -> set:
         (client or db()).table("subscriptions").select("module")
         .eq("tenant_id", tenant_id).eq("status", "active").execute()
     )
-    return {r["module"] for r in (res.data or [])}
+    modules = {r["module"] for r in (res.data or [])}
+    if settings.launch_schema:
+        from app.plans import PUBLIC_MODULES
+        return modules.intersection(PUBLIC_MODULES)
+    return modules
 
 
 def module_active(tenant_id: str, module: str, client: Client | None = None) -> bool:
@@ -651,6 +656,8 @@ def module_active(tenant_id: str, module: str, client: Client | None = None) -> 
 
 def preview_modules(tenant_id: str, client: Client | None = None) -> set:
     """Modules this tenant is previewing (look-but-the-agent's-off)."""
+    if settings.launch_schema:
+        return set()
     res = (
         (client or db()).table("subscriptions").select("module")
         .eq("tenant_id", tenant_id).eq("status", "preview").execute()
@@ -716,7 +723,8 @@ def apply_plan_modules(tenant_id: str, plan_name: str | None) -> set[str]:
     industry = (get_tenant(tenant_id) or {}).get("industry")
     wanted = plans.modules_for(plan_name, industry)
     previews = preview_modules(tenant_id)
-    for module in plans.MANAGED_MODULES:
+    managed = plans.PUBLIC_MODULES if settings.launch_schema else plans.MANAGED_MODULES
+    for module in managed:
         on = module in wanted
         if not on and module in previews:
             continue                          # previews outlive non-OS plan changes
@@ -770,6 +778,11 @@ def upsert_scheduling_config(tenant_id: str, cfg: dict, client: Client | None = 
 def tenants_with_modules(modules: tuple, client: Client | None = None) -> list[str]:
     """Tenant ids with ANY of `modules` switched on (status='active'). The reminder job's
     work-list: only diary-bearing tenants can have bookings to remind about."""
+    if settings.launch_schema:
+        from app.plans import PUBLIC_MODULES
+        modules = tuple(m for m in modules if m in PUBLIC_MODULES)
+        if not modules:
+            return []
     res = ((client or db()).table("subscriptions").select("tenant_id")
            .in_("module", list(modules)).eq("status", "active").execute())
     return list({r["tenant_id"] for r in (res.data or [])})
@@ -2083,6 +2096,19 @@ def set_booking_status(booking_id: str, status: str, tenant_id: str, client: Cli
 
 
 # ── Calendar Connect (v1.1) ─────────────────────────────────────────────────
+def grant_google_calendar(tenant_id: str, connection_id: str, address: str,
+                          access: str, refresh: str, expires: datetime) -> bool:
+    """Upgrade one matching grant without replacing a mailbox or resetting history."""
+    result = (db().table("email_connections").update({
+        "access_token": crypto.encrypt(access),
+        "refresh_token": crypto.encrypt(refresh),
+        "token_expires": expires.isoformat(),
+        "calendar_connected_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("tenant_id", tenant_id).eq("id", connection_id).eq("provider", "google")
+        .eq("address", address).execute())
+    return bool(result.data)
+
+
 def set_calendar_connected(connection_id: str) -> None:
     """Mark that this connection's token grant includes calendar scope (set at
     OAuth callback when Microsoft returns Calendars.* in the granted scopes)."""

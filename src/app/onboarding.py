@@ -430,6 +430,8 @@ def _industry_value(industry: str, industry_other: str) -> str:
 def _referral_state(tenant_id: str) -> dict | None:
     """The tenant's existing attribution for the interview page — best-effort
     (a not-yet-applied partners migration must not break onboarding)."""
+    if settings.launch_schema:
+        return None
     try:
         return db.get_tenant_referral(tenant_id)
     except Exception:
@@ -500,7 +502,7 @@ async def interview_post(request: Request, ctx: TenantCtx = Depends(require_tena
     # 'self' (a partner typing their own code) is refused in product; 'taken'
     # (already attributed) passes through — the first code won.
     ref_code = (form.get("referral_code") or "").strip()
-    if ref_code and not (_referral_state(ctx.tenant_id) or {}).get("referral_code_used"):
+    if not settings.launch_schema and ref_code and not (_referral_state(ctx.tenant_id) or {}).get("referral_code_used"):
         try:
             result = partners.attach_for_tenant(ctx.tenant_id, ref_code,
                                                 signer_email=await _signer_email(request))
@@ -520,13 +522,13 @@ async def interview_post(request: Request, ctx: TenantCtx = Depends(require_tena
 @router.get("/industry")
 def industry_get(request: Request, shape: str = "", ctx: TenantCtx = Depends(require_tenant)):
     t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
-    if not operating_systems.is_live(shape):
+    if not settings.launch_schema and not operating_systems.is_live(shape):
         # No / invalid / not-live shape → the Shape grid.
         return templates.TemplateResponse(request, "onboarding/industry.html",
                                           _step_ctx("industry", shapes=operating_systems.OPERATING_SYSTEMS))
     # A live shape → its industries (+ the free-text "other" escape hatch).
     industries = [i for i in INDUSTRIES
-                  if not i.get("hidden") and (i.get("os") == shape or i["id"] == "other")]
+                  if not i.get("hidden") and (settings.launch_schema or i.get("os") == shape or i["id"] == "other")]
     return templates.TemplateResponse(request, "onboarding/industry.html",
                                       _step_ctx("industry", industries=industries,
                                                 shape=shape, selected=t.get("industry"),

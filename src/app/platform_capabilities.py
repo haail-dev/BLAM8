@@ -49,7 +49,7 @@ def catalogue(context=None):
     member = context.member if context else None
     definitions = setup_catalogue.entries()
     rows = []
-    for entry in product_inventory.entries():
+    for entry in product_inventory.runtime_entries():
         door, module = _POLICY[entry['id']]
         rows.append({**entry, 'availability':availability(entry,context),
                      'module':module, 'door':door, 'can_explain':True,
@@ -66,7 +66,7 @@ def catalogue(context=None):
               'actions':[{'id':k,'confirmation_required':True,'execute_here':False} for k in actions],
               'can_propose_settings':bool(context and people.can_do(member,'settings','change'))}
     # Hash definitions, not tenant values, names, permissions or private records.
-    result['definition_version'] = sha256(json.dumps({'inventory':product_inventory.entries(),
+    result['definition_version'] = sha256(json.dumps({'inventory':product_inventory.runtime_entries(),
         'setup':definitions, 'reads':concierge_data.TOOLS,
         'actions':sorted(concierge_actions.allowed_kinds(True,True)), 'policy':_POLICY,
         'plans':plans.CATALOG, 'plan_modules':{k:sorted(v) for k,v in plans.BASE_PLAN_MODULES.items()}},sort_keys=True).encode()).hexdigest()

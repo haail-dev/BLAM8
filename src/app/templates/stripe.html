@@ -258,10 +258,12 @@
 <section class="border-y border-slate-100 bg-slate-50/60">
   <div class="mx-auto max-w-6xl px-5 py-16 md:py-20">
     <div class="grid md:grid-cols-2 gap-10">
+{% if not launch_schema %}
       <div>
         <h2 class="text-3xl font-bold tracking-tight text-navy">Partners: paid on what Stripe actually collects</h2>
         <p class="mt-4 text-slate-600 leading-relaxed text-sm">A partner who refers a business earns {{ rate_pct }}% of every subscription payment BLAM8 collects from them, for as long as they stay. Commission is written to the ledger only when Stripe confirms an invoice paid, never from list prices, and a refunded payment claws its commission back automatically. Statements are monthly and paid by bank transfer within 30 days of the month's end; balances under £{{ min_payout }} roll forward. Details on the <a href="/partners" class="text-brand font-medium hover:underline">partner programme page</a>.</p>
       </div>
+{% endif %}
       <div>
         <h2 class="text-3xl font-bold tracking-tight text-navy">Something missing?</h2>
         <p class="mt-4 text-slate-600 leading-relaxed text-sm">A billing question, a receipt you need re-issued, a security questionnaire that asks about payment handling: email <a href="mailto:hello@blam8.com" class="text-brand font-medium hover:underline">hello@blam8.com</a> and you will get a straight answer. If this page and the product ever disagree, tell us; the page is meant to be checkable.</p>

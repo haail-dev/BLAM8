@@ -1007,7 +1007,16 @@ NAV_DESTINATIONS = {
     "home":      {"href": "/app", "label": "Go to your dashboard",
                   "desc": "the module hub"},
 }
-NAV_KEYS = ("",) + tuple(NAV_DESTINATIONS)
+def help_destinations():
+    if not settings.launch_schema:
+        return NAV_DESTINATIONS
+    result = {k: v for k, v in NAV_DESTINATIONS.items() if k not in {"tms", "fleet"}}
+    result["home"] = {**result["home"], "desc": "Today and the business overview"}
+    result["mailboxes"] = {**result["mailboxes"], "desc": "manage connected inboxes"}
+    return result
+
+
+NAV_KEYS = ("",) + tuple(help_destinations())
 
 HELP_SCHEMA = {
     "type": "object",
@@ -1291,7 +1300,12 @@ def _help_sections(facts: str | None = None, knowledge: str | None = None,
     signed-in tenant's profile + a settings recipe are passed, they're injected too so the
     assistant can walk THIS business through its diary settings without re-asking the basics."""
     destinations = "\n".join(
-        f"- {key}: {d['desc']}" for key, d in NAV_DESTINATIONS.items())
+        f"- {key}: {d['desc']}" for key, d in help_destinations().items())
+    plan_help = ("The customer manages their OWN plan. To upgrade, downgrade, see pricing or change plan, they do it "
+                 if settings.launch_schema else
+                 "The customer manages their OWN plan and modules — it is self-serve. To add a module (e.g. "
+                 "Scheduling or Field OS), upgrade, downgrade, see pricing, or change their plan, they do it ")
+    plan_link = "" if settings.launch_schema else "/ adding a module "
     from app.context_version import RUNTIME_TEXT_VERSION
     sections = [
         f"Context version: {RUNTIME_TEXT_VERSION}",
@@ -1305,14 +1319,13 @@ def _help_sections(facts: str | None = None, knowledge: str | None = None,
             "or steps. The customer can do almost everything themselves in the app, so DIRECT them to the "
             "right page — only fall back to the contact route in the facts for things genuinely outside "
             "the app (a custom enterprise quote, a phone call).\n"
-            "2. The customer manages their OWN plan and modules — it is self-serve. To add a module (e.g. "
-            "Scheduling or Field OS), upgrade, downgrade, see pricing, or change their plan, they do it "
+            f"2. {plan_help}"
             "themselves on the Plans & billing page: say so plainly and set `nav` to 'billing'. NEVER say "
             "a colleague will arrange an upgrade — that is wrong; the customer upgrades right there.\n"
             "3. When the customer wants to go somewhere or do something on a specific page, set `nav` to "
             "the matching destination key so a button appears — use \"\" when none fits, only ever a key "
             "from the destinations list (never write a URL). Match the page to the task: plans / upgrades "
-            "/ adding a module → 'billing'; voice, rules, auto-send → 'settings'; teaching the agent facts "
+            f"{plan_link}→ 'billing'; voice, rules, auto-send → 'settings'; teaching the agent facts "
             "→ 'knowledge'; the booking diary itself → 'diary'; SETTING UP how the diary books (hours, "
             "services, resource types, stay pricing, party size, recurring, delivery) → 'diary_settings'. "
             "Do not offer a page that doesn't actually hold what they asked about.\n"
@@ -1480,7 +1493,7 @@ def _parse_help(text: str) -> tuple[str, str, dict | None, list[dict] | None]:
     try:
         data = json.loads(text)
         nav = (data.get("nav") or "").strip()
-        if nav not in NAV_DESTINATIONS:
+        if nav not in help_destinations():
             nav = ""
         raw = data.get("submit") or {}
         kind = (raw.get("kind") or "").strip() if isinstance(raw, dict) else ""
@@ -1643,7 +1656,7 @@ async def answer_help(question: str, history: list[dict] | None = None,
         unresolved = investigator.diagnostic_reply()
         if unresolved:
             reply, nav, submit = unresolved, '', None
-    dest = NAV_DESTINATIONS.get(nav) if nav else None
+    dest = help_destinations().get(nav) if nav else None
     link = {"label": dest["label"], "href": dest["href"]} if dest else None
     # Investigation turns cannot smuggle setup side effects through the existing
     # help response fields. A later setup turn retains its normal proposal path.

@@ -324,6 +324,8 @@ def _billable_depots(tenant: dict, tenant_id: str, client=None) -> int:
     Enterprise (unlimited) bills none."""
     if tenant.get("subscription_status") not in ("active", "trialing"):
         return 0
+    if settings.launch_schema:
+        return 0
     included = plans.included_depots(tenant.get("plan"))
     if included is None:
         return 0
@@ -633,7 +635,7 @@ def operator_summary() -> dict:
         try:
             from app import journey
             stalled = journey.stalled_step(t)
-            lv = db.latest_visit(t["id"])
+            lv = None if settings.launch_schema else db.latest_visit(t["id"])
             last_seen = lv["last_seen_at"] if lv else None
         except Exception:
             stalled, last_seen = None, None

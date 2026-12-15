@@ -3,6 +3,7 @@
 {% block meta_description %}A straight yes/partial/no list of BLAM8's capabilities: what the email agent, the diary, quotes, invoices and chasing, the self-filling CRM with dependants, the customer portal, the Concierge and the installable app do today, where the honest boundaries are, and what BLAM8 deliberately doesn't do (with pointers to tools that do). Updated as features ship.{% endblock %}
 
 {% block structured_data %}
+{% if not launch_schema %}
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -61,9 +62,19 @@
   ]
 }
 </script>
+{% endif %}
 {% endblock %}
 
 {% block content %}
+{% if launch_schema %}
+<section class="mx-auto max-w-6xl px-5 pt-12">
+  <h1 class="text-3xl font-bold text-navy">From enquiry to booking</h1>
+  <p class="mt-3 text-slate-600">BLAM8 uses your saved prices and policies, checks availability and prepares a reply.
+    Review the proposed booking and confirm when the details are right. Calendar sync is optional.</p>
+  <a class="inline-block mt-4 text-brand" href="/help">Explore the help centre</a>
+  <div class="mt-6 grid gap-4 md:grid-cols-3">{% include "_product_pricing.html" %}</div>
+</section>
+{% else %}
 
 <section class="relative overflow-hidden">
   <div class="absolute inset-0 -z-10 bg-slate-50"></div>
@@ -333,12 +344,13 @@
   </div>
 </section>
 
+{% endif %}
 <section class="mx-auto max-w-6xl px-5 py-12" id="product-reference">
 <h2 class="text-2xl font-bold text-navy">Capability reference and limitations</h2>
 <p>Availability depends on your account, permissions and saved settings. Restricted and disabled entries are descriptions, not availability promises.</p>
 {% for capability in public_capabilities() %}
 <details class="mt-4" data-product-capability="{{ capability.id }}">
-<summary>{{ capability.title }} · {{ capability.status }}</summary><p>{{ capability.instructions }}</p>
+<summary>{{ capability.title }}{% if not launch_schema %} · {{ capability.status }}{% endif %}</summary><p>{{ capability.instructions }}</p>
 </details>
 {% endfor %}
 </section>

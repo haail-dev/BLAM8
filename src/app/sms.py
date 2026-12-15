@@ -34,7 +34,7 @@ MAX_DRAFT_SEGMENTS = 2
 
 def configured() -> bool:
     """Platform-level Twilio credentials present? Blank = channel off everywhere."""
-    return bool(settings.twilio_account_sid and settings.twilio_auth_token)
+    return bool(not settings.launch_schema and settings.twilio_account_sid and settings.twilio_auth_token)
 
 
 # ── Phone-number shapes ───────────────────────────────────────────────────────
@@ -217,6 +217,8 @@ def preferred_sms_destination(tenant_id: str, contact: str | None) -> str | None
 
     Best-effort: any lookup failure falls back to email — a reminder must never
     be lost to channel resolution."""
+    if settings.launch_schema:
+        return None
     c = (contact or "").strip()
     if not c:
         return None

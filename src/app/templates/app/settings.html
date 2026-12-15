@@ -148,6 +148,7 @@
         <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Senders the agent skips</span>
         <span class="text-slate-400">→</span>
       </a>
+{% if not launch_schema %}
       {# Refer a business — the in-app door to /partner (the funnel gap closed
          2026-07-26 stays closed; it just lives here now, not in the menu). #}
       <a href="/partner" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
@@ -155,6 +156,7 @@
         <span class="text-xs text-slate-400 flex-1 min-w-0 truncate">Earn <span class="font-medium text-emerald-700">{{ partner_rate_pct }}%</span> of every subscription you refer, for life</span>
         <span class="text-slate-400">→</span>
       </a>
+{% endif %}
       {# Arrival and exit as a matched pair (research 09-01): you arrive with
          two CSVs, you can always leave with one zip. #}
       <a href="/app/import" class="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition">
