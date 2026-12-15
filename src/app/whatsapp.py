@@ -1,4 +1,4 @@
-"""WhatsApp text transport. Only the server's connection directory assigns a tenant."""
+"""WhatsApp message transport. Only the server's connection directory assigns a tenant."""
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 import re
@@ -46,12 +46,22 @@ def resolve(lookup: Lookup, waba_id: str, phone_id: str) -> Connection | None:
 
 
 @dataclass(frozen=True)
-class InboundText:
+class InboundMessage:
     route: Route
     message_id: str = field(repr=False)
     sender: str = field(repr=False)
     timestamp: int
+
+
+@dataclass(frozen=True)
+class InboundText(InboundMessage):
     body: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class InboundVoice(InboundMessage):
+    media_id: str = field(repr=False)
+    sha256: str = field(repr=False)
 
 
 def _objects(value):
@@ -59,7 +69,7 @@ def _objects(value):
         yield from (item for item in value if isinstance(item, dict))
 
 
-def inbound_texts(payload, lookup: Lookup) -> Iterator[InboundText]:
+def inbound_messages(payload, lookup: Lookup) -> Iterator[InboundText | InboundVoice]:
     """Route each change in a verified webhook, including mixed-account batches."""
     if not isinstance(payload, dict) or payload.get("object") != "whatsapp_business_account":
         return
@@ -81,20 +91,35 @@ def inbound_texts(payload, lookup: Lookup) -> Iterator[InboundText]:
             if connection is None:
                 continue
             for msg in _objects(value.get("messages")):
-                if msg.get("type") != "text" or "group_id" in msg or "group_id" in value:
+                if "group_id" in msg or "group_id" in value:
                     continue
                 mid, stamp, sender = msg.get("id"), msg.get("timestamp"), msg.get("from")
-                text = msg.get("text")
-                body = text.get("body") if isinstance(text, dict) else None
-                if (isinstance(mid, str) and re.fullmatch(r"wamid\.[!-~]{1,500}", mid)
+                if not (isinstance(mid, str) and re.fullmatch(r"wamid\.[!-~]{1,500}", mid)
                         and isinstance(stamp, str) and re.fullmatch(r"[0-9]{1,11}", stamp)
                         and int(stamp) >= connection.route.active_from
-                        and isinstance(sender, str) and re.fullmatch(r"[1-9][0-9]{6,14}", sender)
-                        and isinstance(body, str) and body.strip()):
-                    yield InboundText(connection.route, mid, sender, int(stamp), body)
+                        and isinstance(sender, str) and re.fullmatch(r"[1-9][0-9]{6,14}", sender)):
+                    continue
+                identity = connection.route, mid, sender, int(stamp)
+                if msg.get("type") == "text" and isinstance(msg.get("text"), dict):
+                    body = msg["text"].get("body")
+                    if isinstance(body, str) and body.strip():
+                        yield InboundText(*identity, body)
+                elif msg.get("type") == "audio" and isinstance(msg.get("audio"), dict):
+                    audio = msg["audio"]
+                    media, digest = audio.get("id"), audio.get("sha256")
+                    if (audio.get("voice") is True and isinstance(media, str)
+                            and re.fullmatch(r"[0-9]{1,30}", media)
+                            and isinstance(digest, str) and len(digest) in (44, 64)
+                            and str(audio.get("mime_type")).lower().replace(" ", "")
+                            in ("audio/ogg", "audio/ogg;codecs=opus")):
+                        yield InboundVoice(*identity, media, digest)
 
 
-def _post(lookup: Lookup, message: InboundText, payload: dict, timeout: int) -> httpx.Response | None:
+def inbound_texts(payload, lookup: Lookup) -> Iterator[InboundText]:
+    return (m for m in inbound_messages(payload, lookup) if isinstance(m, InboundText))
+
+
+def _post(lookup: Lookup, message: InboundMessage, payload: dict, timeout: int) -> httpx.Response | None:
     """Recheck ownership and use the current credential only for this exact grant."""
     route = message.route
     connection = resolve(lookup, route.waba_id, route.phone_number_id)
@@ -108,14 +133,14 @@ def _post(lookup: Lookup, message: InboundText, payload: dict, timeout: int) -> 
     )
 
 
-def mark_read_and_typing(lookup: Lookup, message: InboundText) -> httpx.Response | None:
+def mark_read_and_typing(lookup: Lookup, message: InboundMessage) -> httpx.Response | None:
     """Acknowledge only the inbound message for which a reply is starting."""
     return _post(lookup, message, {
         "status": "read", "message_id": message.message_id, "typing_indicator": {"type": "text"},
     }, timeout=2)
 
 
-def send_reply(lookup: Lookup, message: InboundText, body: str) -> httpx.Response | None:
+def send_reply(lookup: Lookup, message: InboundMessage, body: str) -> httpx.Response | None:
     return _post(lookup, message, {
         "recipient_type": "individual", "to": message.sender, "type": "text",
         "context": {"message_id": message.message_id}, "text": {"preview_url": False, "body": body},

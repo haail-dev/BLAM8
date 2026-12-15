@@ -1,5 +1,7 @@
 """Offline checks for the single-device Cloud API pilot."""
 from concurrent.futures import ThreadPoolExecutor
+import base64
+import hashlib
 import hmac
 import json
 import time
@@ -529,3 +531,114 @@ def test_enabling_ai_requires_shared_storage(sent, monkeypatch):
     monkeypatch.setenv("WHATSAPP_CONCIERGE_SINCE", "1")
     with pytest.raises(RuntimeError):
         wa.create_app()
+
+
+def voice(**changes):
+    return dict({"id": "12345", "mime_type": "audio/ogg; codecs=opus", "voice": True,
+                 "sha256": base64.b64encode(hashlib.sha256(b"opus").digest()).decode(),
+                 "url": "https://untrusted.invalid/not-used"}, **changes)
+
+
+@pytest.fixture
+def media(assistant, monkeypatch):
+    from app import whatsapp_voice
+    requests = []
+    metadata = {"id": "12345", "file_size": 4, "sha256": hashlib.sha256(b"opus").hexdigest(),
+                "url": "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=12345"}
+
+    def fetch(request):
+        requests.append(request)
+        if request.url.host == "graph.facebook.com":
+            return httpx.Response(200, json=metadata)
+        return httpx.Response(200, stream=httpx.ByteStream(b"opus"))
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(fetch), **kw))
+    monkeypatch.setattr(whatsapp_voice, "_decode", lambda data: "What are your plans?" if data == b"opus" else "")
+    return requests, metadata
+
+
+def test_voice_uses_bound_download_and_shared_history(assistant, sent, media, caplog):
+    incoming, state, calls = assistant
+    requests, metadata = media
+    incoming("I run a small business", 1)
+    for _ in range(2):
+        incoming("", 2, type="audio", audio=voice())
+    assert [str(r.url) for r in requests] == [
+        "https://graph.facebook.com/v27.0/12345?phone_number_id=202", metadata["url"]]
+    assert all(r.headers["Authorization"] == "Bearer " + TOKEN for r in requests)
+    assert calls[1] == {"question": "What are your plans?", "history": [
+        {"role": "user", "content": "I run a small business"},
+        {"role": "assistant", "content": "Synthetic answer."}]}
+    assert state["steps"] == ["reserve", "signal", "ask", "reply"] * 2
+    assert state["left"] == 3 and len(sent) == 2
+    assert sent[1][1]["json"]["context"] == {"message_id": "wamid.2"}
+    assert sent[1][1]["json"]["type"] == "text"
+    incoming("How much?", 3)
+    assert calls[2]["history"][-2]["content"] == "What are your plans?"
+    assert TOKEN not in caplog.text and "What are your plans?" not in caplog.text
+
+
+@pytest.mark.parametrize("changes", [
+    {"voice": False}, {"voice": "true"}, {"mime_type": "audio/mp3"}, {"id": "../1"}, {"sha256": ""},
+])
+def test_audio_attachment_and_malformed_notes_ignored(assistant, media, sent, changes):
+    incoming, state, calls = assistant
+    incoming("", 1, type="audio", audio=voice(**changes))
+    assert not media[0] and not calls and not sent and state["left"] == 5
+
+
+def test_no_media_fetch_for_wrong_sender_group_expired_or_stopped(assistant, sent, media):
+    incoming, state, calls = assistant
+    for i, changes in enumerate([{"from": "447700900124"}, {"group_id": "group"}, {"timestamp": "1"}]):
+        incoming("", i, type="audio", audio=voice(), **changes)
+    incoming("stop", 4)
+    incoming("", 5, type="audio", audio=voice())
+    assert not media[0] and not sent and not calls
+
+
+def test_exhausted_budget_never_downloads_voice(assistant, media, sent):
+    incoming, state, calls = assistant
+    state["left"] = 0
+    incoming("", 1, type="audio", audio=voice())
+    assert not media[0] and not calls and len(sent) == 1 and not state["signals"]
+
+
+@pytest.mark.parametrize("changes", [
+    {"url": "https://lookaside.fbsbx.com.evil.invalid/whatsapp_business/attachments/"},
+    {"url": "http://lookaside.fbsbx.com/whatsapp_business/attachments/"},
+    {"url": "https://lookaside.fbsbx.com:8080/whatsapp_business/attachments/"},
+    {"id": "567"}, {"file_size": 1024 * 1024 + 1}, {"file_size": -1},
+])
+def test_invalid_media_never_forwards_token(assistant, media, sent, changes):
+    incoming, state, calls = assistant
+    requests, meta = media
+    meta.update(changes)
+    incoming("", 1, type="audio", audio=voice())
+    assert len(requests) == 1 and not calls and len(sent) == 1
+    assert state["left"] == 5 and not state["signals"]
+
+
+@pytest.mark.parametrize("failure", ["small", "large", "media hash", "webhook hash", "decoder", "blank"])
+def test_voice_failure_preserves_ai_allowance(assistant, media, sent, monkeypatch, failure):
+    from app import whatsapp_voice
+    incoming, state, calls = assistant
+    requests, meta = media
+    audio = voice()
+    if failure == "small":
+        meta["file_size"] = 3
+    elif failure == "large":
+        meta["file_size"] = 5
+    elif failure == "media hash":
+        meta["sha256"] = "a" * 64
+    elif failure == "webhook hash":
+        audio["sha256"] = "a" * 64
+    else:
+        def decode(_):
+            if failure == "decoder":
+                raise OSError("unavailable")
+            return ""
+        monkeypatch.setattr(whatsapp_voice, "_decode", decode)
+    incoming("", 1, type="audio", audio=audio)
+    assert len(requests) == 2 and not calls and len(sent) == 1
+    assert not state["signals"] and state["left"] == 5

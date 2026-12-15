@@ -18,7 +18,8 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.whatsapp import Connection, InboundText, Lookup, MetaId, Route, inbound_texts, send_reply
+from app.whatsapp import (Connection, InboundMessage, InboundText, Lookup, MetaId, Route,
+                          inbound_messages, send_reply)
 
 log = logging.getLogger("uvicorn.error")
 PATH = "/webhook/whatsapp"
@@ -96,7 +97,7 @@ def _remote_claims(url):
     return claim
 
 
-def _reply(lookup: Lookup, message: InboundText, body: str = REPLY):
+def _reply(lookup: Lookup, message: InboundMessage, body: str = REPLY):
     try:
         response = send_reply(lookup, message, body)
         if response is None:
@@ -198,9 +199,9 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None):
         except (ValueError, RecursionError):
             raise HTTPException(400) from None
         seen = set()
-        for message in inbound_texts(payload, lookup):
+        for message in inbound_messages(payload, lookup):
             key = (message.route, message.message_id)
-            ping = message.body.strip().casefold() == "ping"
+            ping = isinstance(message, InboundText) and message.body.strip().casefold() == "ping"
             if (message.sender == cfg.tester and (ping or (chat and chat.accepts(message)))
                     and -60 <= time.time() - message.timestamp <= 900 and key not in seen):
                 seen.add(key)

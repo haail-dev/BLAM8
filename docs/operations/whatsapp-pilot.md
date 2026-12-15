@@ -3,7 +3,7 @@
 This branch contains an opt-in FastAPI entry point for testing a single
 WhatsApp Cloud API number and one consenting tester. The normal BLAM8 server
 does not load it. The default mode only answers a ping. An optional, time-limited
-mode answers questions about BLAM8 through its public website Concierge.
+mode answers typed questions and voice notes through BLAM8's public website Concierge.
 Neither mode has owner credentials, CRM tools, inbox access or call handling.
 
 ## What the pilot can access
@@ -60,7 +60,7 @@ python -m uvicorn app.whatsapp_pilot:create_app --factory --app-dir src --host 1
 
 ## Failure boundaries
 
-Only recent, signed direct texts from the approved tester qualify. A message without a matching sender
+Only recent signed direct messages from the approved tester qualify. A message without a matching sender
 number is ignored, including an identifier-only event. Bodies above 1 MiB
 are rejected. An in-process task sends the fixed reply after acknowledgement.
 The optional chat uses the same task and delivery safeguards. A process crash can lose a task. A timeout or rejection consumes the
@@ -116,6 +116,29 @@ Verify by asking what BLAM8 does for a particular business, then refer to
 that business indirectly in the next question. Check both received replies.
 Test the paid limit with a substitute transport before activation.
 
+## Incoming voice notes
+
+Build this pilot with `bash deploy/whatsapp/build.sh` from the repository root.
+The script installs the pilot's Python dependencies and fetches a specific
+Whisper.cpp Tiny English model from the ggerganov repository. It checks the
+SHA-256 digest and loads the model and Opus decoder before releasing the build.
+The model stays in ignored storage. No speech API key is required.
+
+Voice notes use the same optional Concierge window, approved tester, conversation
+and remaining questions as text. Record directly in WhatsApp in English for
+up to 30 seconds (mono Ogg Opus, maximum 1 MiB). Other audio attachments are
+ignored. Type control commands. Only written replies are enabled.
+
+The worker checks the allowance before retrieving media. It requests a fresh
+download URL from Graph for the receiving phone ID and verifies the audio
+against both hashes. It passes bytes in memory to a short-lived local CPU
+process. Only the transcript and recent text history go to public Concierge.
+The pilot writes no audio files. Transcription can be slow or inaccurate.
+If it fails, the tester can retry without using an AI question. Transport
+attempts still count. Read and typing indicators begin after transcription
+when the answer starts. Check the logs for transcription, Graph acknowledgement
+and reply acceptance. Verify the actual result in the test chat.
+
 ## Connecting customer businesses later
 
 The test process loads one connection from the environment. The reusable
@@ -164,8 +187,7 @@ The tests use synthetic signed payloads and a substituted Graph transport.
 ## Isolated hosted test
 
 Run `app.whatsapp_pilot:hosted_app` with one worker and access logs disabled.
-Install the repository's FastAPI, Uvicorn, httpx and pydantic-settings pins
-plus `redis==5.2.1` for this separate service. Set `WHATSAPP_CLAIMS_URL`
+Use the isolated build command above for this service. Set `WHATSAPP_CLAIMS_URL`
 to the private address of a dedicated Key Value instance. No production
 configuration or database credentials are needed. Use a dedicated synthetic
 tenant UUID for a standalone test with no BLAM8 data connection.

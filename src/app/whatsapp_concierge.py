@@ -5,7 +5,8 @@ import time
 
 import httpx
 
-from app.whatsapp import InboundText, Lookup, Route, mark_read_and_typing, resolve
+from app import whatsapp_voice
+from app.whatsapp import InboundText, InboundVoice, Lookup, Route, mark_read_and_typing, resolve
 
 log = logging.getLogger("uvicorn.error")
 ASK = "https://blam8.com/concierge/ask"
@@ -119,7 +120,7 @@ class PilotChat:
         reply.encode("utf-8")
         return reply.strip()
 
-    def respond(self, lookup: Lookup, message: InboundText, send):
+    def respond(self, lookup: Lookup, message: InboundText | InboundVoice, send):
         # Serialize reads, public calls and receipts on this one test conversation.
         with self.lock:
             if not self.accepts(message) or time.time() - message.timestamp > 900:
@@ -128,8 +129,26 @@ class PilotChat:
             current = resolve(lookup, route.waba_id, route.phone_number_id)
             if current is None or current.route != route:
                 return
-            question = message.body.strip()
-            command = question.casefold()
+            if isinstance(message, InboundVoice):
+                try:
+                    left = self.reserve("check")
+                except Exception:
+                    log.warning("WhatsApp test allowance unavailable")
+                    return
+                if left <= 0:
+                    if left == 0:
+                        send(lookup, message, LIMIT)
+                    return
+                question = whatsapp_voice.transcript(current, message)
+                if not question:
+                    send(lookup, message, "I couldn't transcribe that. Please try a clear English "
+                         "voice note under 30 seconds, or type your question.")
+                    return
+                # Control commands must be deliberately typed, never inferred from speech.
+                command = ""
+            else:
+                question = message.body.strip()
+                command = question.casefold()
             if command in ("stop", "reset"):
                 self.history.clear()
                 if command == "reset":
