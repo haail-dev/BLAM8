@@ -89,11 +89,15 @@ add commits through PRs; do not rewrite shared `main` to tidy up ordinary work.
 
 The PR template asks for Purpose, Changes, Validation, and Risks and rollback.
 After the reporting workflow is merged into `main`, GitHub Actions maintains one
-"Automated review evidence" comment per open PR. It refreshes on PR changes and
-when either configured CI workflow finishes. Actions > PR review report > Run
-workflow refreshes reports manually, for example after resolving a temporary
-unknown mergeability result. Every invocation refreshes all open PRs, including
-after main advances, so reports can identify stale base commits.
+"Automated review evidence" comment per open PR. It refreshes when either CI
+workflow finishes, including after opening, reopening or pushing to a PR.
+Edits, draft changes and closures use a separate PR review metadata workflow
+with no token permissions or checkout. Its completion triggers the same report
+on the default branch. Only the two CI workflows count towards the merge decision.
+Use Actions > PR review report > Run workflow to refresh reports manually, for
+example after resolving a temporary unknown mergeability result. Every invocation
+refreshes all open PRs, including after main advances, so reports can identify
+stale base commits.
 
 The report follows the five review steps: description completeness, changed-file
 scope, sensitive paths, CI evidence and the human merge decision. It checks the

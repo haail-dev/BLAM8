@@ -1,0 +1,16 @@
+name: PR review metadata
+
+# Opening, reopening and updating code already trigger both CI workflows.
+# Signal the default-branch reporter for other changes without running PR code.
+on:
+  pull_request:
+    types: [edited, ready_for_review, converted_to_draft, closed]
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: echo "Refresh open PR reports"
