@@ -77,10 +77,11 @@ def test_the_diary_page_carries_the_walk():
 
 def test_the_header_went_and_the_reset_moved_to_settings():
     page = _read("src/app/templates/app/diary.html")
-    for gone in ("Cancel every live booking", "+ Add booking", "{{ summary }}", 'id="addform-toggle"',
+    for gone in ("Cancel every live booking", "{{ summary }}", 'id="addform-toggle"',
                  "at the same time"):
         assert gone not in page, gone
     assert "data-addform-close" in page and "Add by hand" in page
+    assert "data-quick-book" in page and "my_can.get('diary:add', True)" in page
     assert "Every live booking cancelled" in page                                   # the receipt still lands on the diary
     assert 'data-addday="{{ d.date }}"' in page                                     # + Add here stays the way in
     settings = _read("src/app/templates/app/diary_settings.html")

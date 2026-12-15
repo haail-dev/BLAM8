@@ -272,9 +272,8 @@
       {# While drafting, show the message being answered without a tap. Other
          states rest collapsed; tapping expands the body and fades the ghost. #}
       <div id="stage-bubble" class="stage-bubble glass-card{% if not drafting_here %} collapsed{% endif %} min-w-0 max-w-[85%] p-4 cursor-pointer" role="button" tabindex="0" aria-expanded="{{ 'true' if drafting_here else 'false' }}" aria-label="Latest message — tap to expand">
-        {# Resting face = date · time, nothing else (Kris 2026-08-31 — the
-           masthead already names the contact); the subject waits in the
-           expandable region with the body. #}
+        {% set subj = dmsg.subject if dmsg else latest.subject %}
+        {% if subj %}<div class="message-subject">{{ subj }}</div>{% endif %}
         <p class="text-xs text-slate-400 flex items-center gap-1.5">
           {% if dmsg %}<span class="flex-none">Just now</span>
           {% elif latest.created_at %}<span class="flex-none">{{ latest.created_at | sent_when }}</span>{% endif %}
@@ -284,8 +283,6 @@
           {% if not dmsg and latest %}{{ clip(latest.attachments) }}{% endif %}
           <svg class="stage-bubble-caret h-3 w-3 flex-none text-slate-400 transition-transform" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5"/></svg>
         </p>
-        {% set subj = dmsg.subject if dmsg else latest.subject %}
-        {% if subj %}<p class="stage-bubble-body mt-2 text-xs font-medium text-slate-500">{{ subj }}</p>{% endif %}
         <div class="stage-bubble-body mt-2 text-sm text-slate-700 whitespace-pre-wrap leading-relaxed max-h-[34vh] overflow-y-auto" id="stage-bubble-body" style="overscroll-behavior: contain;">{% if dmsg %}{{ dmsg.body or 'Message text is not available yet.' }}{% else %}{{ latest.body_in_display or latest.body_in or 'No message text was included.' }}{% endif %}</div>
         {% if not dmsg and latest %}{{ photo_strip(latest.attachments, 'stage-bubble-body') }}{% endif %}
         {% if not dmsg and latest.knowledge_gap %}<p class="stage-bubble-body mt-2 text-xs text-amber-700">⚠ Knowledge gap — missing: <span class="font-medium">{{ latest.knowledge_gap }}</span> · <a class="underline hover:text-amber-800" href="/app/knowledge?prefill={{ latest.knowledge_gap | urlencode }}#paste">Add to Knowledge</a></p>{% endif %}
@@ -557,6 +554,7 @@
           <button type="submit" data-send-ack data-busy title="Confirm booking &amp; send" aria-label="Confirm booking and send"
                   class="inline-flex items-center justify-center rounded-lg bg-emerald-600 h-9 w-9 text-white hover:bg-emerald-700 transition">
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.04 9.04 0 0 1 2.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.5 4.5 0 0 0 .322-1.672v-.633c0-.414.336-.75.75-.75a2.25 2.25 0 0 1 2.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 0 1-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.5 4.5 0 0 0-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.75c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 0 1-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.96 8.96 0 0 0-1.302 4.665c0 1.194.232 2.333.654 3.375Z"/></svg>
+            <span class="send-label">Confirm &amp; send</span>
           </button>
           <button type="button" data-pop="skip-{{ booking.pending_id }}" title="Skip this reply" aria-label="Skip this reply"
                   class="inline-flex items-center justify-center rounded-lg border border-slate-300 h-9 w-9 text-slate-500 hover:border-slate-400 hover:text-slate-700 transition">
@@ -688,7 +686,8 @@
       <input type="hidden" name="return_to" value="/app/conversations/view?contact={{ contact | urlencode }}">
       {# One header row: the what-this-is label left, the actions right (nearer
          the thumb on mobile). #}
-      <div class="flex-none flex items-center justify-between gap-2">
+      <div class="draft-actions flex-none flex items-center justify-between gap-2">
+        {% if e.channel != 'sms' %}<label for="draft-{{ e.id }}" class="draft-title">Draft reply</label>{% endif %}
         {# The label left: the paperclip alone (Kris 2026-09-26 — it took
            the place of "Draft ready · Editable before approval", which the
            box itself already says; 09-27 the words went, the clip says it). It opens the picker under the reply, and
@@ -720,6 +719,7 @@
         <button type="submit" data-send-ack data-busy title="Approve &amp; send" aria-label="Approve and send"
                 class="inline-flex items-center justify-center rounded-lg bg-emerald-600 h-9 w-9 text-white hover:bg-emerald-700 transition">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6.633 10.25c.806 0 1.533-.446 2.031-1.08a9.04 9.04 0 0 1 2.861-2.4c.723-.384 1.35-.956 1.653-1.715a4.5 4.5 0 0 0 .322-1.672v-.633c0-.414.336-.75.75-.75a2.25 2.25 0 0 1 2.25 2.25c0 1.152-.26 2.243-.723 3.218-.266.558.107 1.282.725 1.282m0 0h3.126c1.026 0 1.945.694 2.054 1.715.045.422.068.85.068 1.285a11.95 11.95 0 0 1-2.649 7.521c-.388.482-.987.729-1.605.729H13.48c-.483 0-.964-.078-1.423-.23l-3.114-1.04a4.5 4.5 0 0 0-1.423-.23H5.904m10.598-9.75H14.25M5.904 18.75c.083.205.173.405.27.602.197.4-.078.898-.523.898h-.908c-.889 0-1.713-.518-1.972-1.368a12 12 0 0 1-.521-3.507c0-1.553.295-3.036.831-4.398C3.387 9.953 4.167 9.5 5 9.5h1.053c.472 0 .745.556.5.96a8.96 8.96 0 0 0-1.302 4.665c0 1.194.232 2.333.654 3.375Z"/></svg>
+        <span class="send-label">Approve &amp; send</span>
         </button>
         <button type="button" data-pop="skip-{{ e.id }}" title="Skip this reply" aria-label="Skip this reply"
                 class="inline-flex items-center justify-center rounded-lg border border-slate-300 h-9 w-9 text-slate-500 hover:border-slate-400 hover:text-slate-700 transition">

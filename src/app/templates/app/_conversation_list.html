@@ -1,3 +1,4 @@
+{% from "app/_avatar.html" import avatar %}
 {# The live half of the Inbox — the smart-label filter chips + the month deck.
    Included by conversations.html TWICE (part='pills' fills the dockbar rail,
    part='list' fills the page) AND returned whole by GET /conversations/fragment
@@ -22,6 +23,7 @@
 {% set chip = 'flex-none inline-flex items-center rounded-full border px-2 py-1 text-xs font-medium whitespace-nowrap transition' %}
 {% if part != 'list' %}
 <div id="convo-pills" class="flex flex-1 items-center gap-1" data-tour="pills">
+  <span hidden data-review-total="{{ waiting_count }}"></span>
   {# All is the way BACK, not a filter (Kris 2026-09-01) — an unfiltered rail
      already IS everything, so the chip only said what the list was already
      saying, and it cost the width that pushed Booked off the edge of the
@@ -47,7 +49,7 @@
   {% if k in ('needs_reply', 'draft_ready', 'quote_sent', 'booking_pending') or cat_counts[k] or cat_sel == k %}
   <a href="/app/conversations?cat={{ k }}{{ mb }}"
      class="{{ chip }} {% if cat_sel == k %}{{ m.fill }} border-transparent text-white{% else %}border-slate-200 bg-white {{ m.tone }} hover:border-slate-400{% endif %}"
-     title="{{ m.hint }}"><span class="h-1.5 w-1.5 rounded-full {% if cat_sel == k %}bg-white/80{% else %}{{ m.dot }}{% endif %} self-center mr-1.5"></span>{{ m.label }} <span class="ml-1 {% if cat_sel == k %}text-white/70{% else %}text-slate-400 font-normal{% endif %}">{{ cat_counts[k] }}</span></a>
+     title="{{ m.hint }}"><span class="h-1.5 w-1.5 rounded-full {% if cat_sel == k %}bg-white/80{% else %}{{ m.dot }}{% endif %} self-center mr-1.5"></span>{{ "Bookings" if k == "booking_pending" else m.label }} <span class="ml-1 {% if cat_sel == k %}text-white/70{% else %}text-slate-400 font-normal{% endif %}">{{ cat_counts[k] }}</span></a>
   {% endif %}
   {% endfor %}
   {# Booking requirements — what the agent collects when a customer asks to book.
@@ -203,6 +205,7 @@
         <svg class="swipe-card-icon h-4 w-4 flex-none" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
       </div>
     <a href="{{ href }}" data-contact="{{ c.contact }}" class="convo-row glass-card relative block px-4 sm:px-5 py-2.5 select-none">
+      {{ avatar(c.display_name or c.contact) }}
       <div class="flex items-center justify-between gap-3">
         {# The person, not the address: stated name beats header display name beats the
            bare address (which stays one hover away, and always shows in the thread). #}
@@ -262,6 +265,9 @@
       {% endif %}
       {% else %}
       <p class="mt-0.5 text-sm truncate"><span class="text-slate-700">{{ c.subject }}</span> <span class="text-slate-400">— {{ c.preview }} · {{ c.count }} message{{ '' if c.count == 1 else 's' }}</span></p>
+      {% endif %}
+      {% if c.category == 'booking_pending' and c.state != 'new' %}
+      <span class="booking-label" title="Open the thread to check the current diary status">Booking enquiry</span>
       {% endif %}
     </a>
     </div>

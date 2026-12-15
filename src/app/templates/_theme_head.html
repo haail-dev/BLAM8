@@ -34,8 +34,8 @@
    classes no template used before). #}
 <script>
   (function () {
-    var pref = 'light';
-    try { pref = localStorage.getItem('blam8-theme') || 'light'; } catch (e) { /* private mode */ }
+    var pref = '{{ default_theme|default('light') }}';
+    try { pref = localStorage.getItem('blam8-theme') || '{{ default_theme|default('light') }}'; } catch (e) { /* private mode */ }
     // Someone who chose 'system' before it was dropped keeps EXACTLY the theme
     // they are looking at right now — resolved against their device once and
     // written back as a real choice. Falling through to the 'light' default

@@ -70,7 +70,7 @@ def client(monkeypatch):
 
 def test_the_page_reads_smart_and_carries_the_walk(client):
     html = client.get("/app/diary?tour=1").text
-    assert "Up to 30" not in html and "Cancel every live booking" not in html and "+ Add booking" not in html
+    assert "Up to 30" not in html and "Cancel every live booking" not in html and "data-quick-book" in html
     assert 'data-tour-diary="stays"' in html
     assert 'data-tour="today"' in html and 'data-tour="colour"' in html
     assert '<div id="tour-root" data-tour-page="diary"' in html

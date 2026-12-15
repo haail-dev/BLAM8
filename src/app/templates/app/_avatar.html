@@ -1,0 +1,4 @@
+{% macro avatar(label) -%}
+  {% set words = (label or '?').split('@')[0].replace('.', ' ').split() %}
+  <span class="person-mark" aria-hidden="true">{% if words %}{{ words[0][0]|upper }}{% if words|length > 1 %}{{ words[-1][0]|upper }}{% endif %}{% endif %}</span>
+{%- endmacro %}

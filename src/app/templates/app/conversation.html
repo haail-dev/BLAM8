@@ -1,9 +1,10 @@
 {% extends "app/base.html" %}
+{% set workspace_page = "conversation" %}
 {% block title %}{{ contact_name or contact }} · BLAM8{% endblock %}
 {% set back = ('/app/conversations', 'Inbox') %}
 {# The masthead is the way to their card (Kris 2026-09-21) — the name when
    the CRM has one, the address underneath the pointer. #}
-{% block heading %}<a data-thread-contact-name href="{{ contact_crm_href or ('/app/crm/open?email=' ~ (contact | urlencode)) }}" title="{{ contact }}" class="hover:underline decoration-white/40 underline-offset-4">{{ contact_name or contact }}</a>{% endblock %}
+{% block heading %}<a data-thread-contact-name href="{{ contact_crm_href or ('/app/crm/open?email=' ~ (contact | urlencode)) }}" title="{{ contact }}" class="hover:underline decoration-white/40 underline-offset-4">{{ contact_name or contact }}</a>{% if contact_name and contact_name != contact %}<small class="thread-address">{{ contact }}</small>{% endif %}{% endblock %}
 {% block content %}
 <style>
   /* History as pages (Kris 2026-09-20): one round per page, each LOCKED to

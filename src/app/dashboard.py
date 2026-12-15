@@ -453,6 +453,8 @@ def _ctx(active: str, ctx: TenantCtx, **extra) -> dict:
     except Exception:
         guide_state = {}
     return {"active": active, "draft_count": draft_count,
+            "workspace_name": (tenant or {}).get("name"),
+            "workspace_user": (me or {}).get("name") or getattr(ctx, "email", None),
             "guided_setup_meta": guide_state.get("guide"),
             "guide_revision": guide_state.get("revision"),
             "platform_admin": platform_admin,
@@ -1348,6 +1350,7 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
         deck_saved=request.query_params.get("deck") == "saved",
         crm_quiet=crm_quiet, crm_hot=crm_hot, crm_card=crm_card, events_card=events_card,
         before_blam8=before_blam8, my_notes=my_notes,
+        today_label=datetime.now(scheduling.DIARY_TZ).strftime("%A %d %B").replace(" 0", " "),
         deck=shown, brief=brief, concierge_card=concierge_card,
         problems=problems,
         mailbox_count=len(boxes) or (1 if t.get("mailbox") else 0),
@@ -5708,6 +5711,7 @@ async def _conversations_data(request: Request, ctx: TenantCtx) -> dict:
     # only when it has rows to show. disp_state stays computed for the row-tint.
     for c in convos:
         c["disp_state"] = _conversation_display_state(c)
+    all_visible = convos
     cat_counts = {k: 0 for k in CONVO_CATEGORIES}
     for c in convos:
         cat_counts[c["category"]] += 1
@@ -5792,7 +5796,7 @@ async def _conversations_data(request: Request, ctx: TenantCtx) -> dict:
                 boxes=boxes, sel=sel, box_names=box_names, default_id=default_id,
                 cat_sel=cat_sel, cat_counts=cat_counts, cat_meta=CATEGORY_META,
                 waiting_count=waiting_count,
-                total_convos=sum(v for k, v in cat_counts.items() if k != "automated"),
+                total_convos=sum(c["category"] != "automated" for c in all_visible),
                 drafting=drafting, month_groups=month_groups, open_key=open_key,
                 drafting_addrs={d["from_address"] for d in drafting if d.get("from_address")})
 
