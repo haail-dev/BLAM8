@@ -1,74 +1,116 @@
 {% extends "base.html" %}
 {% block title %}Sign in · BLAM8{% endblock %}
-{% block meta_description %}Sign in to BLAM8 with your Microsoft or Google work account — secure OAuth, no password to remember. New here? Your free pilot starts at sign-in — the full product for 14 days or {{ trial_email_cap }} handled emails, whichever comes first.{% endblock %}
+{% block meta_description %}Sign in to your BLAM8 workspace. You choose your customer inbox separately during setup.{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="/static/login.css?v={{ asset_rev }}">
+{% endblock %}
+{% block public_header %}{% endblock %}
+{% block public_footer %}{% endblock %}
 {% block content %}
-<section class="mx-auto max-w-md px-5 py-16 md:py-24">
-  <a href="/" class="mb-4 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-navy transition">
-    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18"/></svg>
-    Back to blam8.com
-  </a>
-  <div class="rounded-2xl border border-slate-200 p-8">
-    <h1 class="text-2xl font-bold tracking-tight text-navy">Sign in to BLAM8</h1>
-    <p class="mt-1.5 text-sm text-slate-500">New here? Signing in creates your account and starts the free pilot. No forms, no password to remember.</p>
-    {% if partner_join %}<div class="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-sm text-emerald-800"><span class="font-semibold">Joining the partner programme</span> — sign in below and you'll go straight to partner enrolment. No business account is created unless you want one.</div>{% endif %}
-    {% if error %}<div class="mt-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm text-red-700">{{ error }}</div>{% endif %}
-    {% if signed_in_as %}
-    {# A session already stands in this browser (run #10): say whose, and make
-       "another account" a deliberate step rather than a surprise. #}
-    <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-900" data-signed-in-already>
-      <p><span class="font-semibold">You're already signed in</span> as <span class="font-medium" data-signed-in-email>{{ signed_in_as }}</span>.</p>
-      <div class="mt-2 flex flex-wrap gap-2">
-        {% if not continue_blocked %}
-          <form method="post" action="/auth/continue">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-            <button type="submit" class="rounded-lg bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 transition">Continue as {{ signed_in_as }}</button>
-          </form>
+<div class="welcome">
+  <nav aria-label="Sign-in help">
+    <a href="/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+      Back to BLAM8
+    </a>
+    <details>
+      <summary>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.55 2.55 0 1 1 4 2.1c-1 .65-1.5 1.1-1.5 2.4M12 17h.01"/></svg>
+        Help
+      </summary>
+      <section class="login-help">
+        <h2>Step 1 · choose your login</h2>
+        <p><strong>Your BLAM8 login</strong> is the account you use to sign in. We don't read any mail from it when you sign in.</p>
+        <p><strong>The inbox your customers email</strong> is connected separately in setup. Choose the same address as your login or a different one.</p>
+        {% if invite_gate_active() %}
+        <p>During verification, connecting a Gmail inbox is invite-only. Enter your code at the inbox step.</p>
         {% endif %}
-        <a href="/logout" class="rounded-lg border border-emerald-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 transition">Not you? Sign out first</a>
+        <p>The free trial lasts 14 days or {{ trial_email_cap }} handled emails, whichever comes first.</p>
+        <a href="/help" data-concierge-ask="">Ask the BLAM8 assistant</a>
+        <a href="/help">Visit the help centre</a>
+        {% if not launch_schema %}<a href="/partner/join">Become a partner</a>{% endif %}
+      </section>
+    </details>
+  </nav>
+
+  <main>
+    <header>
+      <div class="ribbon" aria-hidden="true">
+        <svg viewBox="0 0 500 200" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="silk">
+              <stop stop-color="#2684ff"/><stop offset=".2" stop-color="#65daff"/>
+              <stop offset=".5" stop-color="#5881ef"/><stop offset=".85" stop-color="#bc76ff"/>
+              <stop offset="1" stop-color="#7453ef"/>
+            </linearGradient>
+            <radialGradient id="flare">
+              <stop stop-color="white"/><stop offset=".09" stop-color="#9eeaff"/>
+              <stop offset=".32" stop-color="#48ccff" stop-opacity=".38"/>
+              <stop offset="1" stop-color="#458cff" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g stroke="url(#silk)" stroke-width=".65">
+            {% for i in range(28) %}
+            <path opacity="{{ (0.14 + (i / 27)**4 * 0.55)|round(3) }}" d="M0 {{ 33 + 2*i }} C88 {{ 55 + i }}, 138 {{ 163 + i }}, 245 116 S393 {{ 15 + i*2 }}, 500 {{ 75 + i*2 }}"/>
+            <path opacity="{{ (0.12 + (i / 27)**5 * 0.65)|round(3) }}" d="M0 {{ 120 + i }} C102 {{ 100 - i }}, 130 {{ 55 - i }}, 235 95 S382 {{ 164 + i }}, 500 {{ 68 + i }}"/>
+            {% endfor %}
+          </g>
+          <circle cx="62" cy="105" r="35" fill="url(#flare)"/>
+          <circle cx="62" cy="105" r="2.2" fill="white"/>
+          {% for i in range(112) %}
+          <circle cx="{{ (i*71 + i*i*11) % 499 }}" cy="{{ 22 + (i*i*47 + 37*i) % 157 }}" r="{{ 0.35 + (i%5)*0.11 }}" fill="#a7ceff" opacity="{{ 0.24 + (i%4)*0.15 }}"/>
+          {% endfor %}
+        </svg>
+        <span class="public-glass-brand" data-assistant-glass-logo="large">
+          <img src="/static/img/blam8-assistant-glass.png?v={{ asset_rev }}" srcset="/static/showcase/sample/b.png 392w" sizes="180px" width="44" height="44" alt="">
+        </span>
       </div>
-    </div>
+      <h1>Welcome</h1>
+      <p>{% if signed_in_as %}Continue to your BLAM8 workspace.{% elif partner_join %}Sign in to join the partner programme.{% else %}Sign in or create your workspace.{% endif %}</p>
+    </header>
+
+    {% if error %}<p class="login-error" role="alert">{{ error }}</p>{% endif %}
+    {% if signed_in_as %}
+    <section class="login-session" data-signed-in-already>
+      <p>You're already signed in{% if continue_blocked %} as <strong data-signed-in-email>{{ signed_in_as }}</strong>{% endif %}.</p>
+      {% if not continue_blocked %}
+      <form method="post" action="/auth/continue">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <button type="submit" class="provider">Continue as {{ signed_in_as }}</button>
+      </form>
+      {% endif %}
+      <a href="/logout">Not you? Sign out first</a>
+    </section>
     {% endif %}
-    {# Two accounts, two jobs — said up front, not in small print under the
-       buttons (Kris 2026-09-13: the stays-business sign-up connected a personal
-       Hotmail because "account creation" and "connect your mailbox" read as
-       one thing). The account chosen HERE is the login; the inbox the agent
-       reads is a separate choice at the second setup step, same address or
-       not. #}
-    <ol class="mt-5 space-y-2.5 text-sm">
-      <li class="flex gap-3">
-        <span class="mt-0.5 inline-flex h-6 w-6 flex-none items-center justify-center rounded-full bg-brand text-[11px] font-semibold text-white">1</span>
-        <p class="text-slate-600"><span class="font-semibold text-navy">Your BLAM8 login</span> — now. Any Google or Microsoft account: it's how you get in, and where account updates go. We don't read any mail from it.</p>
-      </li>
-      <li class="flex gap-3">
-        <span class="mt-0.5 inline-flex h-6 w-6 flex-none items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-600">2</span>
-        <p class="text-slate-600"><span class="font-semibold text-navy">The inbox your customers email</span> — next, in setup. The mailbox your agent reads and drafts replies in (info@…, bookings@…). It can be the same address as your login or a different one — you choose at that step.</p>
-      </li>
-    </ol>
-    <p class="mt-6 text-xs font-semibold uppercase tracking-wider text-slate-400">Step 1 · choose your login</p>
-    <div class="mt-2 space-y-3">
-      <a href="/auth/sso/azure" class="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
-        <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><path fill="#F25022" d="M1 1h9v9H1z"/><path fill="#7FBA00" d="M11 1h9v9h-9z"/><path fill="#00A4EF" d="M1 11h9v9H1z"/><path fill="#FFB900" d="M11 11h9v9h-9z"/></svg>
-        Continue with Microsoft
-      </a>
-      <a href="/auth/sso/google" class="flex w-full items-center justify-center gap-3 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition">
+
+    <div class="providers">
+      <a href="/auth/sso/google" class="provider">
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72a5.4 5.4 0 0 1 0-3.44V4.95H.96a9 9 0 0 0 0 8.1l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
         Continue with Google
       </a>
+      <a href="/auth/sso/azure" class="provider">
+        <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true"><path fill="#F25022" d="M1 1h9v9H1z"/><path fill="#7FBA00" d="M11 1h9v9h-9z"/><path fill="#00A4EF" d="M1 11h9v9H1z"/><path fill="#FFB900" d="M11 11h9v9h-9z"/></svg>
+        Continue with Microsoft
+      </a>
     </div>
-    {% if invite_gate_active() %}
-    <p class="mt-3 rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-500">
-      Sign-in is open to everyone. One heads-up for Gmail businesses: <span class="font-semibold text-slate-600">connecting a Gmail inbox is invite-only</span> while Google verifies our app — you'll be asked for an invite code at the connect step (Microsoft 365 / Outlook inboxes connect instantly, no invite needed).
+    <p class="privacy-note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 3v6c0 5-4 9-9 11-5-2-9-6-9-11V5z"/><path d="m8.5 11.6 2.4 2.4 4.9-5"/></svg>
+      <span>Signing in doesn’t give BLAM8 access to your inbox.</span>
     </p>
-    {% endif %}
-    <p class="mt-6 text-center text-xs text-slate-400">We use Google or Microsoft to sign you in securely — BLAM8 never sees your password.</p>
-  </div>
-{% if not launch_schema %}
-  <p class="mt-4 text-center text-xs text-slate-400">
-    <span class="font-semibold text-slate-500">Referral partner?</span> Existing partners sign in with the same
-    buttons and land on their portal automatically. New here?
-    <a href="/partner/join" class="font-semibold text-brand hover:underline">Become a partner</a> —
-    earn 20% of every subscription you refer, for life.
-  </p>
-{% endif %}
-</section>
+  </main>
+
+  <footer><a href="/privacy">Privacy</a><span aria-hidden="true">·</span><a href="/terms">Terms</a></footer>
+</div>
+<script>
+  const loginHelp = document.querySelector('.welcome details');
+  document.addEventListener('click', event => {
+    if (!loginHelp.contains(event.target) || event.target.closest('a')) loginHelp.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && loginHelp.open) {
+      loginHelp.open = false;
+      loginHelp.querySelector('summary').focus();
+    }
+  });
+</script>
 {% endblock %}
