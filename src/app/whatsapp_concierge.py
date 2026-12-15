@@ -33,14 +33,31 @@ if ARGV[2] == 'stop' then
 end
 local remaining = tonumber(redis.call('GET', KEYS[2]))
 if remaining <= 0 then return remaining end
+local state = KEYS[3] and redis.call('GET', KEYS[3])
+if ARGV[2] == 'probe' then
+    -- Only the initial, already spent call with all three answers untouched.
+    if state ~= '1' or remaining ~= 3 then return 0 end
+    redis.call('SET', KEYS[3], 'probing', 'KEEPTTL')
+    return 1
+end
+if ARGV[2] == 'verified' then
+    if state ~= 'probing' or remaining ~= 3 then return 0 end
+    redis.call('SET', KEYS[3], 'ready', 'KEEPTTL')
+    return 1
+end
 if ARGV[2] == 'check' then
-    if KEYS[3] and redis.call('EXISTS', KEYS[3]) == 1 then return 0 end
+    if state and state ~= 'ready' then return 0 end
     return remaining
 end
 if ARGV[2] == 'live' then
+    if state == 'ready' then
+        redis.call('SET', KEYS[3], 'spent', 'KEEPTTL')
+        return remaining
+    end
     if not KEYS[3] or not redis.call('SET', KEYS[3], 1, 'NX', 'EXAT', start + 86500) then return 0 end
     return remaining
 end
+if ARGV[2] ~= 'ask' then return 0 end
 return redis.call('DECR', KEYS[2]) + 1
 """
 

@@ -141,3 +141,35 @@ def test_untrusted_delegation_and_noise():
         assert "goodbye" in await q.answer("d2", 230)
 
     asyncio.run(run())
+
+
+def test_probe_silence_and_single_release(monkeypatch):
+    steps = []
+
+    async def check(key, reserve, output, mic):
+        assert reserve is None
+
+        async def sink(data):
+            assert data == bytes(960)
+            output(b"\x00\x01")
+
+        await mic(sink)
+
+    monkeypatch.setattr(live, "converse", check)
+    asyncio.run(live.startup_probe(None, lambda c: steps.append(c) or 1))
+    assert steps == ["probe", "verified"]
+
+
+def test_probe_failure_keeps_call_locked(monkeypatch, caplog):
+    steps = []
+
+    async def check(*args):
+        live.rejection({"type": "error", "error": {"code": "invalid_request", "param": "session.model",
+                        "message": "private content here"}})
+        raise ValueError("hidden exception body")
+
+    monkeypatch.setattr(live, "converse", check)
+    asyncio.run(live.startup_probe(None, lambda c: steps.append(c) or 1))
+    assert steps == ["probe"]
+    assert "private content" not in caplog.text and "hidden exception" not in caplog.text
+    assert "invalid_request" in caplog.text

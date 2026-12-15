@@ -7,7 +7,7 @@ import os
 import re
 import sqlite3
 import time
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -38,6 +38,7 @@ class Pilot(WebhookSettings):
     launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
     concierge_since: int | None = Field(default=None, gt=0)
     calls_since: int | None = Field(default=None, gt=0)
+    live_probe: bool = False
     live_api_key: SecretStr | None = Field(default=None, min_length=16)
     access_token: SecretStr = Field(min_length=16)
     waba_id: MetaId
@@ -163,8 +164,8 @@ def hosted_app():
     return create_app()
 
 
-def _server(*, ready):
-    app = FastAPI(openapi_url=None)
+def _server(*, ready, lifespan=None):
+    app = FastAPI(openapi_url=None, lifespan=lifespan)
 
     @app.get("/healthz")
     async def health():
@@ -184,7 +185,14 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None):
         def claim(route, mid):
             return _claim(db, route, mid)
 
-    app = _server(ready=True)
+    @asynccontextmanager
+    async def lifespan(_):
+        if calls and getattr(cfg, "live_probe", False):
+            from app.whatsapp_live import startup_probe
+            await startup_probe(calls.live_key, calls.reserve)
+        yield
+
+    app = _server(ready=True, lifespan=lifespan)
 
     @app.get(PATH)
     async def verify(request: Request):

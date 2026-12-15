@@ -117,6 +117,20 @@ class Questions:
             await self.send("session.commentary.append", delegation_id=ident, content=result)
 
 
+def rejection(event):
+    # Never log messages, provider identifiers, request bodies or arbitrary fields.
+    error = event.get("error") or {}
+    def label(value):
+        return value if isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9_.]{0,60}", value) else "unknown"
+    reason = str(error.get("message", "")).lower()
+    hint = next((s for s in ("permission", "scope", "spend limit", "budget", "billing",
+                            "quota", "verification", "access", "model", "unsupported",
+                            "unknown parameter", "invalid", "expired", "region", "rate limit")
+                 if s in reason), "unspecified")
+    log.warning("WhatsApp test live rejected event %s code %s param %s hint %s",
+                label(event.get("type")), label(error.get("code")), label(error.get("param")), hint)
+
+
 async def bridge(ws, reserve, enqueue, microphone, client):
     async def send(kind, **fields):
         data = {"type": kind, "event_id": uuid.uuid4().hex, **fields}
@@ -146,6 +160,7 @@ async def bridge(ws, reserve, enqueue, microphone, client):
                 closed = True
                 return
             elif kind == "error":
+                rejection(event)
                 raise ValueError("Live stream rejected")
             else:
                 questions.receive(event)
@@ -153,9 +168,16 @@ async def bridge(ws, reserve, enqueue, microphone, client):
     tasks = []
     try:
         await send("session.start", session=session_config())
-        event = json.loads(await asyncio.wait_for(ws.recv(), 7))
-        if event.get("type") != "session.started":
-            raise ValueError("Live startup rejected")
+        async with asyncio.timeout(8):
+            while True:
+                event = json.loads(await ws.recv())
+                if event.get("type") == "session.started":
+                    break
+                if event.get("type") in {"info", "session.usage.updated"}:
+                    log.info("WhatsApp test live received startup notice")
+                    continue
+                rejection(event)
+                raise ValueError("Live startup rejected")
         log.info("WhatsApp test call live speech started")
         tasks = [asyncio.create_task(fn) for fn in (listen(), microphone(capture), questions.work())]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
@@ -185,3 +207,30 @@ async def converse(key, reserve, enqueue, microphone):
                            max_size=1024 * 1024) as ws:
             async with httpx.AsyncClient(timeout=11, trust_env=False, follow_redirects=False) as client:
                 await bridge(ws, reserve, enqueue, microphone, client)
+
+
+async def startup_probe(key, reserve):
+    """One opt-in startup check. No phone media, business endpoint or automatic retry."""
+    heard = asyncio.Event()
+
+    async def silence(send):
+        while not heard.is_set():
+            await send(bytes(960))
+            await asyncio.sleep(0.02)
+
+    def output(pcm):
+        if pcm and any(pcm):
+            heard.set()
+
+    try:
+        if not await asyncio.to_thread(reserve, "probe"):
+            return
+        log.info("WhatsApp test live probe starting")
+        async with asyncio.timeout(10):
+            await converse(key, None, output, silence)
+        if heard.is_set() and await asyncio.to_thread(reserve, "verified"):
+            log.info("WhatsApp test live greeting verified, one replacement call ready")
+        else:
+            log.warning("WhatsApp test live probe did not confirm greeting audio")
+    except Exception as exc:
+        log.warning("WhatsApp test live probe failed (%s)", type(exc).__name__)
