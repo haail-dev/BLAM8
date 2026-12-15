@@ -2189,7 +2189,7 @@ def _final_from(outs) -> str | None:
     return None
 
 
-def answer_tool(actions: bool = True) -> dict:
+def answer_tool(actions: bool = True, *, checks: bool = False) -> dict:
     """The final-answer TOOL (2026-09-06). Live pass 1 on Brightwell: with
     structured output on every tool round, the model that wanted one more
     lookup after opening the JSON `reply` string could not switch to a
@@ -2224,7 +2224,7 @@ def answer_tool(actions: bool = True) -> dict:
                            "with `items` (one action per record, max 10) — the card lets "
                            "the owner untick any before one Confirm.",
             "properties": {"kind": {"type": "string",
-                                    "enum": [k for k in BUSINESS_ACTION_KINDS if k]},
+                                    "enum": [k for k in BUSINESS_ACTION_KINDS if k] + (["schedule_check"] if checks else [])},
                            **{f: {"type": "string", **({"description": _ACTION_CONTENT_DESCRIPTION}
                                   if f == "content" else {})} for f in _ACTION_FIELDS},
                            "items": {"type": "array",
@@ -2919,7 +2919,7 @@ def _parse_business(text: str) -> tuple[str, list[dict], dict | None]:
         raw = _unpack_fields(data.get("action"))
         if isinstance(raw, dict):
             kind = str(raw.get("kind") or "").strip()
-            if kind and kind in BUSINESS_ACTION_KINDS:
+            if kind and (kind in BUSINESS_ACTION_KINDS or kind == "schedule_check"):
                 action = {"kind": kind,
                           **{f: _field_text(raw, f) for f in _ACTION_FIELDS}}
                 if kind == "bulk":
@@ -3009,7 +3009,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
                           actions: bool = True,
                           diary_shape: str | None = None,
                           question_note: str | None = None,
-                          tasks_on: bool = False,
+                          tasks_on: bool = False, checks: bool = False,
                           settings_guidance: dict | None = None,
                           cancelled=None, drafting=None, coverage=None,
                           model: str | None = None,
@@ -3065,7 +3065,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
         result = await _answer_business_via_tool(
             system, messages, totals, tools=tools, tool_executor=tool_executor,
             on_tool=on_tool, tenant_id=tenant_id, actions=actions, model=model,
-            coverage=coverage, cancelled=cancelled)
+            coverage=coverage, cancelled=cancelled, checks=checks)
         return await finish(result)
     msg = None
     nudged = False
@@ -3256,7 +3256,7 @@ async def answer_business(question: str, history: list[dict] | None = None, *,
 
 async def _answer_business_via_tool(system: str, messages: list, totals: dict, *,
                                     tools: list[dict], tool_executor, on_tool,
-                                    tenant_id: str | None, actions: bool,
+                                    tenant_id: str | None, actions: bool, checks: bool = False,
                                     model: str | None = None, coverage=None, cancelled=None) -> BusinessReply:
     """The typed concierge's loop since 2026-09-06: no output schema on any
     round — the answer is the `answer` tool (see answer_tool). Lookups and
@@ -3265,7 +3265,8 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
     (budget spent); a max_tokens stop or a runaway reply degrades to an honest
     sentence instead of debris that is persisted and replayed forever."""
     import json
-    all_tools = list(tools) + [answer_tool(actions)]
+    answer = answer_tool(actions, checks=checks)
+    all_tools = list(tools) + [answer]
     reply, links, action = "", [], None
     msg = None
     nudged = False
@@ -3288,7 +3289,7 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
         # After tools ran + correction spent, force answer-only: no re-execution.
         if repair is not None or (tools_ran and markup_retried):
             choice = forced
-            round_tools = [answer_tool(actions)]
+            round_tools = [answer]
         elif last:
             choice = forced
             round_tools = all_tools
@@ -3436,7 +3437,7 @@ async def _answer_business_via_tool(system: str, messages: list, totals: dict, *
                 client=client(), tenant_id=tenant_id, operation="concierge_business",
                 module="concierge", model=model or settings.anthropic_model, max_tokens=4000,
                 system=system, messages=messages,
-                tools=[answer_tool(actions)] if tools_ran else all_tools,
+                tools=[answer] if tools_ran else all_tools,
                 tool_choice=forced)
             metering.add(totals, msg.usage)
             retry = next((b for b in msg.content

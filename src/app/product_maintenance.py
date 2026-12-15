@@ -82,6 +82,8 @@ SOURCE_CAPABILITIES = {
     'src/app/wholesale_routes.py': 'automation.scheduled',
     'src/app/templates/app/wholesale_standing.html': 'automation.scheduled',
     'tests/test_wholesale.py': 'automation.scheduled',
+    'src/app/concierge_checks.py': 'owner.assistant',
+    'src/app/static/concierge_status.js': 'owner.assistant',
     'src/app/concierge_work.py': 'owner.assistant',
     'src/app/concierge_coverage.py': 'owner.assistant',
     'docs/operations/concierge-evidence-coverage.md': 'owner.assistant',

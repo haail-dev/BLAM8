@@ -34,7 +34,7 @@ from app import concierge, concierge_actions, concierge_data, concierge_intake, 
 from app import concierge_reply
 from app import knowledge as kb
 from app import settings_recommend, setup_handoff, onboarding_contract
-from app import debrief_walk
+from app import debrief_walk, concierge_checks
 from app.auth import require_concierge, require_onboarded, require_subscription, require_tenant, TenantCtx
 from app.config import settings
 from app.security import rate_limit, require_csrf_header
@@ -1841,7 +1841,11 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
                        detail={"kind": proposal["kind"],
                                "summary": proposal["summary"],
                                "expires_s": proposal["expires_s"]})
-            if proposal.get("hold_notice"):
+            if proposal["kind"] == "schedule_check":
+                proposal["check_time"] = concierge_checks.suggested_time(question)
+                correction = "Review the UK date and time on the card and tap Confirm. Nothing is scheduled yet."
+                reply = correction
+            elif proposal.get("hold_notice"):
                 # The model replied before validation. Use the held card's reason
                 # and next step for both the final answer and saved history.
                 correction = proposal["hold_notice"]
@@ -1868,6 +1872,9 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
             trace.emit(ctx.tenant_id, "concierge_propose", outcome="error",
                        user_id=ctx.user_id,
                        detail={"kind": str((result.action or {}).get("kind") or "")[:40]})
+    if (origin == "typed" and not proposal and not correction and concierge_checks.enabled()
+            and concierge_checks.unsaved_promise(reply)):
+        reply = correction = "No future check was set in this turn. Ask for a one-off check and confirm its time on the card."
     if (origin == "typed" and persist and actions and not tasks
             and not getattr(ctx, "viewing_as", None) and not proposal and not correction
             and _requests_email_draft(question)):
@@ -2043,6 +2050,9 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
         if starter and starter.batch:
             raise concierge_actions.ActionError("The task list is already handling this request.")
 
+    checks_allowed = bool(actions and concierge_checks.enabled() and ctx.user_id and asker
+                          and people_is_admin(asker) and not getattr(ctx, "viewing_as", None))
+
     async def _executor(name: str, args: dict) -> dict:
         if starter and name == concierge_tasks.TOOL_NAME:
             return await starter.start(args)
@@ -2050,6 +2060,13 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
             return await starter.control(args)
         out = await concierge_data.execute(ctx.tenant_id, ctx.client, name, args,
                                            full_qa=full_qa, member=asker, user_id=ctx.user_id)
+        if name == "list_awaiting_approval" and checks_allowed and not args.get("customer") and "error" not in out:
+            try:
+                checks_data = await asyncio.to_thread(concierge_checks.records, ctx.tenant_id, ctx.user_id)
+                out["scheduled_checks"] = checks_data["items"][:10]
+                out["more_checks"] = len(checks_data["items"]) > 10
+            except Exception:
+                out["scheduled_checks_unavailable"] = True
         # What the lookup FOUND rides on its trail line, so the next turn can
         # reuse it (test run 4.2b, 24 Sep: "yes, anyway" re-ran the contact
         # search and the record lookup for Graham, already found a turn before).
@@ -2087,7 +2104,7 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
         import time as _time
         try:
             result = await concierge.answer_business(
-                question, history,
+                question, history, checks=checks_allowed,
                 tools=concierge_data.tools_for(full_qa, asker)
                 + (concierge_tasks.foreground_tools() if starter else []),
                 tool_executor=_executor, on_tool=_on_tool,
@@ -2099,6 +2116,7 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
                 settings_guidance=settings_guidance,
                 question_note="\n".join(filter(None, [
                     _people_note(ctx, asker, full_qa, scheduling_on),
+                    concierge_checks.INSTRUCTIONS if checks_allowed else "",
                     concierge_delegation.context_note(ctx, None, surface="typed") if actions else ""])),
                 tasks_on=bool(starter))
             done = finish_business_turn(
@@ -2347,6 +2365,7 @@ class BusinessExecuteRequest(BaseModel):
     # to anything else, so no client can run one by words.
     confirm_via: Literal["tap", "words", "unknown"] = "unknown"
     proposal_id: str = Field(..., min_length=1, max_length=64)
+    check_time: str | None = Field(None, max_length=16)
     # draft_reply only: the operator's edited text wins over the staged draft.
     draft_text: str = Field("", max_length=8000)
     # bulk only: the indices the owner left ticked (None = every prepared item).
@@ -2474,14 +2493,26 @@ async def business_execute(body: BusinessExecuteRequest,
     if refused:
         return BusinessExecuteResponse(ok=False, state="unknown", summary="This proposal or its status is not available to you.", proposal_id=body.proposal_id)
     accepted_input = {"draft_text": body.draft_text, "selected": body.selected}
-    # A delete is confirmed by the card's own button and nothing else: anything that is not
-    # that tap is turned away BEFORE the claim, so the card stays waiting for the real one.
-    only_by_tap = {} if body.confirm_via == "tap" else {"refuse_if": concierge_actions.row_needs_tap}
+    if body.check_time is not None:
+        accepted_input["check_time"] = body.check_time
+    # Reject missing or invalid clock input before the single-use claim.
+    def refuse_claim(proposal):
+        if proposal["kind"] == "schedule_check":
+            if getattr(ctx, "viewing_as", None) or proposal.get("user_id") != ctx.user_id:
+                raise concierge_checks.InvalidCheck("Only the requester can schedule this check.")
+            if body.confirm_via == "tap":
+                concierge_checks.due_time(body.check_time)
+        return body.confirm_via != "tap" and concierge_actions.row_needs_tap(proposal)
+
+    only_by_tap = ({"refuse_if": refuse_claim}
+                   if body.confirm_via != "tap" or settings.concierge_checks else {})
     try:
         row = db.claim_concierge_proposal(body.proposal_id, ctx.tenant_id,
                                          max_age_s=concierge_actions.PROPOSAL_TTL_S, client=ctx.client,
                                          execution_input=accepted_input, confirmed_by=ctx.user_id,
                                          confirm_via=body.confirm_via, **only_by_tap)
+    except concierge_checks.InvalidCheck as error:
+        return BusinessExecuteResponse(ok=False, state="pending", proposal_id=body.proposal_id, summary=str(error))
     except db.ClaimRefused as refused:
         try:
             trace.emit(ctx.tenant_id, "concierge_confirm", outcome="refused", user_id=ctx.user_id,
@@ -2489,6 +2520,9 @@ async def business_execute(body: BusinessExecuteRequest,
                        detail={"kind": (refused.args[0] or {}).get("kind"), "reason": "tap_only"})
         except Exception:
             pass
+        if (refused.args[0] or {}).get("kind") == "schedule_check":
+            return BusinessExecuteResponse(ok=False, state="pending", proposal_id=body.proposal_id,
+                                           summary="Select a time and tap Confirm on the card.")
         _remember_speech(ctx, concierge_actions.TAP_ONLY_SENTENCE)
         return BusinessExecuteResponse(ok=False, state="pending", proposal_id=body.proposal_id,
                                        summary=concierge_actions.TAP_ONLY_SENTENCE)
@@ -2542,11 +2576,19 @@ async def business_execute(body: BusinessExecuteRequest,
         pass
     intent = execution["input"]
     try:
-        result = await concierge_actions.execute(ctx.tenant_id, ctx.client, row["kind"], row.get("payload") or {},
-                  edited_draft_text=intent.get("draft_text") or None, selected=intent.get("selected"))
+        if row["kind"] == "schedule_check":
+            if body.confirm_via != "tap" or getattr(ctx, "viewing_as", None):
+                raise concierge_checks.InvalidCheck("Use your own account and tap Confirm.")
+            result = await run_in_threadpool(concierge_checks.schedule, ctx.tenant_id, ctx.user_id,
+                                             row, intent.get("check_time"))
+        else:
+            result = await concierge_actions.execute(ctx.tenant_id, ctx.client, row["kind"], row.get("payload") or {},
+                      edited_draft_text=intent.get("draft_text") or None, selected=intent.get("selected"))
         if not isinstance(result, dict) or not result.get("summary"):
             raise RuntimeError("Executor returned no usable receipt")
         current = result.get("state") if result.get("state") in {"unknown", "failed"} else "completed"
+    except concierge_checks.InvalidCheck as error:
+        current, result = "failed", {"summary": str(error)}
     except (Exception, asyncio.CancelledError) as error:
         # Executor entry can already have changed data or sent externally.
         # ActionError is not uniformly pre-effect; don't claim nothing changed.
@@ -2772,9 +2814,34 @@ def business_column_status(ctx: TenantCtx = Depends(require_concierge)) -> dict:
         lambda: ledger_of({"status": "recent", "since_days": 1}),
         voice_of,
     ])
-    return {"open": open_, "today": today,
+    extra = {}
+    if (concierge_checks.enabled() and asker and people_is_admin(asker)
+            and not getattr(ctx, "viewing_as", None)):
+        try:
+            extra["checks"] = concierge_checks.records(ctx.tenant_id, ctx.user_id)
+        except Exception:
+            extra["checks"] = {"unavailable": True}
+    return {"open": open_, "today": today, **extra,
             "limits": {"text": _text_allowance(ctx, tenant), "voice": voice},
             "loop": settings.concierge_task_loop}
+
+
+class CheckChange(BaseModel):
+    revision: int = Field(ge=1)
+    operation: Literal["cancel", "move"]
+    check_time: str | None = Field(None, max_length=16)
+
+
+@router.post("/business/checks/{ident}", dependencies=[Depends(require_csrf_header),
+             Depends(rate_limit("concierge_check_change", limit=30, window_s=60))])
+def change_check(ident: uuid.UUID, body: CheckChange, ctx: TenantCtx = Depends(require_concierge)):
+    if not concierge_checks.enabled() or getattr(ctx, "viewing_as", None):
+        raise HTTPException(403, "Scheduled checks are unavailable.")
+    try:
+        concierge_checks.change(ctx.tenant_id, ctx.user_id, str(ident), body.revision, body.operation, body.check_time)
+    except concierge_checks.InvalidCheck as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"ok": True}
 
 
 # The owner's wider day around the chat (follow-ups due, diary, inbox): the live debrief's own agenda,
