@@ -20,7 +20,8 @@
  if(window.requestIdleCallback)requestIdleCallback(syncMotion,{timeout:1500});else setTimeout(syncMotion,150);
  function mount(){
  const outputs=roots.map(root=>{
-   const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+   const canvas=document.createElement('canvas');
+   canvas.width=canvas.height=root.dataset?.assistantGlassLogo==='large' ? 384 : 128;
    canvas.setAttribute('aria-hidden','true');canvas.className='bc-glass-canvas';
    return {root,el:canvas,ctx:canvas.getContext('2d'),still:root.querySelector('img'),visible:true};
  });

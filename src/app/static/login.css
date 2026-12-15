@@ -1,0 +1,141 @@
+@font-face {
+  font-family: "DM Login";
+  src: url("showcase/sample/DMSans_400Regular.ttf");
+  font-display: swap;
+}
+@font-face {
+  font-family: "DM Login";
+  src: url("showcase/sample/DMSans_700Bold.ttf");
+  font-weight: 700;
+  font-display: swap;
+}
+html, body.bg-white { background: #060d20; }
+.welcome {
+  --edge: max(5vw, 1rem);
+  --mark: clamp(8rem, min(44vw, 24svh), 12rem);
+  min-height: calc(100svh - var(--top-reserve, 0px) - env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  font: 1rem/1.45 "DM Login", system-ui, sans-serif;
+  background: radial-gradient(ellipse 32rem 22rem at 50% 23%, #10265288, transparent 90%);
+  color: #f5f7ff;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.welcome :focus-visible { outline: 3px solid #92d4ff; outline-offset: 4px; }
+.welcome nav, .welcome footer, .welcome nav > a, .welcome summary, .privacy-note, .welcome .provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.welcome nav {
+  position: relative;
+  z-index: 1;
+  margin: 0 auto;
+  padding: 0 max(var(--edge), env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left));
+  width: min(100%, 80rem);
+  min-height: clamp(3rem, 7svh, 5rem);
+  justify-content: space-between;
+  color: #b6c6e4;
+}
+.welcome nav > a, .welcome summary { min-height: 44px; gap: .5rem; cursor: pointer; }
+.welcome summary::-webkit-details-marker { display: none; }
+.welcome nav > a, .login-help a, .login-session a { color: #9fd3ff; }
+.welcome a:not(.provider):hover, .welcome summary:hover { color: white; }
+.welcome nav svg, .privacy-note svg {
+  width: 1.22em; height: 1.22em; fill: none; stroke: currentColor;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.login-help {
+  position: absolute;
+  top: 100%;
+  right: max(var(--edge), env(safe-area-inset-right));
+  width: min(23rem, 100% - 2 * var(--edge));
+  max-height: calc(90svh - var(--top-reserve, 0px) - 1.5rem);
+  overflow-y: auto;
+  text-align: left;
+  font-size: .94rem;
+  border: 1px solid #394867;
+  background: #101b31;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  box-shadow: 0 1rem 5rem #010517cc;
+}
+.login-help h2, .login-help strong { color: white; font-weight: 700; }
+.login-help p { margin: .75rem 0; }
+.login-help a { display: block; padding: .65rem 0; }
+.welcome main { width: min(100%, 29rem); margin: auto; padding: 0 1.25rem 9svh; }
+.welcome .ribbon {
+  height: calc(var(--mark) * 1.2);
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.ribbon > svg {
+  position: absolute;
+  width: min(100vw, 64rem);
+  height: 100%;
+  background: radial-gradient(ellipse at center, #3354ca42, transparent 67%);
+  filter: drop-shadow(0 0 5px #628fff70);
+  pointer-events: none;
+}
+@media (min-width: 760px) {
+  .ribbon > svg { mask-image: linear-gradient(90deg, transparent, black 24% 76%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ribbon > svg { animation: login-wave 7s ease-in-out infinite alternate; }
+  @keyframes login-wave { from { transform: scaleY(.91); } to { transform: scaleY(1.09); } }
+}
+.welcome .public-glass-brand {
+  width: var(--mark); height: var(--mark);
+  filter: brightness(1.32) saturate(1.2) drop-shadow(0 0 1rem #6aafff54);
+}
+.welcome h1 {
+  font: 700 clamp(2rem, 5svh, 2.65rem)/1.15 "DM Login", system-ui, sans-serif;
+  letter-spacing: -.04em;
+  margin: clamp(.5rem, 1.7svh, 1rem) 0 .45rem;
+}
+.welcome header p { color: #aebede; font-size: clamp(1rem, 4.15vw, 1.125rem); }
+.providers { display: grid; gap: .625rem; margin-top: clamp(1.4rem, 5.3svh, 3rem); }
+.welcome .provider {
+  gap: .875rem;
+  width: 100%;
+  min-height: clamp(3.25rem, 7.8svh, 4rem);
+  font-size: clamp(1rem, 4.52vw, 1.19rem);
+  font-weight: 700;
+  padding: .72rem .6rem;
+  border: 1px solid transparent;
+  border-radius: .91rem;
+  background: linear-gradient(115deg, #163353, #152443 46%, #202049) padding-box,
+              linear-gradient(110deg, #84deff, #b4befe, #cd95ff) border-box;
+  box-shadow: inset 0 1px 0 #e0ebff2b, inset 0 5px 13px #9acbff12, 0 6px 20px #02071347;
+}
+.welcome .provider svg { flex: none; width: 1.46em; height: 1.46em; }
+.welcome .provider:hover { filter: brightness(1.17); }
+.welcome .provider:active { transform: translateY(1px); }
+.privacy-note {
+  gap: .7rem;
+  color: #b2c4e2;
+  font-size: clamp(.875rem, 3.7vw, 1rem);
+  margin-top: clamp(1.2rem, 3svh, 1.75rem);
+  line-height: 1.35;
+}
+.privacy-note svg { width: 1.6em; height: 1.6em; flex: none; color: #94cdff; }
+.privacy-note span { max-width: 15em; }
+.welcome footer { padding: .55rem 0; gap: .9rem; font-size: .9rem; color: #b4c4e2; }
+.welcome footer a { padding: .75rem .25rem; }
+.login-session, .login-error { margin-top: 1.25rem; font-size: .94rem; }
+.login-error { padding: .8rem; background: #3a2032; color: #ffcbcf; border-radius: .8rem; }
+.login-session .provider { margin: .75rem 0; font-size: 1rem; }
+.login-session + .providers { margin-top: 1rem; }
+/* The assistant is launched from Help instead of duplicating the hero mark. */
+#blam8-concierge #bc-bubble { display: none; }
+@media (max-height: 660px) {
+  .welcome { --mark: 7.5rem; }
+  .welcome main { padding-bottom: 1rem; }
+  .providers { margin-top: 1.25rem; }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .welcome .ribbon { height: 4rem; }
+  .welcome { --mark: 5rem; }
+}
