@@ -146,7 +146,7 @@ def test_all_is_hidden_until_a_filter_is_on(client, monkeypatch):
     _env(monkeypatch)
     html = client.get("/app/conversations").text
     assert ">All <" not in html
-    for label in ("Needs Reply", "Draft Ready", "Replied", "Booked"):
+    for label in ("Needs Reply", "Draft Ready", "Replied", "Bookings"):
         assert label in html
 
 

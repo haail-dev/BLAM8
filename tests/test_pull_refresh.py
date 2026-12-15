@@ -1,31 +1,4 @@
-"""Pull down to refresh, on every page.
-
-Kris, 2026-09-20: "Add the current refresh (Pull down) application wide
-please. Any page that scrolls needs to scroll all the way to the top before
-the refresh pull works, or the user can pull the top bar down to refresh (in
-a message thread for instance). Use the refresh feature we built for the
-landing page."
-
-The landing page's pull (templates/landing.html, 2026-09-05) is inline and
-moves only its video stage. The shared one (src/app/static/pull_refresh.js) is
-the same gesture — same numbers, same words, a reload at the end — with the
-whole shell moving instead, and it rides every shell that is not the landing.
-
-Pins:
-  * every shell loads the script; the landing, which draws its own, empties
-    the block instead of loading it twice;
-  * the numbers and the words are the landing's, read from the landing;
-  * the pull only starts when every scroller under the finger is at its top,
-    and the top bar is a handle that works from anywhere;
-  * the things that own their own vertical drag, or are not the page, opt out:
-    the thread's stage (pulling down there opens history), the concierge
-    widget, the menu dropdown, the bottom strip and the dock rail;
-  * the app shell says what moves and what the handle is;
-  * the offline page, served from the service worker's cache, gets the script
-    precached under the bare name it asks for.
-
-Run: python -m pytest tests/test_pull_refresh.py -q
-"""
+"""Pull-to-refresh behaviour shared by the landing page and the app."""
 import io
 import re
 import glob
@@ -64,35 +37,18 @@ def test_every_shell_loads_the_pull():
     assert not missing, "shells without the pull: " + ", ".join(missing)
 
 
-def test_the_landing_keeps_its_own_pull_and_stands_the_shared_one_down():
+def test_scrolling_landing_inherits_the_shared_pull():
     landing = _read(LANDING)
-    assert "{% block pull_refresh %}{% endblock %}" in landing
-    assert "function onPullRefresh()" in landing, "the landing's own pull is gone"
-    base = _read("src/app/templates/base.html")
-    assert "{% block pull_refresh %}" + TAG + "{% endblock %}" in base
+    assert '{% extends "base.html" %}' in landing
+    assert "{% block pull_refresh %}" not in landing
+    assert 'data-pull-bar' in landing
+    assert 'data-pull-refresh="off"' in landing
+    assert "{% block pull_refresh %}" + TAG + "{% endblock %}" in _read("src/app/templates/base.html")
     js = _read(SCRIPT)
-    assert "data-pull-refresh-own" in js
-
-
-def test_the_numbers_and_the_words_are_the_landings():
-    landing, js = _read(LANDING), _read(SCRIPT)
-    m = re.search(r"var PULL_MAX = (\d+), PULL_FIRE = (\d+);", landing)
-    assert m, "the landing's thresholds moved"
-    assert f"var PULL_MAX = {m.group(1)}, PULL_FIRE = {m.group(2)}, RESIST = 0.5;" in js
-    assert "dy * 0.5" in landing, "the landing's resistance changed"
+    assert "var PULL_MAX = 60, PULL_FIRE = 60, RESIST = 0.5;" in js
     for words in ("'Pull to refresh'", "'Release to refresh'", "'Refreshing'"):
-        assert words in landing and words in js, words
-    assert "window.location.reload()" in landing and "window.location.reload()" in js
-
-
-def test_the_pull_stops_where_the_words_change():
-    """Kris, 2026-09-20: "lock the pull down distance to just as the text
-    changes. It doesn't need to drag any further down." Pulling past the
-    point of no return showed nothing new, so the shell stops there — on
-    the landing too, since it is the same pull."""
-    for src in (LANDING, SCRIPT):
-        m = re.search(r"var PULL_MAX = (\d+), PULL_FIRE = (\d+)", _read(src))
-        assert m and m.group(1) == m.group(2), src
+        assert words in js
+    assert "window.location.reload()" in js
 
 
 def test_the_pull_waits_for_every_scroller_to_be_at_its_top():

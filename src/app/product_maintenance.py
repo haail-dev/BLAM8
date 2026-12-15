@@ -23,6 +23,13 @@ OPERATOR_SOURCES = {'src/app/admin_outreach.py': (
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
 SOURCE_CAPABILITIES = {
+    "src/app/security.py": "installable",
+    "src/app/templates/_theme_head.html": "installable",
+    "src/app/templates/app/_avatar.html": "people",
+    "src/app/templates/app/_conversation_list.html": "email",
+    "src/app/templates/app/conversations.html": "email",
+    "src/app/templates/app/conversation.html": "email",
+    "src/app/templates/app/_thread.html": "email",
     'src/app/crm_routes.py': 'crm',
     'src/app/crm_sequences.py': 'crm',
     'src/app/templates/app/crm_locked.html': 'crm',

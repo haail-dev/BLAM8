@@ -35,6 +35,7 @@
   <script>(function () { var l = document.getElementById("blam8-fonts"); if (!l) return; function go() { l.media = "all"; } if (l.sheet) go(); else l.addEventListener("load", go); }());</script>
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"></noscript>
   {% set water_page = true %}
+  {% set default_theme = 'dark' %}
   {% include "_theme_head.html" %}
   {# Straight into voice (Kris 2026-09-23: "load straight into VC without
      seeing a second of Concierge text"): a pull-to-refresh on the voice
@@ -277,8 +278,12 @@
     })();
   </script>
   {% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v={{ asset_rev }}">
+  <script defer src="/static/workspace.js?v={{ asset_rev }}"></script>
 </head>
-<body class="h-full font-sans bg-slate-100 text-slate-800 antialiased{% if request.url.path == '/concierge/live' %} concierge-dedicated{% endif %}">
+{% from "app/_avatar.html" import avatar %}
+{% set overview = workspace_page in ['home', 'conversations', 'diary'] %}
+<body data-workspace="{{ workspace_page|default('') }}" class="h-full font-sans bg-slate-100 text-slate-800 antialiased{% if request.url.path == '/concierge/live' %} concierge-dedicated{% endif %}">
 <div class="h-full flex flex-col" data-pull-root>
 
   {# OS preview banner — the founding-partner look-inside. preview_names comes
@@ -310,6 +315,12 @@
        doesn't actually take me back to where I came from"). #}
     <a href="{{ back[0] }}" data-back-up="{{ back[0] }}" data-back-label="{{ back[1] }}"
        class="flex-none text-sm text-white/60 hover:text-white transition">&larr; {{ back[1] }}</a>
+    {% endif %}
+    {% if overview %}
+    <img class="workspace-mark" width="32" height="32" src="/static/showcase/sample/b.png" alt="BLAM8">
+    <span class="truncate font-semibold text-white">{{ workspace_name or (tenant.name if tenant else '') or 'Workspace' }}</span>
+    {% elif workspace_page == 'conversation' %}
+    {{ avatar(contact_name or contact) }}
     {% endif %}
     <h1 id="app-heading" class="font-semibold text-white text-base truncate min-w-0">{% block heading %}{% endblock %}</h1>
     {# The cog (Kris 2026-09-02). A module's own settings page was a row buried
@@ -366,7 +377,9 @@
       {% endif %}
       <button id="menu-btn" data-tour="menu" type="button" aria-label="Menu" aria-expanded="false"
               class="inline-flex items-center gap-1 py-1 text-sm font-medium text-white/80 hover:text-white transition">
-        Menu
+        {% if workspace_user or request.state.user_email %}
+        {{ avatar(workspace_user or request.state.user_email) }}
+        {% else %}Menu{% endif %}
         <svg class="h-3.5 w-3.5 text-white/50" fill="none" viewBox="0 0 24 24" stroke-width="2.2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/></svg>
       </button>
     </div>
@@ -399,6 +412,18 @@
     {% set strip_item = "hidden md:flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50 transition" %}
     {% set on = "text-brand font-semibold bg-brand-50" %}
     <nav id="menu" class="hidden absolute right-3 md:right-5 top-full w-64 rounded-xl bg-white text-slate-700 shadow-xl border border-slate-200 py-2 max-h-[80vh] overflow-y-auto" data-pull-refresh="off">
+      <div class="workspace-options">
+        <div class="flex items-center justify-between">
+          <strong>Your workspace</strong>
+          <button type="button" aria-label="Close workspace" data-menu-close>×</button>
+        </div>
+        {% if not my_doors or ('money' in my_doors and 'crm' in my_doors) %}
+        <fieldset><legend>Fourth tab</legend>
+          <button type="button" data-pin="crm" aria-pressed="true">CRM</button>
+          <button type="button" data-pin="money" aria-pressed="false">Money</button>
+        </fieldset>
+        {% endif %}
+      </div>
       {# The page's own sections + rare actions, folded into the ONE dropdown
          (masthead rule) — pages fill this via {% block menu_sections %} with
          their _*_nav partial; empty on pages that have no sections. #}
@@ -609,6 +634,14 @@
   <div class="px-4 py-1 text-xs"><a href="/app/setup/{{ review_target[0] }}#{{ review_target[1] }}" class="text-brand underline">Return to grouped setup review →</a></div>
   {% endif %}
   <!-- Main -->
+  {% if overview %}
+  <div class="workspace-intro">
+    <strong aria-hidden="true">{{ self.heading() }}</strong>
+    {% if workspace_page == 'home' %}<span>{{ today_label }}</span>
+    {% elif workspace_page == 'conversations' %}<span data-inbox-total>{{ waiting_count }} awaiting review</span>
+    {% else %}<span data-current-month>{{ weeks[0].days[0].month_label if weeks else '' }}</span>{% endif %}
+  </div>
+  {% endif %}
   <main class="app-sky flex-1 min-h-0 overflow-auto">{% block content %}{% endblock %}</main>
   {# Held for later (src/app/setup_held.py): what the owner told the assistant for
      THIS page before reaching it — concierge.js fills the form from it on
@@ -742,7 +775,7 @@
     <a href="/app/conversations" class="{{ strip_link }} relative {% if active in ['conversations','inbox','drafts','sent'] %}text-white{% endif %}">
       <span class="relative inline-flex h-6 w-6" data-nav-icon><svg class="h-6 w-6 {% if active in ['conversations','inbox','drafts','sent'] %}text-brand{% endif %}" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z"/></svg></span>
       Inbox
-      {% if draft_count %}<span class="absolute top-1.5 right-1/2 -mr-4 h-1.5 w-1.5 rounded-full bg-brand"></span>{% endif %}
+      <span data-draft-total>{% if draft_count %}{{ draft_count }}{% endif %}</span>
     </a>
     {% endif %}
     {% if 'money' in (my_doors or ['money']) %}
@@ -774,6 +807,12 @@
       Diary
     </a>
     {% endif %}
+    <button type="button" class="{{ strip_link }}" data-more-menu aria-controls="menu" aria-expanded="false">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+        <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+      </svg>More
+    </button>
   </nav>
   {% endif %}
 
@@ -848,7 +887,14 @@
   (function () {
     var btn = document.getElementById('menu-btn'), menu = document.getElementById('menu');
     if (!btn || !menu) return;
+    var more = document.querySelector('[data-more-menu]');
+    if (more) more.addEventListener('click', function (event) {
+      event.stopPropagation();
+      toggle(menu.classList.contains('hidden'));
+    });
+    menu.querySelector('[data-menu-close]').addEventListener('click', function () { toggle(false); });
     function toggle(open) {
+      if (more) more.setAttribute('aria-expanded', String(open));
       menu.classList.toggle('hidden', !open);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     }

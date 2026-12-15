@@ -54,8 +54,8 @@ try {
     await evaluate('const field=document.querySelector("[name=validation]");field.value="ready";field.dispatchEvent(new Event("input",{bubbles:true}));true');
     await clickLater();
   }
-  await until('document.body.textContent.includes("Decided later")');
+  await until('document.body?.textContent.includes("Decided later")');
   await cdp('Page.reload');
-  await until('!!window.Blam8DeviceSync && Blam8DeviceSync.isReady() && document.body.textContent.includes("Decided later")');
+  await until('!!window.Blam8DeviceSync && Blam8DeviceSync.isReady() && document.body?.textContent.includes("Decided later")');
   console.log('Trusted native Decide later submission and reload passed');
 } finally {socket.close();}

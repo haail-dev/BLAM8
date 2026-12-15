@@ -27,7 +27,7 @@ CSP = (
     # (route-planning D3) — script loader, tile/sprite images, and its XHRs.
     "script-src 'self' https://maps.googleapis.com 'unsafe-inline'; "
     "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
-    "font-src https://fonts.gstatic.com; "
+    "font-src 'self' https://fonts.gstatic.com; "
     "img-src 'self' data: https://maps.googleapis.com https://maps.gstatic.com; "
     "connect-src 'self' https://maps.googleapis.com; "
     "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"

@@ -1,4 +1,5 @@
 {% extends "app/base.html" %}
+{% set workspace_page = "diary" %}
 {% block title %}Diary · BLAM8{% endblock %}
 {% block heading %}{{ 'Office diary' if fleet_on else 'Diary' }}{% endblock %}
 {# In the onboarding shell the step name already says Diary; keep the
@@ -495,11 +496,22 @@
     {% if not tn.free and not d.today and d.working and not d.notice_blocked and not d.booked_count and not d.offered_count %}{% set tn.free = d.date %}{% endif %}
   {% endfor %}{% endfor %}
   {% set tour_colour = tn.colour or tn.free %}
+  {% if weeks %}
+  <div class="diary-controls" hidden>
+    <button type="button" data-week-step="-1" aria-label="Previous week">‹</button>
+    <button type="button" data-calendar-today>Today</button>
+    <button type="button" data-week-step="1" aria-label="Next week">›</button>
+    <button type="button" data-calendar-mode>Month</button>
+    {% if my_can is not defined or my_can.get('diary:add', True) %}
+    <button type="button" class="action-primary" data-quick-book>+ Add booking</button>
+    {% endif %}
+  </div>
+  {% endif %}
   {% set ns = namespace(month='') %}
   {% for week in weeks %}
     {% if week.days[0].month_label != ns.month %}
       {% set ns.month = week.days[0].month_label %}
-      <div class="pt-2 {% if not loop.first %}mt-2{% endif %}">
+      <div data-calendar-month class="pt-2 {% if not loop.first %}mt-2{% endif %}">
         <p class="font-semibold text-navy">{{ ns.month }}</p>
         <div class="mt-2 grid grid-cols-7 gap-1.5 text-center text-xs text-slate-400">
           <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
@@ -507,7 +519,7 @@
       </div>
     {% endif %}
 
-    <div class="grid grid-cols-7 gap-1.5">
+    <div class="grid grid-cols-7 gap-1.5" data-calendar-week="{{ ns.month }}">
       {% for d in week.days %}
         {% if d.filler %}
         {# A neighbouring month's day. Blank, not muted-with-a-number: this grid
@@ -515,7 +527,9 @@
            that is somehow unavailable. #}
         <div class="min-h-[64px]" aria-hidden="true"></div>
         {% elif d.in_diary %}
+        {% set day_summary %}{% if d.show_kind %}{{ kind_cell(d) }}{% elif d.all_full %}Full{% elif d.stay_mode %}{{ stay_cell(d) }}{% else %}{{ d.booked_count }} booked{% endif %}{% endset %}
         <button type="button" data-day="{{ d.date }}"{% if d.today %} data-tour="today"{% elif d.date == tour_colour %} data-tour="colour"{% endif %}
+                aria-label="{{ d.label }} · {{ day_summary }}"
                 class="cal-day relative overflow-hidden text-left rounded-lg border p-2 min-h-[64px] transition hover:border-brand bg-white
                        {% if d.offered_count %}cal-day-offered{% else %}border-slate-200{% endif %}
                        {% if d.today %}ring-2 ring-brand{% endif %}">
@@ -574,6 +588,12 @@
         </div>
       </div>
 
+      {% if d.stay_mode and d.stay_used is number and d.free is number and d.stay_used + d.free > 0 %}
+      <div class="capacity-info">
+        <strong>{{ d.stay_used }} in use · {{ d.free }} free</strong>
+        <meter min="0" max="{{ d.stay_used + d.free }}" value="{{ d.stay_used }}" aria-label="Spaces in use"></meter>
+      </div>
+      {% endif %}
       {% if mode == 'slots' %}
       {# Occupancy bar chart for ANY slots diary — appointments and stays alike: lanes across
          (one per parallel space/slot, overlapping bookings packed into separate lanes), time
@@ -648,7 +668,7 @@
       el.addEventListener('click', function () {
         hideAll();
         var p = document.getElementById('panel-' + el.dataset.day);
-        if (p) { p.classList.remove('hidden'); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        if (p) { p.classList.remove('hidden'); if (!el.closest('.compact-week')) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       });
     });
     document.querySelectorAll('[data-close]').forEach(function (el) {

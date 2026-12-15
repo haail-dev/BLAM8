@@ -1,0 +1,526 @@
+header a {
+  margin-left: auto;
+  text-decoration: none;
+  font-size: 14px;
+  color: #d9e9ff;
+  background: #17213a;
+  border: 1px solid #ffffff15;
+  padding: 7px 13px;
+  border-radius: 12px;
+}
+header button {
+  margin-left: 12px;
+}
+.mailhero,
+.dhero {
+  height: 96px;
+}
+.mailtabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 -3px 0;
+}
+.mailtabs button {
+  font-size: 14px;
+  color: #b4c1d7;
+  gap: 6px;
+  position: relative;
+  font-weight: bold;
+  min-height: 46px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+.mailtabs button span {
+  background: #9eb7ef16;
+  color: #b8c9e6;
+  font-size: 12px;
+  min-width: 18px;
+  height: 18px;
+  line-height: 18px;
+  text-align: center;
+  border-radius: 6px;
+}
+.mailtabs .selected {
+  color: var(--blue);
+}
+.mailtabs .selected span {
+  background: #87bbff2c;
+  color: #a8d4ff;
+}
+.mailtabs .selected:after {
+  content: "";
+  position: absolute;
+  height: 3px;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  background: var(--blue);
+  border-radius: 6px;
+  box-shadow: 0 -3px 11px #5894ff61;
+}
+.dategroup {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 20px 0 4px;
+}
+.dategroup b {
+  font-size: 17px;
+  letter-spacing: -0.45px;
+}
+.dategroup span {
+  font-size: 13px;
+  color: var(--sub);
+}
+.mail {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: flex-start;
+  gap: 13px;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.mail .face {
+  margin-top: 2px;
+  width: 43px;
+  height: 43px;
+}
+.mail .grow {
+  display: block;
+  min-width: 0;
+}
+.mail .subj {
+  display: block;
+  color: #c6d2e7;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 2px 0 6px;
+}
+.mail strong {
+  letter-spacing: -0.25px;
+  font-size: 17px;
+}
+.states,
+.states span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.states span {
+  gap: 5px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.states svg {
+  width: 15px;
+  height: 15px;
+}
+.mailbody .empty .link {
+  margin: 10px auto;
+}
+.historic p {
+  margin: 10px 0;
+}
+.monthlink {
+  font-size: 15px;
+  color: #cfdef8;
+  margin-top: 5px;
+  gap: 5px;
+  min-height: 24px;
+}
+.monthlink svg {
+  width: 15px;
+  height: 15px;
+}
+.tools {
+  margin-left: -9px;
+  margin-top: -3px;
+}
+.tools .row {
+  gap: 0;
+}
+.tools .icon {
+  width: 36px;
+  height: 40px;
+  color: #b9cae7;
+}
+.tools .icon svg {
+  height: 19px;
+  width: 19px;
+}
+.todaybtn,
+.add {
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: bold;
+  min-height: 37px;
+  padding: 0 12px;
+}
+.todaybtn {
+  color: #c9dcfc;
+  border: 1px solid #abc3f02c;
+  background: #ffffff06;
+}
+.add {
+  background: linear-gradient(105deg, #86c5ff, #95aaff);
+  color: #08132c;
+  gap: 4px;
+}
+.add svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.4;
+}
+.week,
+.monthgrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  text-align: center;
+  margin: 12px 0 17px;
+}
+.cell {
+  border-radius: 15px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  height: 76px;
+  color: #eaf1fc;
+}
+.cell span,
+.monthgrid > span {
+  font-size: 13px;
+  color: var(--sub);
+}
+.cell b {
+  font-size: 17px;
+  line-height: 1.35;
+}
+.cell i,
+.legend span:before {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.cell.busy i {
+  background: var(--mint);
+}
+.cell.hasHold i {
+  background: var(--amber);
+  box-shadow: 0 0 7px #ffce8144;
+}
+.cell.now b {
+  color: var(--blue);
+}
+.cell.picked {
+  background: linear-gradient(160deg, #294875, #1a294a);
+  box-shadow:
+    inset 0 0 0 1px #7eb6fba6,
+    0 3px 14px #14264570;
+}
+.cell.picked b,
+.cell.picked span {
+  color: white;
+}
+.occupancy {
+  width: 100%;
+  display: block;
+  text-align: left;
+  padding: 15px 16px;
+  background: linear-gradient(120deg, #162947, #171e36 75%, #211e3d);
+}
+.occupancy .spread span {
+  color: #c1cee4;
+  font-size: 14px;
+}
+.occupancy .spread b {
+  font-size: 17px;
+  color: #fff;
+}
+.segments {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  margin: 15px 0 11px;
+}
+.segments i {
+  height: 10px;
+  border-radius: 3px;
+  background: #384761;
+}
+.segments .solid,
+.legend span:first-child:before {
+  background: #6edec1;
+}
+.segments .reserved,
+.legend span:nth-child(2):before {
+  background: #ffd18c;
+}
+.legend,
+.legend span {
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: #d7e2f4;
+}
+.legend {
+  gap: 18px;
+}
+.legend span:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: #7585a1;
+  margin-right: 6px;
+}
+.dayhead {
+  margin: 15px -6px 8px 0;
+}
+.dayhead .icon {
+  color: var(--blue);
+}
+.dayhead svg {
+  width: 20px;
+  height: 20px;
+}
+.holdrow {
+  background: linear-gradient(112deg, #33291f99, #201e23);
+  border: 1px solid #ffce813b;
+  border-radius: 16px;
+  width: 100%;
+  text-align: left;
+  padding: 13px;
+  gap: 11px;
+  margin-bottom: 9px;
+}
+.holdrow strong {
+  color: #ffdc9f;
+  font-size: 16px;
+}
+.holdrow small {
+  color: #d3c7bb;
+  margin-top: 2px;
+}
+.holdrow .symbol {
+  --tint: var(--amber);
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+.holdrow .symbol svg {
+  width: 19px;
+  height: 19px;
+}
+.review {
+  display: flex;
+  align-items: center;
+  color: var(--amber);
+  font-size: 14px;
+  font-weight: bold;
+  gap: 3px;
+}
+.review svg {
+  width: 16px;
+  height: 16px;
+}
+.appt {
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  min-height: 66px;
+  --tone: var(--blue);
+}
+.appt.arrive {
+  --tone: var(--mint);
+}
+.appt.leave {
+  --tone: var(--purple);
+}
+.appt .clock {
+  color: #c4d1e7;
+  min-width: 46px;
+  max-width: 46px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.rail {
+  position: relative;
+  width: 12px;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+}
+.rail:before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  background: #35415b;
+  inset: 0 auto;
+}
+.appt:first-child .rail:before {
+  top: 50%;
+}
+.appt:last-child .rail:before {
+  bottom: 50%;
+}
+.rail i {
+  border: 2px solid var(--tone);
+  width: 10px;
+  height: 10px;
+  z-index: 1;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 4px var(--bg);
+}
+.appt small {
+  margin-top: 2px;
+}
+.appt > svg {
+  width: 17px;
+  height: 17px;
+  color: #8394ad;
+}
+.appt .grow {
+  overflow-wrap: anywhere;
+}
+.monthhead h3 {
+  margin: 0;
+}
+.monthgrid {
+  gap: 3px;
+}
+.monthgrid .cell {
+  height: 46px;
+  gap: 2px;
+}
+.monthgrid .cell b {
+  font-size: 15px;
+}
+.bookform label {
+  display: block;
+  font-size: 14px;
+  margin-top: 14px;
+  color: #c3d2e9;
+  min-width: 0;
+  flex: 1;
+}
+.bookform label[hidden] {
+  display: none;
+}
+.bookform input,
+.bookform select {
+  display: block;
+  font-size: 16px;
+  min-width: 0;
+  color: white;
+  width: 100%;
+  background: #0c1425;
+  padding: 10px;
+  border: 1px solid #31466c;
+  min-height: 46px;
+  border-radius: 12px;
+  margin-top: 5px;
+}
+.bookform small {
+  color: #ffce81;
+  margin-top: 12px;
+}
+@media (max-width: 380px), (min-width: 1000px) and (max-width: 1190px) {
+  .mailtabs button {
+    gap: 4px;
+    font-size: 13px;
+    padding: 0 1px;
+  }
+  .mailtabs {
+    gap: 2px;
+  }
+  .mail {
+    gap: 9px;
+  }
+  .week {
+    gap: 1px;
+  }
+  .holdrow {
+    padding: 11px 9px;
+    gap: 8px;
+  }
+  .holdrow small,
+  .review {
+    font-size: 13px;
+  }
+  .legend {
+    gap: 12px;
+  }
+  .occupancy {
+    padding: 12px;
+  }
+  .cell span {
+    font-size: 12px;
+  }
+  .appt {
+    gap: 9px;
+  }
+  .tools .icon {
+    width: 32px;
+  }
+}
+@media (max-width: 350px), (min-width: 1000px) and (max-width: 1070px) {
+  .holdrow .symbol {
+    display: none;
+  }
+  .mail .face {
+    width: 36px;
+    height: 36px;
+  }
+  .mailtabs button {
+    font-size: 13px;
+  }
+  .states span {
+    font-size: 12px;
+  }
+  .states {
+    gap: 9px;
+  }
+  .legend {
+    gap: 9px;
+  }
+  .legend span {
+    font-size: 12px;
+  }
+  .todaybtn,
+  .add {
+    padding: 0 9px;
+  }
+  .occupancy h3 {
+    font-size: 16px;
+  }
+}
+@media (max-height: 810px) and (max-width: 999px) {
+  .mailhero,
+  .dhero {
+    height: 86px;
+  }
+  .mail {
+    padding: 11px 0;
+  }
+  .week {
+    margin: 7px 0 11px;
+  }
+  .cell {
+    height: 67px;
+  }
+  .dayhead {
+    margin-top: 9px;
+  }
+  .appt {
+    min-height: 59px;
+  }
+}

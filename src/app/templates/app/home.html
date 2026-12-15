@@ -1,4 +1,5 @@
 {% extends "app/base.html" %}
+{% set workspace_page = "home" %}
 {% from "app/_promise_popup.html" import promise_card %}
 {% from "app/_card_popup.html" import card_popup %}
 {% set page_flip = true %}{# Today ↔ Inbox page-flip transition (base.html) #}
@@ -92,11 +93,6 @@
    their own viewport immediately above the sheet. #}
 <div class="max-w-5xl mx-auto w-full px-4 pt-4 sm:px-6 sm:pt-6 pb-0 h-full flex flex-col min-h-0 gap-3">
 
-  {# ── The name: truly fixed — it is outside the scroller entirely. #}
-  <div class="flex-none text-center">
-    <p class="font-semibold text-navy text-lg leading-tight truncate">{{ tenant.name or 'Your company' }}</p>
-  </div>
-
   {# Something has STOPPED (Kris 2026-09-04). Outside the scroller with the
      name, because a deck full of people waiting for replies is a lie while the
      mailbox those replies come from is dead — and this is the page they open.
@@ -184,6 +180,7 @@
        Concierge, where the brief is the opening turn and asks its question.
        Today's order (the arrows) keeps the right-hand end. #}
     <div class="flex items-center justify-between gap-2 pb-1 relative">
+      <h2 class="needs-heading">Needs you <span>{{ deck|length }}</span></h2>
       {% if brief %}
       <div class="flex-1 min-w-0 flex items-center gap-1.5 h-7 rounded-full border border-slate-200 bg-white pl-1 pr-3" data-brief-strip data-brief-id="{{ brief.id }}">
         <button type="button" class="flex-none h-5 w-5 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Close this morning's brief" title="Close" data-brief-close>
@@ -220,6 +217,7 @@
         <div class="deck-card-inner">
           <div class="deck-face p-4">
             <div class="flex items-baseline gap-2">
+              {{ avatar(p.name) }}
               {# No unread dot beside the name (Kris 2026-09-27: "remove the blue
                  dot from next to the customer's name"). An unread line still
                  shows at full strength on its own row below. #}
@@ -293,6 +291,15 @@
               </li>
               {% endfor %}
             </ul>
+            {% if p.facts %}
+            {% set lead = p.facts[0] %}
+            {% if lead.kind == 'draft' and lead.href %}
+            <div class="review-actions">
+              <a href="{{ lead.href }}" class="action-primary">{{ 'Review reply' if lead.tone == 'brand' else 'Review question' }}</a>
+              {% if deck_show|length > 1 %}<button type="button" data-review-later hidden>Later</button>{% endif %}
+            </div>
+            {% endif %}
+            {% endif %}
             {# "+6 more" was a dead label: it said there were six things and
                gave you no way to see them (Kris 2026-09-04). It opens the card
                now. #}
@@ -355,6 +362,18 @@
     {% endif %}
   </section>
 
+  {% if strip and not strip.closed and (not my_doors or 'diary' in my_doors) %}
+  <section class="next-events">
+    <h2>Today’s schedule <a href="/app/diary">Open diary ↗</a></h2>
+    {% for item in strip.slots %}{% for event in item.bookings %}
+    <a href="/app/diary"><time>{{ item.label }}</time><span>{{ event.summary }}{% if event.status == 'proposed' %} · proposed{% endif %}</span></a>
+    {% endfor %}{% endfor %}
+    {% for event in strip.allday %}<a href="/app/diary"><time>All day</time><span>{{ event.summary }}</span></a>{% endfor %}
+    {% if not strip.allday and not strip.slots|selectattr('bookings')|list %}
+    <p class="text-sm text-slate-500">{{ 'See stay availability in the diary' if strip.stay_mode else 'No bookings in today’s slots' }}</p>
+    {% endif %}
+  </section>
+  {% endif %}
   </div>{# /deck-stage: cards scroll independently of the numbers #}
   {# The sheet rests at the rail, revealing only through the email row.
      Its measured height gives space back to the card viewport as it closes. #}
@@ -572,6 +591,8 @@
     var stage = document.querySelector(".deck-stage");
     var cards = Array.prototype.slice.call(document.querySelectorAll(".deck-card"));
     if (!stage || !cards.length) return;
+    // The flat review list has no overlaps. Only the sticky layout needs z-order and blur.
+    if (getComputedStyle(cards[0]).position !== 'sticky') return;
     function restack() {
       var sr = stage.getBoundingClientRect();
       var n = cards.length;
