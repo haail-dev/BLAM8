@@ -118,3 +118,20 @@ python tests/run_offline.py tests/test_whatsapp_pilot.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.
+
+## Isolated hosted test
+
+Run `app.whatsapp_pilot:hosted_app` with one worker and access logs disabled.
+Install the repository's FastAPI, Uvicorn, httpx and pydantic-settings pins
+plus `redis==5.2.1` for this separate service. Set `WHATSAPP_CLAIMS_URL`
+to the private address of a dedicated Key Value instance. No production
+configuration or database credentials are needed. Use a dedicated synthetic
+tenant UUID for a standalone test with no BLAM8 data connection.
+
+Until any of the three Meta secrets is set, only `/healthz` is exposed and
+reports `configured: false`. Set all remaining variables in one deployment.
+A true value means configuration loaded. Verify delivery separately. A store
+outage returns 503 for qualifying messages. The atomic rolling limit and
+duplicate checks survive web process restarts. Free Key Value has no disk
+persistence and restarting that store can clear the claims. The hosted
+service is suitable only for the single tester. Keep automatic deploys off.

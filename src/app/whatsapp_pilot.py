@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import sqlite3
 import time
@@ -13,6 +14,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -45,10 +47,15 @@ class Pilot(WebhookSettings):
         return Connection(route=route, token=self.access_token, active=True)
 
 
-def _claim(db, route: Route, mid: str) -> bool:
-    """Deduplicate per receiving line and limit attempts across a tenant's lines."""
+def _keys(route: Route, mid: str):
     scope = hashlib.sha256(route.tenant_id.bytes).hexdigest()
     digest = hashlib.sha256(f"{scope}:{route.phone_number_id}:{mid}".encode()).hexdigest()
+    return scope, digest
+
+
+def _claim(db, route: Route, mid: str) -> bool:
+    """Deduplicate per receiving line and limit attempts across a tenant's lines."""
+    scope, digest = _keys(route, mid)
     with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute("CREATE TABLE IF NOT EXISTS claims "
                      "(digest TEXT PRIMARY KEY, scope TEXT NOT NULL, created INTEGER NOT NULL)")
@@ -60,9 +67,35 @@ def _claim(db, route: Route, mid: str) -> bool:
         ).rowcount == 1
 
 
-def _reply(lookup: Lookup, db: Path, message: InboundText):
-    if not _claim(db, message.route, message.message_id):
-        return
+# A single server-side operation protects against simultaneous webhook retries.
+_RESERVE = """
+local now = tonumber(redis.call('TIME')[1])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 86400)
+if redis.call('ZCARD', KEYS[1]) >= 20 then return 0 end
+local added = redis.call('ZADD', KEYS[1], 'NX', now, ARGV[1])
+if added == 1 then redis.call('EXPIRE', KEYS[1], 86401) end
+return added
+"""
+
+
+def _remote_claims(url):
+    from redis import Redis
+    from redis.exceptions import RedisError
+
+    client = Redis.from_url(url, socket_connect_timeout=3, socket_timeout=3)
+
+    def claim(route, mid):
+        scope, digest = _keys(route, mid)
+        try:
+            return client.eval(_RESERVE, 1, "wa:pilot:" + scope, digest) == 1
+        except RedisError:
+            log.warning("WhatsApp test claim store unavailable")
+            raise HTTPException(503) from None
+
+    return claim
+
+
+def _reply(lookup: Lookup, message: InboundText):
     try:
         response = send_reply(lookup, message, REPLY)
         if response is None:
@@ -93,10 +126,40 @@ def create_app():
     return _build_app(cfg, lookup)
 
 
-def _build_app(cfg: WebhookSettings, lookup: Lookup):
-    db = Path("data/whatsapp-pilot.sqlite3").resolve()
-    db.parent.mkdir(parents=True, exist_ok=True)
+def hosted_app():
+    """Serve only health checks during initial provisioning, never unsigned events."""
+    url = os.environ["WHATSAPP_CLAIMS_URL"]
+    if not any(os.getenv(key) for key in (
+        "WHATSAPP_ACCESS_TOKEN", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_APP_SECRET"
+    )):
+        return _server(ready=False)
+    if not url:
+        raise RuntimeError("Hosted pilot requires a claim store")
+    return create_app()
+
+
+def _server(*, ready):
     app = FastAPI(openapi_url=None)
+
+    @app.get("/healthz")
+    async def health():
+        return {"configured": ready}
+
+    return app
+
+
+def _build_app(cfg: WebhookSettings, lookup: Lookup):
+    url = os.getenv("WHATSAPP_CLAIMS_URL")
+    if url:
+        claim = _remote_claims(url)
+    else:
+        db = Path("data/whatsapp-pilot.sqlite3").resolve()
+        db.parent.mkdir(parents=True, exist_ok=True)
+
+        def claim(route, mid):
+            return _claim(db, route, mid)
+
+    app = _server(ready=True)
 
     @app.get(PATH)
     async def verify(request: Request):
@@ -129,7 +192,8 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup):
             if (message.sender == cfg.tester and message.body.strip().casefold() == "ping"
                     and -60 <= time.time() - message.timestamp <= 900 and key not in seen):
                 seen.add(key)
-                tasks.add_task(_reply, lookup, db, message)
+                if await run_in_threadpool(claim, message.route, message.message_id):
+                    tasks.add_task(_reply, lookup, message)
         return PlainTextResponse("OK")
 
     return app

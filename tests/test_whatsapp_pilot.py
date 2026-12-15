@@ -277,3 +277,50 @@ def test_pilot_responds_only_as_the_test_business_in_direct_chat(sent):
     assert url.endswith("/202/messages") and TESTER not in url
     assert request["json"]["to"] == TESTER and request["json"]["text"]["body"] == wa.REPLY
     assert client.post("/messages", json=event()).status_code == 404
+
+
+def test_hosted_setup_only_exposes_health_until_secrets_are_present(sent, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid:6379")
+    for name in ("APP_SECRET", "ACCESS_TOKEN", "VERIFY_TOKEN"):
+        monkeypatch.delenv("WHATSAPP_" + name)
+    client = TestClient(wa.hosted_app())
+    assert client.get("/healthz").json() == {"configured": False}
+    assert post(client, event()).status_code == 404
+    monkeypatch.setenv("WHATSAPP_APP_SECRET", SECRET)
+    with pytest.raises(ValidationError):
+        wa.hosted_app()
+    assert not sent
+
+
+def test_hosted_requires_shared_claims_and_fails_closed(sent, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "")
+    with pytest.raises(RuntimeError):
+        wa.hosted_app()
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid:6379")
+
+    def unavailable(route, mid):
+        raise wa.HTTPException(503)
+
+    monkeypatch.setattr(wa, "_remote_claims", lambda url: unavailable)
+    client = TestClient(wa.hosted_app())
+    assert client.get("/healthz").json() == {"configured": True}
+    assert post(client, event()).status_code == 503
+    assert not sent
+
+
+def test_hosted_retries_across_instances_share_claims(sent, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid:6379")
+    claims = set()
+
+    def reserve(route, mid):
+        key = wa._keys(route, mid)
+        if key in claims:
+            return False
+        claims.add(key)
+        return True
+
+    monkeypatch.setattr(wa, "_remote_claims", lambda url: reserve)
+    for _ in range(2):
+        assert post(TestClient(wa.hosted_app()), event()).status_code == 200
+    assert len(sent) == 1
+    assert all(raw not in repr(claims) for raw in (TENANT, TESTER, TOKEN, "wamid.in"))
