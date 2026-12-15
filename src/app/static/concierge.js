@@ -79,7 +79,6 @@
   });
   var titleEl = document.getElementById("bc-title");
   var usageEl = document.getElementById("bc-usage");
-  var landingChat = !AUTHED && !ONB_MODE && window.Blam8LandingChat;
   // The onboarding Continue floats over the foot of the thread
   // (_concierge.html); its height lets the thread pad so the last message can
   // scroll clear of it.
@@ -116,7 +115,7 @@
     if (sendBtn) sendBtn.disabled = exhausted || sending;
     if (input) input.setAttribute("aria-describedby", "bc-usage");
     paintQuestionAllowance();
-    if (landingChat) landingChat.allowance(questionsRemaining, SCENARIO);
+    if (window.Blam8LandingChat) window.Blam8LandingChat.allowance(questionsRemaining, SCENARIO);
   }
   async function loadQuestionAllowance() {
     if (!usageEl) return;
@@ -262,7 +261,7 @@
     if (!input) return;
     if (ASK_PLACEHOLDER === null) ASK_PLACEHOLDER = input.getAttribute("placeholder") || "";
     input.setAttribute("placeholder", on ? "Describe a situation from your business…" : ASK_PLACEHOLDER);
-    input.maxLength = on ? SCENARIO_MAX : (landingChat ? 1000 : 4000);
+    input.maxLength = on ? SCENARIO_MAX : (window.Blam8LandingChat ? 1000 : 4000);
     applyQuestionAllowance();
   }
 
@@ -473,7 +472,7 @@
   function clearPin() { msgs.style.paddingBottom = ""; }
   function pinToTop(el) {
     if (!el) return;
-    if (landingChat) {
+    if (window.Blam8LandingChat) {
       var previous = el.previousElementSibling;
       var start = previous && previous.dataset.bcRole === "user" &&
         previous.offsetHeight + el.offsetHeight + 36 <= msgs.clientHeight ? previous : el;
@@ -602,7 +601,7 @@
         (receiptText || !window.Blam8KnowledgeGuide || !window.Blam8KnowledgeGuide.isCurrent(currentKnowledgeFormCard.focus_hash, currentKnowledgeFormCard.batch_id, currentKnowledgeFormCard.version))) currentKnowledgeFormCard = null;
     clearPin();
     msgs.innerHTML = "";
-    if (!landingChat) msgs.appendChild(caveatEl(log.length === 0));
+    if (!window.Blam8LandingChat) msgs.appendChild(caveatEl(log.length === 0));
     function knowledgePrompt(content) {
       var prompt = document.createElement('section');
       prompt.className = 'guided-question';
@@ -612,9 +611,9 @@
     if (ONB_STEP === 'knowledge') msgs.classList.add('field-guide-stream');
     var lastAssistant = ONB_STEP === 'knowledge' ? knowledgePrompt(greeting()) : bubbleEl("assistant", fieldGuide && ONB_STEP === "interview" ? ONB_INTRO : greeting());
     lastAssistant.dataset.bcGreeting = "";
-    if (landingChat && !SCENARIO && !FIX_LOG_ID) {
+    if (window.Blam8LandingChat && !SCENARIO && !FIX_LOG_ID) {
       if (!log.length) {
-        lastAssistant = landingChat.welcome();
+        lastAssistant = window.Blam8LandingChat.welcome();
         msgs.appendChild(lastAssistant);
       }
     } else if (!receiptText && (!fieldGuide || ONB_STEP === 'interview')) msgs.appendChild(lastAssistant);
@@ -688,7 +687,7 @@
       var el = bubbleEl(m.role, displayContent(m), m.guide_stop || '');
       msgs.appendChild(el);
       if (m.role === "assistant") lastAssistant = el;
-      if (landingChat && m.example) landingChat.decorate(el, m, index === log.length - 1);
+      if (window.Blam8LandingChat && m.example) window.Blam8LandingChat.decorate(el, m, index === log.length - 1);
       if (m.role === "assistant" && m.knowledge_card) {
         var restoredCard = knowledgeCardNode(m.knowledge_card, !m.knowledge_card.selected && knowledgeCardCurrent(m.knowledge_card));
         if (restoredCard) msgs.appendChild(restoredCard);
@@ -1015,7 +1014,7 @@
   function sizeMobileSheet(height) {
     if (!window.matchMedia("(max-width: 767px)").matches) return;
     var bounds = mobileSheetBounds();
-    var preferred = landingChat && !heightRatio ? Math.min(636, bounds.max) : bounds.viewport * (heightRatio || 0.6);
+    var preferred = window.Blam8LandingChat && !heightRatio ? Math.min(636, bounds.max) : bounds.viewport * (heightRatio || 0.6);
     var next = Math.round(Math.max(bounds.min, Math.min(bounds.max, height == null ? preferred : height)));
     var viewport = window.visualViewport;
     var bottom = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0;
@@ -1114,8 +1113,8 @@
       if (isStale()) clearThread(); else renderAll();
       maybeSetupGreet();
       maybeOnbAutoAsk();
-      if ((!options || options.focus !== false) && (!landingChat || SCENARIO)) setTimeout(function () { input.focus(); }, 50);
-      else if (landingChat) closeBtn.focus({ preventScroll: true });
+      if ((!options || options.focus !== false) && (!window.Blam8LandingChat || SCENARIO)) setTimeout(function () { input.focus(); }, 50);
+      else if (window.Blam8LandingChat) closeBtn.focus({ preventScroll: true });
     }
   }
 
@@ -1465,7 +1464,7 @@
       var res = await fetch("/concierge/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: landingChat ? landingChat.question(text) : text, history: history }),
+        body: JSON.stringify({ question: window.Blam8LandingChat ? window.Blam8LandingChat.question(text) : text, history: history }),
       });
       var data = await res.json();
       if (Number.isFinite(Number(data.questions_remaining))) {
@@ -2558,7 +2557,7 @@
       settleKnowledgeChoice(null);
       return;
     }
-    if (landingChat) { landingChat.beforeTurn(); landingChat.busy(true); }
+    if (window.Blam8LandingChat) { window.Blam8LandingChat.beforeTurn(); window.Blam8LandingChat.busy(true); }
     sending = true; sendBtn.disabled = true; input.value = ""; autosize();
 
     if (!silentUser) {
@@ -2587,9 +2586,9 @@
     }
 
     sending = false; sendBtn.disabled = false; applyQuestionAllowance();
-    if (landingChat) landingChat.busy(false);
+    if (window.Blam8LandingChat) window.Blam8LandingChat.busy(false);
     if (fieldGuide) fieldGuide.endTurn();
-    if (!landingChat) input.focus();
+    if (!window.Blam8LandingChat) input.focus();
     if (window.Blam8KnowledgeGuide) window.Blam8KnowledgeGuide.start();
   }
 
@@ -2601,11 +2600,11 @@
     else setOpen(false);
   });
   var clearBtn = document.getElementById("bc-clear");
-  if (clearBtn) clearBtn.addEventListener("click", function () { clearThread(); if (input && !landingChat) input.focus(); });
-  if (landingChat) landingChat.connect(function (text, kind) {
+  if (clearBtn) clearBtn.addEventListener("click", function () { clearThread(); if (input && !window.Blam8LandingChat) input.focus(); });
+  if (window.Blam8LandingChat) window.Blam8LandingChat.connect(function (text, kind) {
     if (sending || SCENARIO) return;
     if (kind === "calendar" || kind === "book") {
-      log.push({role: "user", content: text}, landingChat.example(kind));
+      log.push({role: "user", content: text}, window.Blam8LandingChat.example(kind));
       touch(); saveLog(log); renderAll();
     } else if (!input.value.trim()) {
       input.value = text;
