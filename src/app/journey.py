@@ -26,6 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from app.config import settings
 from app import db
 
 log = logging.getLogger("blam8.journey")
@@ -105,7 +106,7 @@ def _touch(tenant_id: str, user_id: str | None) -> None:
 # ── operator read ────────────────────────────────────────────────────────────
 def _visit_rollup(tenant_id: str) -> dict:
     """Totals over recent visits (newest-first rows from db.list_recent_visits)."""
-    visits = db.list_recent_visits(tenant_id)
+    visits = [] if settings.launch_schema else db.list_recent_visits(tenant_id)
     minutes = 0.0
     days = set()
     for v in visits:

@@ -333,6 +333,8 @@ def billable_depots(tenant: dict, tenant_id: str, client=None) -> int:
     mailbox add-on's rules so billing and the usage meter always agree."""
     if tenant.get("subscription_status") not in ACTIVE_STATUSES:
         return 0
+    if settings.launch_schema:
+        return 0
     included = plans.included_depots(tenant.get("plan"))
     if included is None:  # Enterprise — unlimited, the add-on never applies
         return 0
@@ -390,6 +392,8 @@ def sync_depot_addon(tenant_id: str) -> None:
     sync_mailbox_addon: no-op without an active subscription, a finite branch
     allowance (Enterprise = unlimited) and a configured price id. Called from
     subscription events and from branch add/delete on the fleet page."""
+    if settings.launch_schema:
+        return
     price_id = plans.extra_depot_price_id()
     if not price_id:
         return

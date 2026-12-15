@@ -53,11 +53,11 @@
       <div class="rounded-xl border border-slate-300 p-4 flex items-start justify-between gap-3 hover:border-slate-400 peer-checked:border-brand peer-checked:ring-2 peer-checked:ring-brand/20 peer-checked:bg-brand-50 transition">
         <div>
           <p class="font-semibold text-navy">{{ ind.label }}</p>
-          <p class="text-sm text-slate-500">{{ ind.blurb }}</p>
+          {% if not launch_schema %}<p class="text-sm text-slate-500">{{ ind.blurb }}</p>{% endif %}
         </div>
-        {% if ind.live %}
+        {% if not launch_schema and ind.live %}
         <span class="flex-none rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-xs font-semibold">Module live</span>
-        {% elif ind.id != 'other' %}
+        {% elif not launch_schema and ind.id != 'other' %}
         <span class="flex-none rounded-full bg-slate-100 text-slate-500 px-2 py-0.5 text-xs font-medium">Module planned</span>
         {% endif %}
       </div>
@@ -86,7 +86,7 @@
   </script>
   <div class="flex items-center justify-between">
     <span class="flex items-center gap-4">
-      <a href="/onboarding/industry" class="text-sm text-slate-500 underline decoration-slate-300 hover:text-slate-700">← Choose a different shape</a>
+      {% if not launch_schema %}<a href="/onboarding/industry" class="text-sm text-slate-500 underline decoration-slate-300 hover:text-slate-700">← Choose a different shape</a>{% endif %}
       <a href="/onboarding/interview" class="text-sm text-slate-400 underline decoration-slate-300 hover:text-slate-600">Back to the assistant</a>
     </span>
     <button type="submit" data-onb-continue class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition">Continue</button>

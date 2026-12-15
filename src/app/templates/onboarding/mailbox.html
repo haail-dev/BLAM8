@@ -45,6 +45,9 @@
     {% endfor %}
   </div>
   <div data-provider-panel="google" class="space-y-3">
+    {% if launch_schema %}
+    <p class="mb-3 text-sm text-slate-600" data-google-consent>Google will ask to read your email and send replies. You can add calendar access later in Diary if you want to sync bookings.</p>
+    {% endif %}
     {% if gmail_connect_open(request) %}
     <a class="mailbox-connect" href="/oauth/connect?provider=google">Connect with Google</a>
     {% if not gmail_slots().verified %}

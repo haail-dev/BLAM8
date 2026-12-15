@@ -19,7 +19,7 @@ def lookup(query='', context=None, *, all_features=False, all_guides=False):
     pack = platform_content.bundle(result['definition_version'])
     words = {w[:5] for w in re.findall(r'[a-z]{3,}',str(query)[:4000].lower())}
     ranked = sorted(result['capabilities'], key=lambda row:(
-        -sum(w in (row['title']+' '+product_guides.GUIDES[row['id']]).lower() for w in words),row['id']))
+        -sum(w in (row['title']+' '+product_guides.instructions(row['id'])).lower() for w in words),row['id']))
     complete = all_features or bool(re.search(r'\b(all|every|complete)\b.*\b(feature|capabilit|setting)',str(query),re.I))
     chosen = result['capabilities'] if complete or all_guides else ranked[:6]
     return {'definition_version':result['definition_version'],'content_version':pack['version'],
@@ -27,7 +27,7 @@ def lookup(query='', context=None, *, all_features=False, all_guides=False):
         'complete_index':[{'id':r['id'],'title':r['title'],'availability':r['availability'],
                            'classification':r['status']} for r in result['capabilities']],
         'guides':[{'id':r['id'],'title':r['title'],'availability':r['availability'],
-                  'instructions':product_guides.GUIDES[r['id']], 'limits':r['limits'],
+                  'instructions':product_guides.instructions(r['id']), 'limits':r['limits'],
                   'plans':r['plans']} for r in chosen],
         'setup':result['setup'] if complete else [],
         'reads':result['reads'], 'actions':result['actions'],

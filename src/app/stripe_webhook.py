@@ -74,6 +74,8 @@ def _route_deposit_event(event_type: str, obj: dict) -> bool:
     meta = obj.get("metadata") or {}
     if meta.get("kind") != "deposit":
         return False
+    if settings.launch_schema:
+        return True  # Legacy asset deposits have no ledger in this project.
     status = _DEPOSIT_EVENT_STATUS.get(event_type)
     if not status:
         return False
@@ -193,7 +195,8 @@ async def stripe_webhook(request: Request):
                 # invoice; the 90-day attribution window is enforced inside.
                 # Best-effort: a ledger failure must never 4xx the webhook.
                 try:
-                    partners.record_commission_for_invoice(tenant_id, obj)
+                    if not settings.launch_schema:
+                        partners.record_commission_for_invoice(tenant_id, obj)
                 except Exception:
                     logging.getLogger("blautom8.stripe").exception(
                         "partner commission failed: event=%s invoice=%s tenant=%s",
@@ -206,7 +209,7 @@ async def stripe_webhook(request: Request):
             if tenant_id:
                 db.stripe_set_subscription_status(tenant_id, "past_due")
 
-    elif event_type == "charge.refunded":
+    elif event_type == "charge.refunded" and not settings.launch_schema:
         # A refunded SUBSCRIPTION charge (deposit-tagged ones were routed and
         # returned above) claws back the partner commission automatically —
         # clause 4.7, applied the moment Stripe tells us. Best-effort: a

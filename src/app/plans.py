@@ -437,7 +437,8 @@ def industry_module_meta(industry: str | None) -> dict:
 INDUSTRY_TIERS = ("professional", "scale", "enterprise")
 
 # Every switchboard module the entitlement manages = base + all industry modules.
-MANAGED_MODULES = ("scheduling", "crm_sequences", "crm", "concierge") + tuple(dict.fromkeys(INDUSTRY_MODULE.values()))
+PUBLIC_MODULES = ("scheduling", "crm_sequences", "crm", "concierge")
+MANAGED_MODULES = PUBLIC_MODULES + tuple(dict.fromkeys(INDUSTRY_MODULE.values()))
 
 
 def modules_for(plan_name: str | None, industry: str | None = None) -> set[str]:
@@ -445,6 +446,8 @@ def modules_for(plan_name: str | None, industry: str | None = None) -> set[str]:
     modules by tier, plus the tenant's OWN industry module on the +industry tiers
     (never another vertical's). Empty for unknown/free tiers."""
     mods = set(BASE_PLAN_MODULES.get(plan_name or "", set()))
+    if settings.launch_schema:
+        return mods
     if plan_name in INDUSTRY_TIERS:
         industry_module = INDUSTRY_MODULE.get((industry or "").lower())
         if industry_module:
@@ -461,9 +464,8 @@ def billing_plans(industry: str | None = None) -> list[dict]:
     the loop tiers are identical for every industry."""
     del industry  # loop tiers are industry-agnostic; parked tiers were not
     out = []
-    for p in CATALOG:
-        if not p.get("public"):
-            continue
+    from app.platform_public import public_plans
+    for p in public_plans():
         row = {**p, "price_id": getattr(settings, _PRICE_ID_ATTR[p["key"]], "") or None}
         # Keep the mailbox allowance visible on every tier. Dedup so a tier
         # whose CATALOG features already state it isn't doubled.

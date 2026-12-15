@@ -200,6 +200,8 @@ def _unseen() -> int:
 def _pending_os() -> int:
     """The OS-access-badge count for the shared admin nav (founding-partner
     requests awaiting a decision). Best-effort, like _unseen()."""
+    if settings.launch_schema:
+        return 0
     try:
         return db.count_pending_os_requests()
     except Exception:
@@ -690,6 +692,10 @@ def set_module(tenant_id: str, module: str = Form(...), active: str = Form(...),
     default rate card; Field Service (fsm — docs/modules/module-field-service.md) seeds the
     starter job-type menu + a 'Main' area + a default rate card (team members are the
     tenant's own, added in settings)."""
+    if settings.launch_schema:
+        from app.plans import PUBLIC_MODULES
+        if module not in PUBLIC_MODULES:
+            raise HTTPException(404, "Module unavailable")
     if module in TOGGLABLE_MODULES:
         db.set_module_active(tenant_id, module, active == "1")
         if module == "tms" and active == "1":

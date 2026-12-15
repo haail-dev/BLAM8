@@ -416,8 +416,9 @@ async def require_tenant(request: Request, response: Response) -> TenantCtx:
     # Throttled + best-effort inside touch(); imported late to keep auth free of
     # a module cycle (journey → db, never back into auth).
     from app import journey
-    with span("journey"):
-        await run_in_threadpool(journey.touch, tenant_id, user["id"])
+    if not settings.launch_schema:
+        with span("journey"):
+            await run_in_threadpool(journey.touch, tenant_id, user["id"])
     # One JWT-bound client per token, reused across its requests: same auth, so
     # no cross-user bleed (the thing the db_user docstring guards against), and
     # its warm connection pool spares every page a fresh TLS handshake.

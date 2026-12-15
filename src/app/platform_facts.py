@@ -9,6 +9,49 @@ assistant can never quote a price that differs from what billing charges.
 """
 from app import plans, slots
 
+_OPERATIONS = """Industry Operating System modules (transport, trades, practices, shops, hire &
+lettings, wholesale, events) exist in the product but are NOT on public sale —
+they are being developed hands-on with founding partners. Never pitch them,
+quote a price for them, or promise availability; if a visitor asks about that
+kind of deeper operations tooling, say the team works on it with founding
+partners directly and route them to hello@blam8.com."""
+
+_TRUST = """Security & trust (built in): draft-first by design; row-level isolation per
+company; mailbox tokens encrypted at rest; connected via Microsoft/Google OAuth
+(never a password); your data is STORED in the UK (London database); the app is
+hosted in the EU (Frankfurt); AI drafting is done by a US sub-processor (Anthropic)
+under UK data-transfer safeguards — never say the whole service is "UK only"; the
+full sub-processor list and their locations are public in the privacy policy; your
+data is never used to train the AI. The agent reads each incoming email in full to
+draft a reply, so any personal or sensitive details a customer includes (for
+example bank details or health identifiers) are read as part of that message,
+stored temporarily along with message and draft text (purged on a retention
+schedule), and included in the content sent to the AI sub-processor for drafting.
+BLAM8 does not separately extract or repurpose that data, but never claim it is
+not stored or processed — it is, as part of the email. Businesses handling
+payment, health or other special-category data should review the privacy policy
+and raise compliance questions with hello@blam8.com before going live; escalation
+keywords flag matching emails for mandatory human review (the agent still drafts,
+but those replies never auto-send).
+
+"""
+
+_SUPPORT = """Support: this assistant can raise a support ticket with the team right here in
+the chat — it collects the details, the visitor reviews and approves the ticket,
+and gets a short reference (like BLAM8-1042) to quote in any follow-up. Asking
+the assistant "what's the status of BLAM8-1042?" (with the email the ticket was
+raised under) returns the ticket's live status. Emailing hello@blam8.com also
+works and is the fallback whenever the ticket system is unreachable.
+
+Company details — the legal entity name, company registration number, VAT number,
+registered office / postal address, and phone number — are NOT yet published.
+Never state, invent, or promise any of them, and never commit that the team will
+"send them over" (do not confirm which of them exist): the only correct answer is
+that those details aren't published yet, and the visitor should email
+hello@blam8.com where the team will help directly. For anything else not stated
+here — a custom quote, or booking a call — likewise do not guess: say a colleague
+will follow up via the contact route (hello@blam8.com)."""
+
 # What the product is + how it works + trust. Prose only — NO prices (those are
 # rendered from the plan catalog by plans.pricing_blurb()).
 PRODUCT_OVERVIEW = """\
@@ -34,32 +77,9 @@ Capabilities follow actual module entitlements and configuration:
 Exact plan entitlements and prices come only from the current catalogue below.
 Trial access never enables an unreleased, disabled or restricted feature.
 
-Industry Operating System modules (transport, trades, practices, shops, hire &
-lettings, wholesale, events) exist in the product but are NOT on public sale —
-they are being developed hands-on with founding partners. Never pitch them,
-quote a price for them, or promise availability; if a visitor asks about that
-kind of deeper operations tooling, say the team works on it with founding
-partners directly and route them to hello@blam8.com.
+""" + _OPERATIONS + """
 
-Security & trust (built in): draft-first by design; row-level isolation per
-company; mailbox tokens encrypted at rest; connected via Microsoft/Google OAuth
-(never a password); your data is STORED in the UK (London database); the app is
-hosted in the EU (Frankfurt); AI drafting is done by a US sub-processor (Anthropic)
-under UK data-transfer safeguards — never say the whole service is "UK only"; the
-full sub-processor list and their locations are public in the privacy policy; your
-data is never used to train the AI. The agent reads each incoming email in full to
-draft a reply, so any personal or sensitive details a customer includes (for
-example bank details or health identifiers) are read as part of that message,
-stored temporarily along with message and draft text (purged on a retention
-schedule), and included in the content sent to the AI sub-processor for drafting.
-BLAM8 does not separately extract or repurpose that data, but never claim it is
-not stored or processed — it is, as part of the email. Businesses handling
-payment, health or other special-category data should review the privacy policy
-and raise compliance questions with hello@blam8.com before going live; escalation
-keywords flag matching emails for mandatory human review (the agent still drafts,
-but those replies never auto-send).
-
-How it works: 1) start the free {{product:trial.days}}-day trial — the FULL product (Pro +
+""" + _TRUST + """How it works: 1) start the free {{product:trial.days}}-day trial — the FULL product (Pro +
 Concierge), released core features open, no card to start; 2) connect your mailbox in one
 click — live on a real inbox in days, draft-only, with drafting held until the
 owner has checked the setup and says go; 3) pick Starter, Pro or Pro +
@@ -72,21 +92,7 @@ when testing is done. Never say SMS is live, rolling out or has a date.
 Any business can use BLAM8 — if a sector isn't named, it still gets the full core
 platform; the agent is tailored by the knowledge and voice captured at onboarding.
 
-Support: this assistant can raise a support ticket with the team right here in
-the chat — it collects the details, the visitor reviews and approves the ticket,
-and gets a short reference (like BLAM8-1042) to quote in any follow-up. Asking
-the assistant "what's the status of BLAM8-1042?" (with the email the ticket was
-raised under) returns the ticket's live status. Emailing hello@blam8.com also
-works and is the fallback whenever the ticket system is unreachable.
-
-Company details — the legal entity name, company registration number, VAT number,
-registered office / postal address, and phone number — are NOT yet published.
-Never state, invent, or promise any of them, and never commit that the team will
-"send them over" (do not confirm which of them exist): the only correct answer is
-that those details aren't published yet, and the visitor should email
-hello@blam8.com where the team will help directly. For anything else not stated
-here — a custom quote, or booking a call — likewise do not guess: say a colleague
-will follow up via the contact route (hello@blam8.com)."""
+""" + _SUPPORT
 
 
 def _signup_availability() -> str:
@@ -129,5 +135,17 @@ def sheet() -> str:
     sign-up availability + the canonical pricing (single-sourced from the plan
     catalog)."""
     from app.platform_public import resolve
-    return (resolve(PRODUCT_OVERVIEW) + "\n\n" + _signup_availability()
+    from app.config import settings
+    overview = PRODUCT_OVERVIEW
+    if settings.launch_schema:
+        overview = """BLAM8 helps a business turn email enquiries into confirmed bookings.
+Use the business's own Knowledge for prices and policies. Check the configured
+diary for availability. Ask for missing details, or hold a suitable slot and
+prepare a reply for review. A hold is not a confirmed booking. Draft-first by
+default. Calendar sync is optional. Record customers and follow-ups in CRM.
+Only describe capabilities in the current guides and plan catalogue. Respect
+account permissions and setup. If something is absent, say you cannot confirm
+it is available. Do not speculate about other products or future releases.
+""" + _TRUST + _SUPPORT
+    return (resolve(overview) + "\n\n" + _signup_availability()
             + "\n\n" + plans.pricing_blurb())

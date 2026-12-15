@@ -13,6 +13,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # Opt in only on the dedicated 84-table database. Existing deployments
+    # retain their routes, jobs and entitlements until a coordinated cutover.
+    launch_schema: bool = False
+
     # Enable after 20261018_knowledge_source_review.sql is installed.
     knowledge_source_review_enabled: bool = False
 

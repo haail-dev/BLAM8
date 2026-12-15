@@ -457,6 +457,10 @@ def tools_for(full_qa: bool, member: dict | None = None) -> list[dict]:
     Accounts predating People have a single owner and no member record.
     """
     out = TOOLS if full_qa else [t for t in TOOLS if t["name"] not in PRO_TOOLS]
+    from app.config import settings
+    if settings.launch_schema:
+        out = [{**t, "description": "Read a customer's email, booking, invoice, quote and portal history by email address."}
+               if t["name"] == "get_contact_timeline" else t for t in out]
     if member is None:
         return out
     from app import crm_visibility, people

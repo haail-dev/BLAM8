@@ -181,9 +181,9 @@
   <section class="rounded-xl border border-brand/30 bg-brand-50 p-5 flex items-center justify-between gap-4 flex-wrap">
     <div class="min-w-0">
       <p class="font-semibold text-navy text-sm">Keep your {{ cal_name }} calendar in step with BLAM8</p>
-      <p class="mt-1 text-sm text-slate-600">Connect it and we'll merge your existing appointments in as busy time (so the agent can never double-book you), and every confirmed booking will appear in your calendar. You can remove any merged block below afterwards.</p>
+      <p class="mt-1 text-sm text-slate-600">{% if launch_schema and provider == 'google' %}Optional. Choose your connected Gmail account to let BLAM8 read and update calendar events. Existing appointments can block busy time and confirmed bookings can sync to Google.{% else %}Connect it to bring in busy time and sync confirmed bookings. You can remove imported blocks below.{% endif %}</p>
     </div>
-    <a href="/oauth/connect?provider={{ provider }}"
+    <a href="/oauth/connect?provider={{ provider }}{% if launch_schema and provider == 'google' %}&amp;mode=calendar{% endif %}"
        class="flex-none rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition">Connect calendar</a>
   </section>
   {% endif %}

@@ -162,7 +162,17 @@ window.Blam8FieldGuide = function ({step, messages, composer, input, sendButton,
       }
       if (!picked) return;
     }
-    line(card, 'p', mailboxPrompt(), 'mt-3 text-sm');
+    const consent = provider() === 'google' && providers.querySelector('[data-google-consent]');
+    const link = provider() && providers.querySelector('[data-provider-panel="' + provider() + '"] a.mailbox-connect');
+    line(card, 'p', consent && link ? consent.textContent : mailboxPrompt(), 'mt-3 text-sm');
+    if (link) {
+      const actions = line(card, 'div', '', 'mt-3');
+      action(actions, link.textContent.trim(), 'mailbox-connect', () => link.click());
+      return;
+    }
+    if (consent && inviteEmail?.form.dataset.inviteFound === 'true') {
+      line(card, 'p', consent.textContent, 'mt-3 text-sm');
+    }
     if (provider() !== 'google' || !inviteEmail) return;
     if (inviteEmail.form.dataset.inviteFound === 'true') {
       const connect = inviteEmail.form.elements.namedItem('gmail-invite-btn');

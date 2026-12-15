@@ -62,11 +62,13 @@
     {% endif %}
     <p class="mt-6 text-center text-xs text-slate-400">We use Google or Microsoft to sign you in securely — BLAM8 never sees your password.</p>
   </div>
+{% if not launch_schema %}
   <p class="mt-4 text-center text-xs text-slate-400">
     <span class="font-semibold text-slate-500">Referral partner?</span> Existing partners sign in with the same
     buttons and land on their portal automatically. New here?
     <a href="/partner/join" class="font-semibold text-brand hover:underline">Become a partner</a> —
     earn 20% of every subscription you refer, for life.
   </p>
+{% endif %}
 </section>
 {% endblock %}

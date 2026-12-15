@@ -28,17 +28,17 @@ API_BASE = "https://gmail.googleapis.com/gmail/v1/users/me"
 # calendar.events (Calendar Connect v1.1) → push confirmed bookings + read busy events.
 # include_granted_scopes=true on the authorize URL means a reconnect MERGES this
 # with the existing grant (Google incremental consent) rather than replacing it.
-SCOPES = ("https://www.googleapis.com/auth/gmail.readonly "
-          "https://www.googleapis.com/auth/gmail.send "
-          "https://www.googleapis.com/auth/calendar.events")
+MAIL_SCOPES = ("https://www.googleapis.com/auth/gmail.readonly "
+               "https://www.googleapis.com/auth/gmail.send")
+EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SCOPES = MAIL_SCOPES + " " + EVENTS_SCOPE
 
 # What ONE PERSON's own calendar connect asks for (People slice 5): events, and
 # enough of an identity to say which Google account they picked. No mail scope
 # at all — so the token cannot read their inbox even by accident, and the grant
 # is SENSITIVE rather than restricted, which is why it never spends one of the
 # 100 pre-CASA slots src/app/slots.py counts.
-CALENDAR_SCOPES = ("openid email "
-                   "https://www.googleapis.com/auth/calendar.events")
+CALENDAR_SCOPES = "openid email " + EVENTS_SCOPE
 
 CAL_BASE = "https://www.googleapis.com/calendar/v3/calendars/primary"
 
