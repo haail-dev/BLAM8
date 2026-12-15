@@ -494,8 +494,13 @@ def test_refer_a_business_entry_is_on_the_settings_hub(client, monkeypatch):
         assert f'href="{door}"' in r.text, door
 
 
-def test_settings_hub_quotes_the_commission_rate_from_one_place(client, monkeypatch):
+@pytest.mark.parametrize("rate", [None, 0.37], ids=["default", "override"])
+def test_settings_hub_quotes_the_commission_rate_from_one_place(client, monkeypatch, rate):
     from app import partners
     _settings_env(monkeypatch)
+    if rate is not None:
+        monkeypatch.setattr(partners, "DEFAULT_COMMISSION_RATE", rate)
     r = client.get("/app/settings")
-    assert f">{round(partners.DEFAULT_COMMISSION_RATE * 100)}%<" in r.text
+    assert r.status_code == 200
+    referral_link = r.text.partition('href="/partner"')[2].partition("</a>")[0]
+    assert f"Earn {round(partners.DEFAULT_COMMISSION_RATE * 100)}% on referrals" in referral_link
