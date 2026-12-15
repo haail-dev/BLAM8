@@ -280,6 +280,7 @@
   {% endif %}
   <link rel="stylesheet" href="/static/workspace.css?v={{ asset_rev }}">
   <script defer src="/static/workspace.js?v={{ asset_rev }}"></script>
+  {% if workspace_page in ['home', 'conversations', 'diary', 'conversation'] %}<script defer src="/static/ribbon.js?v={{ asset_rev }}"></script>{% endif %}
 </head>
 {% from "app/_avatar.html" import avatar %}
 {% set overview = workspace_page in ['home', 'conversations', 'diary'] %}
@@ -629,9 +630,14 @@
   {% if overview %}
   <div class="workspace-intro">
     <strong aria-hidden="true">{{ self.heading() }}</strong>
-    {% if workspace_page == 'home' %}<span>{{ today_label }}</span>
-    {% elif workspace_page == 'conversations' %}<span data-inbox-total>{{ waiting_count }} awaiting review</span>
-    {% else %}<span data-current-month>{{ weeks[0].days[0].month_label if weeks else '' }}</span>{% endif %}
+    <div class="workspace-meta">
+      <blam8-ribbon aria-hidden="true"></blam8-ribbon>
+      {% if workspace_page == 'home' %}
+        {% set weekday, gap, date_part = (today_label|default('')).partition(' ') %}
+        <span>{{ weekday[:3] }}{{ gap }}{{ date_part }}</span>
+      {% elif workspace_page == 'conversations' %}<span data-inbox-total>{{ waiting_count }} awaiting review</span>
+      {% else %}<span data-current-month>{{ weeks[0].days[0].month_label if weeks else '' }}</span>{% endif %}
+    </div>
   </div>
   {% endif %}
   <main class="app-sky flex-1 min-h-0 overflow-auto">{% block content %}{% endblock %}</main>

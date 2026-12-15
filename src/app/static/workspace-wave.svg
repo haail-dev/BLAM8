@@ -1,16 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 222" preserveAspectRatio="none" fill="none">
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  g { transform-origin: center; animation: drift 6s ease-in-out infinite alternate; }
+  @keyframes drift {
+    from { transform: translateY(-8px) scaleY(.84); }
+    to { transform: translateY(8px) scaleY(1.18); }
+  }
+}
+</style>
 <defs>
 <linearGradient id="g1">
-<stop stop-color="#5588ee" stop-opacity="0"/>
-<stop offset=".35" stop-color="#50abff"/>
-<stop offset=".57" stop-color="#96ddff"/>
-<stop offset=".78" stop-color="#a789ff"/>
-<stop offset="1" stop-color="#825bff"/>
+<stop stop-color="#ff62c0" stop-opacity="0"/>
+<stop offset=".36" stop-color="#ff69c7"/>
+<stop offset=".58" stop-color="#bc82ff"/>
+<stop offset=".78" stop-color="#61bfff"/>
+<stop offset="1" stop-color="#67e2ff"/>
 </linearGradient>
 <filter id="f1" x="-50%" y="-100%" width="200%" height="300%">
 <feGaussianBlur stdDeviation="13"/>
 </filter>
 </defs>
+<g>
 <path d="M140 148C230 144 203 75 280 111S378 55 428 82" stroke="url(#g1)" filter="url(#f1)" stroke-width="19" opacity=".68"/>
 <circle cx="176" cy="57" r="1.2" fill="#aedbff" opacity="0.18"/>
 <circle cx="223.6" cy="70.4" r="0.65" fill="#aedbff" opacity="0.513"/>
@@ -115,4 +125,5 @@
 <path d="M104 156.947 C182 168.842 209 130 265 119.842 S352 11.842 430 124.684" stroke="url(#g1)" stroke-opacity="0.242" stroke-width="0.65"/>
 <path d="M104 157.974 C182 169.421 209 132.5 265 120.421 S352 7.421 430 126.842" stroke="url(#g1)" stroke-opacity="0.255" stroke-width="0.65"/>
 <path d="M104 159 C182 170 209 135 265 121 S352 3 430 129" stroke="url(#g1)" stroke-opacity="0.27" stroke-width="0.65"/>
+</g>
 </svg>
