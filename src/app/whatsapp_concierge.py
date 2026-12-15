@@ -5,7 +5,7 @@ import time
 
 import httpx
 
-from app.whatsapp import InboundText, Lookup, Route, resolve
+from app.whatsapp import InboundText, Lookup, Route, mark_read_and_typing, resolve
 
 log = logging.getLogger("uvicorn.error")
 ASK = "https://blam8.com/concierge/ask"
@@ -44,6 +44,21 @@ def allowance(url, scope, start):
         return store.eval(_ALLOW, 2, "wa:pilot:" + scope, "wa:questions:" + scope, start, command)
 
     return reserve
+
+
+def _begin_reply(lookup, message):
+    """A changed grant stops the turn. Indicator failures alone never block the answer."""
+    try:
+        response = mark_read_and_typing(lookup, message)
+        if response is None:
+            return False
+        if response.is_success and response.json() == {"success": True}:
+            log.info("WhatsApp test read and typing accepted by Graph")
+            return True
+    except (httpx.HTTPError, ValueError, RecursionError):
+        pass
+    log.warning("WhatsApp test read and typing unconfirmed")
+    return True
 
 
 class PilotChat:
@@ -132,6 +147,8 @@ class PilotChat:
                 return
             if not remaining:
                 send(lookup, message, LIMIT)
+                return
+            if not _begin_reply(lookup, message):
                 return
             try:
                 answer = self._ask(question)

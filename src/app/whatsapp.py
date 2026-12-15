@@ -94,7 +94,7 @@ def inbound_texts(payload, lookup: Lookup) -> Iterator[InboundText]:
                     yield InboundText(connection.route, mid, sender, int(stamp), body)
 
 
-def send_reply(lookup: Lookup, message: InboundText, body: str) -> httpx.Response | None:
+def _post(lookup: Lookup, message: InboundText, payload: dict, timeout: int) -> httpx.Response | None:
     """Recheck ownership and use the current credential only for this exact grant."""
     route = message.route
     connection = resolve(lookup, route.waba_id, route.phone_number_id)
@@ -103,8 +103,20 @@ def send_reply(lookup: Lookup, message: InboundText, body: str) -> httpx.Respons
     return httpx.post(
         f"https://graph.facebook.com/v27.0/{route.phone_number_id}/messages",
         headers={"Authorization": "Bearer " + connection.token.get_secret_value()},
-        json={"messaging_product": "whatsapp", "recipient_type": "individual",
-              "to": message.sender, "type": "text", "context": {"message_id": message.message_id},
-              "text": {"preview_url": False, "body": body}},
-        timeout=8, follow_redirects=False, trust_env=False,
+        json={"messaging_product": "whatsapp", **payload},
+        timeout=timeout, follow_redirects=False, trust_env=False,
     )
+
+
+def mark_read_and_typing(lookup: Lookup, message: InboundText) -> httpx.Response | None:
+    """Acknowledge only the inbound message for which a reply is starting."""
+    return _post(lookup, message, {
+        "status": "read", "message_id": message.message_id, "typing_indicator": {"type": "text"},
+    }, timeout=2)
+
+
+def send_reply(lookup: Lookup, message: InboundText, body: str) -> httpx.Response | None:
+    return _post(lookup, message, {
+        "recipient_type": "individual", "to": message.sender, "type": "text",
+        "context": {"message_id": message.message_id}, "text": {"preview_url": False, "body": body},
+    }, timeout=8)

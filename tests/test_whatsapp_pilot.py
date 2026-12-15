@@ -331,8 +331,21 @@ def assistant(sent, monkeypatch):
     from app import whatsapp_concierge as chat
     claims = set()
     calls = []
-    state = {"left": 5, "reply": {"reply": "Synthetic answer.", "offer_signup": False},
+    state = {"left": 5, "signals": [], "steps": [],
+             "reply": {"reply": "Synthetic answer.", "offer_signup": False},
              "start": int(time.time()) - 30}
+    send_text = httpx.post
+
+    def graph(url, **kwargs):
+        if "status" not in kwargs["json"]:
+            state["steps"].append("reply")
+            return send_text(url, **kwargs)
+        state["steps"].append("signal")
+        state["signals"].append((url, kwargs))
+        result = state.get("signal_result", httpx.Response(200, json={"success": True}))
+        if isinstance(result, Exception):
+            raise result
+        return result
 
     def claim(route, mid):
         if mid in claims:
@@ -345,6 +358,7 @@ def assistant(sent, monkeypatch):
             state["left"] = -1
         left = state["left"]
         if left > 0 and command == "ask":
+            state["steps"].append("reserve")
             state["left"] -= 1
         return left
 
@@ -356,6 +370,7 @@ def assistant(sent, monkeypatch):
         assert not self.follow_redirects and not self.trust_env
         assert url == "https://blam8.com/concierge/ask"
         assert set(kwargs) == {"json"}
+        state["steps"].append("ask")
         calls.append(kwargs["json"])
         if isinstance(state["reply"], Exception):
             raise state["reply"]
@@ -366,12 +381,52 @@ def assistant(sent, monkeypatch):
     monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid")
     monkeypatch.setattr(wa, "_remote_claims", lambda url: claim)
     monkeypatch.setattr(chat, "allowance", lambda *args: reserve)
+    monkeypatch.setattr(httpx, "post", graph)
     monkeypatch.setattr(httpx, "Client", PublicClient)
     client = TestClient(wa.hosted_app())
 
     def incoming(text, mid, **extra):
         return post(client, event(id="wamid." + str(mid), text={"body": text}, **extra))
     return incoming, state, calls
+
+
+def test_one_read_and_typing_before_concierge_even_on_replay(assistant, sent):
+    incoming, state, calls = assistant
+    for _ in range(2):
+        incoming("Can you help?", "abc")
+    assert state["steps"] == ["reserve", "signal", "ask", "reply"]
+    assert state["signals"] == [("https://graph.facebook.com/v27.0/202/messages", {
+        "headers": {"Authorization": "Bearer " + TOKEN},
+        "json": {"messaging_product": "whatsapp", "status": "read", "message_id": "wamid.abc",
+                 "typing_indicator": {"type": "text"}},
+        "timeout": 2, "follow_redirects": False, "trust_env": False,
+    })]
+    assert state["left"] == 4 and len(sent) == len(calls) == 1
+
+
+@pytest.mark.parametrize("failure", [
+    httpx.ReadTimeout(TOKEN), httpx.Response(429, text=TOKEN), httpx.Response(200, text=TOKEN),
+    httpx.Response(200, json={"success": False}),
+])
+def test_indicator_failure_still_answers_once(assistant, sent, caplog, failure):
+    incoming, state, calls = assistant
+    state["signal_result"] = failure
+    incoming("What does it do?", 1)
+    assert state["steps"] == ["reserve", "signal", "ask", "reply"]
+    assert len(sent) == len(calls) == 1 and state["left"] == 4
+    assert "read and typing unconfirmed" in caplog.text
+    assert TOKEN not in caplog.text and TESTER not in caplog.text
+
+
+def test_indicator_rechecks_grant_after_reservation(assistant, sent):
+    from app.whatsapp_concierge import PilotChat
+    _, state, calls = assistant
+    conn = wa.Pilot().connection()
+    message, = whatsapp.inbound_texts(event(text={"body": "Hello"}), directory(conn))
+    results = iter([[conn], []])
+    chat = PilotChat(conn.route, TESTER, state["start"], lambda command: 1)
+    chat.respond(lambda phone: next(results), message, wa._reply)
+    assert not state["signals"] and not sent and not calls
 
 
 def test_questions_use_only_public_contract_and_accepted_history(assistant, sent):
@@ -390,6 +445,8 @@ def test_questions_use_only_public_contract_and_accepted_history(assistant, sent
     incoming("RESET", 4)
     incoming("Another question", 5)
     assert calls[-1]["history"] == [] and state["left"] == 2
+    assert [data["json"]["message_id"] for _, data in state["signals"]] == [
+        "wamid.1", "wamid.3", "wamid.5"]
 
 
 def test_pilot_cap_and_history(assistant, sent):
@@ -403,6 +460,7 @@ def test_pilot_cap_and_history(assistant, sent):
     incoming("more", 7)
     assert sent[-1][1]["json"]["text"]["body"] == LIMIT
     assert state["left"] == 0 and len(calls) == 5
+    assert len(state["signals"]) == 5
 
 
 def test_stop_disables_questions_without_forwarding(assistant, sent):
@@ -410,6 +468,7 @@ def test_stop_disables_questions_without_forwarding(assistant, sent):
     incoming("stop", 1)
     incoming("question", 2)
     assert not calls and not sent and state["left"] < 0
+    assert not state["signals"]
 
 
 def test_approved_window_direct_text_only(assistant, sent):
@@ -420,6 +479,7 @@ def test_approved_window_direct_text_only(assistant, sent):
     assert not calls and not sent
     incoming("x" * 1001, 4)
     assert not calls and len(sent) == 1 and state["left"] == 5
+    assert not state["signals"]
 
 
 @pytest.mark.parametrize("bad", [

@@ -90,6 +90,11 @@ Remove this variable and redeploy to return to ping only.
   **ping** checks transport. **reset** clears the local conversation.
   **stop** clears it and disables further AI questions for this test.
   These commands use no AI. The transport's rolling 20-attempt limit still applies.
+* After reserving an AI attempt, the pilot requests a read receipt and the
+  WhatsApp typing indicator together, immediately before calling Concierge.
+  Commands, duplicates and rejected questions skip this step. A failed indicator
+  request does not block the answer. The pilot sends no extra chat message.
+  Confirm both indicators on the phone with an ordinary question.
 * Up to five requests can reach the public Concierge in the 24 hours from
   activation, subject to the temporary messaging credential expiring earlier.
   Redis reserves each attempt before dispatch. Failures consume attempts.
