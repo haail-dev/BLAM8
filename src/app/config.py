@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     # retain their routes, jobs and entitlements until a coordinated cutover.
     launch_schema: bool = False
 
+    # Server-owned binding. Neither the support mailbox nor user-supplied
+    # business names are authority to attach the product catalogue.
+    product_knowledge_tenant_id: str = Field(default="", repr=False)
+    product_knowledge_retired_ids: str = Field(default="", repr=False)
+
     # Enable after 20261018_knowledge_source_review.sql is installed.
     knowledge_source_review_enabled: bool = False
 

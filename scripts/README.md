@@ -37,6 +37,10 @@ separately reviewed backfill. This reorganisation does not invent or run one.
 Root-relative `.env` and `db/` paths refer to the repository root. Backups and
 other operational output belong outside tracked source.
 
+`python scripts/knowledge/seed_tenant_kb.py TENANT_UUID` checks the local
+product binding and profile without a database connection. It no longer copies
+articles. See `docs/product-knowledge.md` for activation and rollback.
+
 `python scripts/knowledge/seed_platform_kb.py` now emits a refresh plan only. It
 does not embed, publish or modify any database. Use `--current-manifest PATH` to
 compare a previously managed manifest. See `docs/product-knowledge.md` for the

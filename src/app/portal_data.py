@@ -909,7 +909,8 @@ async def _search_knowledge_base(session: PortalSession, args: dict) -> dict:
                 "note": ("Nothing found — say you don't have that information "
                          "and offer to pass the question to the business.")}
     return {"entries": [{"source": r.get("source"),
-                         "content": (r.get("content") or "")[:800]} for r in rows]}
+                         "content": r["content"] if r.get("product_id") else (r.get("content") or "")[:800]}
+                        for r in rows]}
 
 
 def _lookup_reference(session: PortalSession, args: dict) -> dict:

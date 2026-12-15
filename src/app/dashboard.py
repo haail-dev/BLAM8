@@ -6593,9 +6593,12 @@ def draft_sources(log_id: str, ctx: TenantCtx = Depends(require_onboarded)):
     chunk_ids = [s.get("chunk_id") for s in stored if s.get("chunk_id")]
     live = {c["id"]: c for c in db.get_knowledge_chunks_by_ids(
         ctx.tenant_id, chunk_ids, client=ctx.client)}
+    from app import product_knowledge
+    products = product_knowledge.resolve_sources(ctx.tenant_id, stored)
     out = []
     for s in stored:
-        chunk = live.get(s.get("chunk_id"))
+        chunk = (products.get(s["product_id"]) if s.get("product_id")
+                 else live.get(s.get("chunk_id")))
         out.append({"source": s.get("source"),
                     "similarity": s.get("similarity"),
                     "content": (chunk or {}).get("content") or "",
