@@ -175,7 +175,7 @@ class IncomingCalls:
             stage = "conversation"
             track = peer.getReceivers()[0].track
             await converse(self.live_key, self.reserve, speaker.enqueue,
-                           lambda send: microphone(track, send))
+                           lambda send: microphone(track, send), playback=speaker.playback)
         except asyncio.CancelledError:
             log.info("WhatsApp test call disconnected")
             raise

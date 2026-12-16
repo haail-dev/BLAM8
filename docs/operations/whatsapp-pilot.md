@@ -171,6 +171,17 @@ Meta credential may expire earlier. There is no automatic renewal.
   or account access. The pilot holds audio and text in memory, logs timings
   and counts, and requests `store: false`. Review [provider retention](https://developers.openai.com/api/docs/guides/your-data)
   separately. Provider abuse monitoring can retain content.
+* The per-call `end_call` action can only close the active incoming call.
+  The bridge recognises direct English sign-offs such as “that’ll do”.
+  Plain thanks keep the line open. A farewell needs both a spoken goodbye
+  in the assistant transcript and outgoing speech on the media track.
+  Wait three quiet seconds after playback. New caller speech cancels the
+  close, and pending Concierge work holds the line open. The bridge sends
+  one reminder if the assistant just acknowledges the sign-off.
+* After 20 seconds of inactivity, prompt once to check the caller is there.
+  After the check plays, allow 12 seconds for a response before prompting
+  for a goodbye. Missing farewell evidence leaves the call open. A caller
+  hang-up or the pilot time limit always takes precedence.
 * Open `/healthz` to wake a free worker before testing. Confirm the greeting,
   a spoken product answer and the ability to interrupt. Check the live start,
   first audio, reservation, answer timing and closure in logs. Only the actual
@@ -187,7 +198,8 @@ Never use it as a tenant identifier. Unknown, inactive, ambiguous and mismatched
 routes fail closed. Credentials stay out of the routed message. A queued reply
 must still match the same tenant, connection, account and number at dispatch.
 
-The following customer flow is planned and remains disabled.
+Keep customer connection controls hidden and the following flow disabled
+until BLAM8 has launched and obtained the required Meta verification and approvals.
 
 1. An authorised owner starts **Connect WhatsApp** from their signed-in
    BLAM8 account. Bind a single-use signup session to that owner and tenant.
@@ -217,7 +229,7 @@ including billing setup. Never reuse pilot tokens for a customer.
 ## Offline verification
 
 ```sh
-python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py -q
+python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py tests/test_whatsapp_call_ending.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.

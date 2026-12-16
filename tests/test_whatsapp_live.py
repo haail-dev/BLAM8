@@ -138,7 +138,7 @@ def test_untrusted_delegation_and_noise():
         q.receive(fragment("old replay"))
         assert not q.pending
         q.receive(fragment("stop", 200))
-        assert "goodbye" in await q.answer("d2", 230)
+        assert "Pause and listen" in await q.answer("d2", 230)
 
     asyncio.run(run())
 

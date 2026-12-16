@@ -10,6 +10,7 @@ import uuid
 
 import httpx
 
+from app.whatsapp_call_ending import CallEnding, courtesy, signoff
 from app.whatsapp_concierge import ASK, public_reply
 
 log = logging.getLogger("uvicorn.error")
@@ -22,7 +23,11 @@ Delegate every product question or follow-up to the client backend. Never guess
 facts, prices, availability or policies. Speak only from its current result.
 You cannot access private accounts, change records, book, send or call anyone.
 Acknowledge a request briefly as you delegate. If a lookup takes time, stay
-responsive to the caller. Never invent progress. Don't ask for personal data."""
+responsive to the caller. Never invent progress. Don't ask for personal data.
+When the caller clearly finishes, including "thank you, that'll do", respond
+warmly and finish with the word goodbye. Do not delegate a farewell. Thank
+you alone is not a sign-off. Keep listening and resume if they interrupt.
+Never say goodbye while a lookup is outstanding or the caller is continuing."""
 GREETING = ("Greet the caller immediately in English. Say 'Hi, I’m Blam Eight’s AI "
             "receptionist. How can I help?' Then pause and listen.")
 
@@ -47,6 +52,8 @@ class Questions:
         self.jobs = asyncio.Queue(maxsize=12)
         self.history = []
         self.count = 0
+        self.busy = False
+        self.ending = None
 
     def receive(self, event):
         kind = event.get("type")
@@ -55,8 +62,18 @@ class Questions:
             if (type(start) is not int or type(end) is not int or not 0 <= start <= end <= 120000
                     or not isinstance(text, str) or len(text) > 2000 or len(self.pending) >= 512):
                 raise ValueError("Invalid speech fragment")
-            if end > self.consumed and (start, end, text) not in self.pending:
-                self.pending.append((start, end, text))
+            part = (start, end, text)
+            if end <= self.consumed or part in self.pending:
+                return
+            if self.ending:
+                if self.ending.new_turn and not self.busy and self.jobs.empty() and self.pending:
+                    # A caller can change their mind after the farewell. Keep
+                    # the social turn out of their next product question.
+                    if signoff(self.ending.caller) or courtesy(self.ending.caller):
+                        self.consumed = max(p[1] for p in self.pending)
+                        self.pending.clear()
+                self.ending.caller_delta(start, end, text)
+            self.pending.append(part)
         elif kind == "session.delegation.created":
             job, offset = event["delegation"], event["offset_ms"]
             ident = job["id"]
@@ -83,8 +100,11 @@ class Questions:
         question = re.sub(r"\[[^\]]*\]", " ", "".join(p[2] for p in parts)).strip()
         if len(question) > 1000 or not any(c.isalpha() for c in question):
             return "Ask for a shorter, clearer question."
-        if question.casefold().strip(" .!?") in {"stop", "goodbye", "hang up", "end call"}:
-            return "Say goodbye without asking another question."
+        if signoff(question) or courtesy(question):
+            # The voice layer handles social turns, even if it delegated one.
+            return None
+        if question.casefold().strip(" .!?") == "stop":
+            return "Pause and listen for the caller to continue."
         if self.count >= 3 or await asyncio.to_thread(self.reserve, "ask") <= 0:
             return "The test question allowance is finished. Say goodbye."
         self.count += 1
@@ -113,8 +133,16 @@ class Questions:
     async def work(self):
         while True:
             ident, offset = await self.jobs.get()
-            result = await self.answer(ident, offset)
-            await self.send("session.commentary.append", delegation_id=ident, content=result)
+            self.busy = True
+            try:
+                result = await self.answer(ident, offset)
+                if result:
+                    if self.ending:
+                        # A pending answer takes priority over a stale farewell.
+                        self.ending.interrupt()
+                    await self.send("session.commentary.append", delegation_id=ident, content=result)
+            finally:
+                self.busy = False
 
 
 def rejection(event):
@@ -136,15 +164,20 @@ def rejection(event):
                 label(event.get("type")), label(error.get("code")), label(error.get("param")), hint)
 
 
-async def bridge(ws, reserve, enqueue, microphone, client):
+async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None):
+    ending = CallEnding(playback) if playback else None
+
     async def send(kind, **fields):
         data = {"type": kind, "event_id": uuid.uuid4().hex, **fields}
         await ws.send(json.dumps(data))
 
     async def capture(pcm):
+        if ending:
+            ending.microphone(pcm)
         await send("session.input_audio.append", audio=base64.b64encode(pcm).decode("ascii"))
 
     questions = Questions(reserve, client, send)
+    questions.ending = ending
     started = time.monotonic()
     closed = False
 
@@ -161,6 +194,8 @@ async def bridge(ws, reserve, enqueue, microphone, client):
                     if first:
                         log.info("WhatsApp test call first audio in %d ms", (time.monotonic() - started) * 1000)
                         first = False
+            elif kind == "session.output_transcript.delta" and ending:
+                ending.assistant_delta(event["delta"])
             elif kind == "session.closed":
                 closed = True
                 return
@@ -185,9 +220,13 @@ async def bridge(ws, reserve, enqueue, microphone, client):
                 raise ValueError("Live startup rejected")
         log.info("WhatsApp test call live speech started")
         tasks = [asyncio.create_task(fn) for fn in (listen(), microphone(capture), questions.work())]
+        if ending:
+            tasks.append(asyncio.create_task(ending.monitor(questions, send)))
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
+        if ending and tasks[-1] in done:
+            log.info("WhatsApp test call farewell played, closing")
     finally:
         for task in tasks:
             task.cancel()
@@ -202,7 +241,7 @@ async def bridge(ws, reserve, enqueue, microphone, client):
                         pass
 
 
-async def converse(key, reserve, enqueue, microphone):
+async def converse(key, reserve, enqueue, microphone, *, playback=None):
     from websockets.asyncio.client import connect
 
     # One connection only. Never reconnect, replay speech or reuse a session.
@@ -211,7 +250,7 @@ async def converse(key, reserve, enqueue, microphone):
                            proxy=None, compression=None, open_timeout=6, close_timeout=1,
                            max_size=1024 * 1024) as ws:
             async with httpx.AsyncClient(timeout=11, trust_env=False, follow_redirects=False) as client:
-                await bridge(ws, reserve, enqueue, microphone, client)
+                await bridge(ws, reserve, enqueue, microphone, client, playback=playback)
 
 
 async def startup_probe(key, reserve, revision=1):
