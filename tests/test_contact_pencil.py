@@ -20,7 +20,7 @@ START = PAGE.index('<details class="group/edit">')
 def test_the_name_row_is_the_summary_and_the_pencil_is_its_last_item():
     row = PAGE[START:PAGE.index("</summary>", START)]
     assert '<summary class="flex items-center' in row
-    name, pencil = row.index("{{ c.name or c.email }}"), row.index("&#9998;")
+    name, pencil = row.index("{{ c.name or c.email or c.phone }}"), row.index("&#9998;")
     assert name < pencil                                   # name first, pencil to its right
     assert "flex-none" in row[name:pencil]                 # the pencil never wraps under the name
     assert "text-2xl font-bold font-display text-navy" in row[:name]

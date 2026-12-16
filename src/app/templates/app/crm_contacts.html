@@ -40,7 +40,7 @@
     <h2 class="px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{{ g.label }}</h2>
     <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
       {% for e in g.entries %}
-      <a href="/app/crm/contacts/{{ e.id }}" title="{{ e.email }}" class="block px-3.5 py-3 hover:bg-slate-50 transition">
+      <a href="/app/crm/contacts/{{ e.id }}" title="{{ e.email or e.phone or '' }}" class="block px-3.5 py-3 hover:bg-slate-50 transition">
         <div class="flex items-start gap-3">
           <span class="mt-0.5 h-9 w-9 flex-none rounded-full inline-flex items-center justify-center text-xs font-bold {% if e.tone == 'emerald' %}bg-emerald-100 text-emerald-800{% elif e.tone == 'amber' %}bg-amber-100 text-amber-800{% elif e.tone == 'rose' %}bg-rose-100 text-rose-800{% else %}bg-slate-100 text-slate-600{% endif %}">{{ e.initials }}</span>
           <div class="min-w-0 flex-1">

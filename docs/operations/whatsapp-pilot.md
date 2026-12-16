@@ -193,7 +193,7 @@ Meta credential may expire earlier. There is no automatic renewal.
 This mode is off. Neither the normal app nor the hosted pilot starts it.
 Use a separate isolated integration worker with synthetic BLAM8 data, the
 application dependencies and the pilot media dependencies. Never put a
-production database credential on the pilot. No migration is required.
+production database credential on the pilot. Recaps alone require no migration.
 
 The separate factory is `app.whatsapp_receipts:review_app`. It requires
 the existing call pilot setup, a shared Redis store, a test business with
@@ -238,6 +238,48 @@ retention handling. The normal pilot has no private CRM access.
   customer-facing summary text are not written to the receipt cache.
   No customer messaging runs from the private scheduled-check worker.
 
+## Optional caller recognition and enquiry capture
+
+This is a separate opt-in on the isolated review worker. It stays off on
+the normal webhook. Keep setup hidden. Use one synthetic business and
+one invited tester per worker. The receiving line fixes the tenant. The
+signed caller number is only a matching hint and grants no access to
+account details or bookings.
+
+1. In a disposable test database with the CRM, SMS and sequence schema,
+   apply `db/migrations/20261216_whatsapp_crm.sql`. This allows a phone
+   instead of email and installs two service-only functions. Check the
+   database and role grants against the local migration test first.
+2. Set up an active Concierge and CRM, an authorised review operator,
+   shared Redis and the existing incoming call limits. Only enable
+   `WHATSAPP_CALLER_CRM=true` after the business agrees to capture and
+   the tester understands the notice and retention period. Set
+   `WHATSAPP_CALLER_CRM_OPTED_IN_AT` to that tester’s agreement time
+   in Unix seconds. Never reuse consent across lines or people.
+   The separate Diary, call receipt flag and consent are only required
+   for booking review and recaps. CRM capture alone sends no messages.
+3. Use fictional enquiries. Check the CRM logbook and Recent activity.
+   A recognised question about pricing, services, availability, location,
+   hours, quotes, a booking or product details can qualify on its own.
+   Only the matched topics, optional first name, phone, time and hashed
+   call reference go into the contact and activity. New contacts are
+   excluded from sequences. Review requests can link to that contact.
+   No deal, follow-up campaign, recording or transcript is created.
+4. Repeat the call. A single matching phone reuses the contact without
+   speaking its name or history. The voice assistant may ask once for a
+   first name on a new or unnamed returning enquiry. A greeting or name
+   alone is insufficient. Check wrong numbers, duplicate phone formats,
+   conflicting names, a spoken “don’t save this”, typed STOP and abrupt
+   disconnect. Changed or ambiguous matches at recheck skip the write.
+   Fixed English phrases are conservative and can miss paraphrases.
+   Monitor the pilot with synthetic calls before any wider use.
+5. Disable the flag and restart to stop matching. Retain the STOP marker
+   and review any existing test records for deletion at the agreed end
+   of the trial. Resetting the chat does not remove a contact. The optional
+   rollback `db/migrations/20261216_whatsapp_crm_rollback.sql` refuses to
+   restore a required email while phone-only contacts remain. Never
+   fabricate addresses or remove unrelated records to force a rollback.
+
 ## Connecting customer businesses later
 
 The test process loads one connection from the environment. The reusable
@@ -279,7 +321,7 @@ including billing setup. Never reuse pilot tokens for a customer.
 ## Offline verification
 
 ```sh
-python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py tests/test_whatsapp_call_ending.py tests/test_whatsapp_receipts.py tests/test_whatsapp_isolation.py -q
+python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py tests/test_whatsapp_call_ending.py tests/test_whatsapp_receipts.py tests/test_whatsapp_crm.py tests/test_whatsapp_crm_database.py tests/test_whatsapp_isolation.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.
