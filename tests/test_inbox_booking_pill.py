@@ -61,18 +61,35 @@ def test_pill_shows_for_diary_tenants_too(client, monkeypatch, modules):
 def test_scheduling_unconfigured_shows_finish_setup_banner(client, monkeypatch):
     _env(monkeypatch, modules={"scheduling"})          # cfg = {} → not configured
     html = client.get("/app/conversations").text
-    assert "Finish scheduling setup" in html
-    assert "One step left before the AI can book" in html
+    assert "Review requirements" in html and "Set up bookings" in html
+    assert "One step left" not in html
 
 
-def test_banner_gone_once_intake_configured(client, monkeypatch):
+def test_banner_moves_to_diary_until_availability_ready(client, monkeypatch):
     _env(monkeypatch, modules={"scheduling"})
     monkeypatch.setattr(dashboard.db, "get_scheduling_config",
                         lambda *a, **k: {"intake_configured_at": "2026-01-01T00:00:00+00:00"})
-    assert "Finish scheduling setup" not in client.get("/app/conversations").text
+    html = client.get("/app/conversations").text
+    assert "Review requirements" not in html and "Finish Diary setup" in html
+    from tests.booking_fixtures import carried_config
+    monkeypatch.setattr(dashboard.db, "get_scheduling_config",
+                        lambda *a, **k: carried_config({"intake_configured_at": "2026-01-01"}))
+    html = client.get("/app/conversations").text
+    assert "Set up bookings" not in html and "Finish Diary setup" not in html
 
 
 def test_no_banner_without_the_scheduling_module(client, monkeypatch):
     # email-only: nothing is blocked, so no nag — the pill alone is the entry point
     _env(monkeypatch, modules=set())
-    assert "Finish scheduling setup" not in client.get("/app/conversations").text
+    html = client.get("/app/conversations").text
+    assert "Set up bookings" not in html and "Finish Diary setup" not in html
+
+
+@pytest.mark.parametrize("configured", [None, "2026-01-01"])
+def test_no_setup_reminder_when_bookings_confirmed_off(client, monkeypatch, configured):
+    _env(monkeypatch, modules={"scheduling"})
+    config = {"booking_setting_review": {"timezone": {"state": "off", "review_status": "confirmed"}},
+              "intake_configured_at": configured}
+    monkeypatch.setattr(dashboard.db, "get_scheduling_config", lambda *a, **k: config)
+    html = client.get("/app/conversations").text
+    assert "Set up bookings" not in html and "Finish Diary setup" not in html

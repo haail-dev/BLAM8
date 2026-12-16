@@ -551,7 +551,7 @@
     var KIND_LABELS = {
       draft_reply: 'Email draft', move_booking: 'Booking move', cancel_booking: 'Booking cancel', confirm_booking: 'Booking confirm', block_date: 'Diary block', unblock_date: 'Diary reopen', assign_person: 'On the job', update_contact: 'Record update', update_dependant: 'Record update', request_renewal: 'Renewal request', change_stay: 'Stay dates',
       update_deal_stage: 'Deal stage', update_deal_value: 'Deal value',
-      create_followup: 'Follow-up',
+      create_followup: 'Follow-up', schedule_check: 'Schedule check',
       create_contact: 'New contact', add_kb_entry: 'Knowledge entry',
       invoice_create: 'New invoice', invoice_send: 'Send invoice',
       invoice_mark_paid: 'Mark invoice paid', invoice_reminder_draft: 'Payment reminder',
@@ -645,6 +645,18 @@
       top.appendChild(body);
       top.appendChild(acts);
       card.appendChild(top);
+      var checkTime = null;
+      if (p.kind === 'schedule_check') {
+        var timeLabel = document.createElement('label');
+        timeLabel.textContent = 'When to check (UK time) ';
+        checkTime = document.createElement('input');
+        checkTime.type = 'datetime-local';
+        checkTime.required = true;
+        checkTime.style.cssText = 'display:block;max-width:100%;font-size:16px;color:inherit;background:transparent;padding:.5rem 0';
+        checkTime.value = p.check_time || '';
+        timeLabel.appendChild(checkTime);
+        card.appendChild(timeLabel);
+      }
       if (p.type === 'recovery') {
         var provenance = document.createElement('p'); provenance.className = 'cz-proposal-detail';
         provenance.textContent = 'Earlier action · ' + waitingDate(p) + ' · ' + (p.action_summary || 'Saved result unverified');
@@ -778,11 +790,12 @@
           return;
         }
         acts.remove();
+        if (checkTime) timeLabel.remove();
         if (ta) ta.remove();
         note.remove();
         boxes.forEach(function (b) { b.disabled = true; });
         card.setAttribute('data-state', okOutcome ? 'sent' : 'skipped');
-        setState(okOutcome ? (KIND_LABELS[p.kind] || (p.kind === 'bulk' ? 'Changes' : 'Action')) + ' · done ✓'
+        setState(okOutcome && checkTime ? 'Scheduled' : okOutcome ? (KIND_LABELS[p.kind] || (p.kind === 'bulk' ? 'Changes' : 'Action')) + ' · done ✓'
           : NOT_RUN_WHY[why] ? 'Not run — ' + NOT_RUN_WHY[why]
           : (KIND_LABELS[p.kind] || (p.kind === 'bulk' ? 'Changes' : 'Action')) + ' · not run');
         body.textContent = text;
@@ -811,6 +824,7 @@
       var checks = 0, checkButton = null, terminalOutcome = false, partialResults = null;
       function applyOutcome(data) {
         if (terminalOutcome) return;
+        if (checkTime) checkTime.disabled = data.state !== 'pending';
         if (data.state === 'pending') {
           card._cz.settled = false;
           ok.hidden = false; no.hidden = false;
@@ -819,6 +833,7 @@
           if (checkButton) { checkButton.remove(); checkButton = null; }
           card.setAttribute('data-state', 'pending');
           body.textContent = p.summary || data.summary;
+          if (checkTime && data.summary) setState(data.summary);
           card._cz.unlock(); return;
         }
         card._cz.settled = true;
@@ -863,11 +878,13 @@
       }
 
       ok.addEventListener('click', async function () {
+        if (checkTime && !checkTime.reportValidity()) return;
+        if (checkTime) checkTime.disabled = true;
         ok.disabled = true; no.disabled = true; setState('Running…');
         try {
           // confirm_via 'tap' is what makes this a tap: the server runs a delete (a tap-only kind)
           // for nothing else, so a spoken yes (below) can never stand in for this button.
-          var data = await submitProposal(p, { draft_text: ta ? ta.value : '', selected: p.kind === 'bulk' ? selectedIdx() : null, confirm_via: 'tap' });
+          var data = await submitProposal(p, { draft_text: ta ? ta.value : '', check_time: checkTime ? checkTime.value : undefined, selected: p.kind === 'bulk' ? selectedIdx() : null, confirm_via: 'tap' });
           applyOutcome(data);
           settledByTap(card, data);
         } catch (e) {
@@ -3224,6 +3241,18 @@
           var rid = node.getAttribute && (node.getAttribute('data-proposal-id') || node.getAttribute('data-log-id'));
           if (rid) delete justShown[rid];
           if (voiceStage.cardNode === node) clearVoiceCard(); else loadWaiting();
+        },
+        editCheck: async function (item, operation, value) {
+          var response = await fetch('/concierge/business/checks/' + encodeURIComponent(item.id), {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+            body: JSON.stringify({ operation: operation, revision: item.revision, check_time: value })
+          });
+          var data = await response.json();
+          if (!response.ok || !data.ok) {
+            throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not verify this change. Refresh the list.');
+          }
+          sideChanged();
         },
         focusTask: function (id) {
           var r = taskRows[id], box = r && r.closest('[data-cz-tasks]');

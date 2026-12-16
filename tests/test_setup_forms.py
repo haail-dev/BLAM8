@@ -127,5 +127,5 @@ def test_existing_intake_form_respects_guide_status(client, monkeypatch, status)
     assert fields['intake_fields'][0]['label'] == 'Access document'
     assert 'booking_mode' not in fields
     assert ('intake_configured_at' in fields) == (status == 'finished')
-    assert response.headers['location'] == ('/app/diary?intake=saved' if status == 'finished' else
+    assert response.headers['location'] == ('/app/diary/intake?intake=saved' if status == 'finished' else
                                             '/app/diary/settings?intake=saved#booking-requirements')

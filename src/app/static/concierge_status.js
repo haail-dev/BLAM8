@@ -55,7 +55,8 @@ export function mountStatus(c) {
   var nowBox = c.box('now', 'Doing now'), doneBox = c.box('done', 'Done today'), linkBox = c.box('links', 'Links', { closed: true }),
       ctxBox = c.box('context', 'Context', { closed: true }), aroundBox = c.box('around', 'Around the business', { closed: true, onOpen: function () { loadAround(); } }),
       limitBox = c.box('limits', 'Limits', { closed: true });
-  var boxes = [nowBox, doneBox, linkBox, ctxBox, aroundBox, limitBox];
+  var checksBox = c.box('checks', 'What I’m looking after'), lastChecks;
+  var boxes = [nowBox, doneBox, linkBox, ctxBox, aroundBox, limitBox, checksBox];
   boxes.forEach(function (b) { b.node.setAttribute('data-empty', 'true'); });
 
   function fill(b, rows) {
@@ -175,7 +176,62 @@ export function mountStatus(c) {
   function paintLimits() {
     fill(limitBox, limitLines(S.data && S.data.limits).map(function (l) { return c.row('', l.label, l.text, null); }));
   }
-  function paint() { paintNow(); paintDone(); paintLinks(); paintContext(); paintAround(); paintLimits(); }
+  function paintChecks() {
+    var data = S.data && S.data.checks;
+    if (lastChecks === data) return;
+    lastChecks = data;
+    if (!data) { fill(checksBox, []); return; }
+    if (data.unavailable) { fill(checksBox, [note('Scheduled checks unavailable')]); return; }
+    var items = data.items || [];
+    var rows = items.map(function (item) {
+      if (item.status !== 'scheduled') {
+        return c.expand(item.status === 'completed' ? '✓' : '–', item.title,
+          [item.status + ' · ' + item.finished, item.outcome || 'Previously due ' + item.when]);
+      }
+      var group = el('details', 'cz-check');
+      var head = el('summary', '', item.title + ' · ' + item.when);
+      head.style.cssText = 'padding:.6rem 0;cursor:pointer;overflow-wrap:anywhere';
+      group.appendChild(head);
+      var label = el('label', '', 'New time (UK)');
+      var time = el('input');
+      time.type = 'datetime-local'; time.required = true; time.value = item.local;
+      time.style.cssText = 'display:block;max-width:100%;font-size:16px;background:transparent;color:inherit;padding:.5rem 0';
+      label.appendChild(time); group.appendChild(label);
+      var message = el('p', 'cz-side-meta');
+      message.setAttribute('role', 'status');
+      function control(title, operation) {
+        var button = el('button', '', title);
+        button.type = 'button'; button.style.cssText = 'min-height:44px;padding:0 .55rem;text-decoration:underline';
+        button.addEventListener('click', async function () {
+          if (operation === 'move' && (!time.reportValidity() || time.value === item.local)) {
+            message.textContent = 'Choose a different future time.'; return;
+          }
+          if (operation === 'cancel' && button.textContent === title) {
+            button.textContent = 'Yes, cancel check'; return;
+          }
+          move.disabled = cancel.disabled = true;
+          try {
+            await c.api.editCheck(item, operation, operation === 'move' ? time.value : null);
+            message.textContent = operation === 'move' ? 'Time updated.' : 'Cancelled.';
+            load(true);
+          } catch (err) {
+            message.textContent = err.message;
+            move.disabled = cancel.disabled = false; cancel.textContent = 'Cancel check';
+          }
+        });
+        group.appendChild(button);
+        return button;
+      }
+      var move = control('Change time', 'move'), cancel = control('Cancel check', 'cancel');
+      group.appendChild(message);
+      return group;
+    });
+    if (data.more) rows.push(note('Showing the next 100 checks.'));
+    fill(checksBox, rows);
+    dotsFor(checksBox, items.filter(function (item) { return item.status === 'scheduled'; }).length);
+  }
+
+  function paint() { paintChecks(); paintNow(); paintDone(); paintLinks(); paintContext(); paintAround(); paintLimits(); }
 
   // What the ledger knows about a waiting item (its own wording: Needs you, Parked, Expired …) and the
   // open items the chat's waiting list does not hold (an expired card, an unverified result).

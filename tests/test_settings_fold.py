@@ -230,7 +230,8 @@ def test_voice_and_the_settings_it_governs_are_one_sheet(client, monkeypatch):
     belonged together. They are one ruled sheet now, on the Workspace pattern."""
     _env(monkeypatch)
     html = client.get("/app/settings").text
-    sheet = html.split(">Your agent<", 1)[1].split("</section>", 1)[0]
+    sheet = html.split('id="agent-settings"', 1)[1].split('id="appearance-settings"', 1)[0]
+    assert ">Your agent<" in sheet
     for row in ("Voice auto-learning", "Sending mode", "Identity &amp; voice",
                 "Rules &amp; escalation"):
         assert f'data-fold="{row}"' in sheet, f"{row} fell out of the sheet"
@@ -248,7 +249,8 @@ def test_the_sheet_does_not_nest_one_form_inside_another(client, monkeypatch):
     stops submitting."""
     _env(monkeypatch)
     html = client.get("/app/settings").text
-    sheet = html.split(">Your agent<", 1)[1].split("</section>", 1)[0]
+    sheet = html.split('id="agent-settings"', 1)[1].split('id="appearance-settings"', 1)[0]
+    assert ">Your agent<" in sheet
     depth = maxdepth = 0
     for token in re.findall(r"<form|</form>", sheet):
         depth += 1 if token.startswith("<form") else -1
@@ -451,3 +453,22 @@ def test_identity_face_says_when_no_sign_off_is_set(client, monkeypatch):
     _env(monkeypatch, cfg={})
     value, _ = _faces(client.get("/app/settings").text)["Identity & voice"]
     assert "Nothing set" in value and "no sign-off set" not in value
+
+def test_directory_separates_checklist_and_diary_readiness(client, monkeypatch):
+    _env(monkeypatch, modules=("scheduling",))
+    cfg = {}
+    monkeypatch.setattr(dashboard.db, "get_scheduling_config", lambda *a, **k: cfg)
+    def directory():
+        html = client.get("/app/settings").text
+        assert 'aria-label="Search settings"' in html
+        assert 'href="/app/diary/settings"' in html
+        for target in re.findall(r'href="#([^"]+)"', html.split('id="settings-directory"')[1].split('id="directory-back"')[0]):
+            assert f'id="{target}"' in html
+        return html
+    html = directory()
+    assert '2 to review' in html and '>Set up<' in html and '>Review<' in html
+    cfg.update(intake_configured_at="2026-01-01")
+    html = directory()
+    assert '1 to review' in html and '>Set up<' in html
+    cfg.update(carried_config())
+    assert 'class="setting-status"' not in directory()

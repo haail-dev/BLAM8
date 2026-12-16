@@ -13,7 +13,7 @@
   function paint(ctx, width, height, mode, caption, time) {
     const welcome = mode === "welcome";
     const thread = mode === "conversation";
-    const diary = mode === "diary";
+    const diary = mode === "diary" || mode === "requirements";
     const phase = time * turn / (welcome ? 8000 : 12000);
     // Keep both icons visible even when the date occupies half a phone header.
     const changeAt = welcome ? .5 : (1 + caption / width) / 2;

@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from starlette.datastructures import UploadFile as FormUploadFile
 from urllib.parse import quote_plus
 
-from app import setup_forms, knowledge_forms
+from app import booking_policy, setup_forms, knowledge_forms
 
 from app import (
     diary_config,agent, billing, calendar_sync, compliance, crm, crm_extract, crm_fields,
@@ -4468,7 +4468,6 @@ async def save_scheduling_settings(
     ctx: TenantCtx = Depends(require_onboarded),
 ):
     """Apply explicit booking choices; omitted fields and review status are preserved."""
-    from app import booking_policy
     if offer_last_call_present == "1" and offer_last_call.strip() and not re.fullmatch(
             r"(?:[01]\d|2[0-3]):[0-5]\d", offer_last_call.strip()):
         raise HTTPException(status_code=422, detail="Enter a time in HH:MM, or leave blank for N/A.")
@@ -4754,9 +4753,10 @@ def _intake_editor(request, ctx, snapshot, *, inline=False):
             dep_kind = first.split("|")[0].strip().lower()
     except Exception:
         dep_kind = ""
+    policy = booking_policy.compile_profile(cfg)
     return dict(fields=intake.editable_fields(fields), settings_snapshot=snapshot,
         stay=intake.stay_mode(cfg), configured=configured, sched_on=sched_on,
-        booking_ready=__import__("app.booking_policy", fromlist=["compile_policy"]).compile_policy(cfg)["ready"],
+        booking_ready=policy.ready, diary_resolved=policy.setup_complete,
         service_names=service_names, dep_kind=dep_kind,
         saved=request.query_params.get("intake") == "saved",
         # A remembered row that could not be promoted to a customer field
@@ -4778,7 +4778,7 @@ def save_scheduling_intake(label: list[str] = Form([]), required: list[str] = Fo
     diary. Fields are reassembled from the form's positionally-aligned arrays and cleaned
     (blanks/dupes dropped) by app/intake.parse_form. The saved booking mode and its reserved departure field are preserved. Available on
     email-only too (gather-don't-book) — after save, scheduling plans land on the diary,
-    email-only lands back on this page.
+    unless Diary setup is incomplete. Email-only stays on this page.
 
     A remembered row (app/intake_memory, 2026-09-21) is promoted to a customer field
     here, on save — one store, so the contact page and the drafter read it where they
@@ -4803,7 +4803,8 @@ def save_scheduling_intake(label: list[str] = Form([]), required: list[str] = Fo
         config.pop("intake_configured_at", None)
     operations.append(setup_forms.operation("scheduling_config", config, ctx.tenant_id))
     setup_forms.save(ctx, "booking_details", expected, operations)
-    dest = "/app/diary" if "scheduling" in _diary_modules(ctx) else "/app/diary/intake"
+    diary_ready = "scheduling" in _diary_modules(ctx) and booking_policy.compile_policy(expected["config"])["ready"]
+    dest = "/app/diary" if diary_ready else "/app/diary/intake"
     _held_used(ctx, "booking_details")
     if setup_only:
         query = {"intake": "saved"}
@@ -5740,13 +5741,14 @@ async def _conversations_data(request: Request, ctx: TenantCtx) -> dict:
     # Live inbox: replies the AI is writing RIGHT NOW (in-memory, src/app/events.py) —
     # a matching row gets the writing chip; a brand-new sender gets a top row.
     drafting = events.drafting_now(ctx.tenant_id)
-    # Scheduling bought but its setup never finished: until the intake is configured the
-    # AI can't book (pipeline gates office tools on intake_configured_at), and nothing
-    # else tells the owner — surface the one missing step right where they live. Gated on
-    # ACTIVE (not preview): in preview the agent never books anyway, so no nag. Reuses the
-    # scheduling_config row already fetched above — no extra query.
-    sched_setup_needed = (not sched_cfg.get("intake_configured_at")
-                          and "scheduling" in chrome["active_mods"])
+    # Only active scheduling gets a prompt. A saved checklist alone cannot
+    # establish availability, so keep the Diary link until its policy is ready.
+    sched_setup_needed = diary_setup_needed = False
+    if "scheduling" in chrome["active_mods"]:
+        policy = booking_policy.compile_profile(sched_cfg)
+        diary_setup_needed = not policy.setup_complete
+        # A confirmed decision to leave bookings off needs no further setup.
+        sched_setup_needed = (policy.ready or diary_setup_needed) and not sched_cfg.get("intake_configured_at")
     # Month deck (Kris 2026-08-31): the list renders as one glass card per month;
     # a collapsed month shows only its stats line. Rows keep list order (newest
     # first) and a dateless row files under whichever month is open at that point
@@ -5792,7 +5794,7 @@ async def _conversations_data(request: Request, ctx: TenantCtx) -> dict:
         held = False
     return dict(convos=convos, enterprise=enterprise, temps=temps,
                 draft_hold=held,
-                sched_setup_needed=sched_setup_needed,
+                sched_setup_needed=sched_setup_needed, diary_setup_needed=diary_setup_needed,
                 boxes=boxes, sel=sel, box_names=box_names, default_id=default_id,
                 cat_sel=cat_sel, cat_counts=cat_counts, cat_meta=CATEGORY_META,
                 waiting_count=waiting_count,
@@ -8386,9 +8388,13 @@ def settings_page(request: Request, ctx: TenantCtx = Depends(require_onboarded))
     t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
     status = db.get_connection_status(ctx.tenant_id, client=ctx.client)
     sched_cfg = None
+    diary_setup_needed = False
     mods = db.visible_modules(ctx.tenant_id, client=ctx.client)
     if "scheduling" in mods or "tms" in mods:
-        sched_cfg = scheduling._merged(db.get_scheduling_config(ctx.tenant_id, client=ctx.client))
+        raw = db.get_scheduling_config(ctx.tenant_id, client=ctx.client) or {}
+        sched_cfg = scheduling._merged(raw)
+        diary_setup_needed = not booking_policy.compile_profile(
+            raw, fleet="scheduling" not in mods).setup_complete
     # Customer Portal: the slug is minted lazily the first time the owner
     # opens Settings — every business gets a portal address without a click.
     try:
@@ -8461,7 +8467,7 @@ def settings_page(request: Request, ctx: TenantCtx = Depends(require_onboarded))
         auto_draft_active=_sub_active(status.get("sub_expires") if status else None),
         mailbox_msg=request.query_params.get("mailbox"),
         voice_msg=request.query_params.get("voice"),
-        scheduling_cfg=sched_cfg,
+        scheduling_cfg=sched_cfg, diary_setup_needed=diary_setup_needed,
         sched_saved=request.query_params.get("sched") == "saved",
         **_depth_ctx(sched_cfg),
         crm_stages=_crm_stage_names(ctx),
