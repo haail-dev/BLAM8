@@ -405,6 +405,8 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
                 body=(email or {}).get("body") or "",
                 history=history or [], existing_bookings=existing_bookings or [],
                 today=_dt.now(scheduling.DIARY_TZ).date())
+        if svc and "unit_limits" in (cfg_row.get("party_size") or {}):
+            tools = scheduling.tools_for_party(tools)
         tools = diary_booking.with_selector(tools, diary_rules)
         office_exec, office_state = scheduling.make_executor(
             tenant_id, contact=contact, thread_id=thread_id, mailbox_id=mailbox_id,

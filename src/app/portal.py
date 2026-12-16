@@ -9,8 +9,9 @@ is the identity, exactly like /track/{token} only typeable.
 Invite-only (Kris 2026-09-24): the portal serves customers the business
 already knows. Every reply the business sends carries the customer's code
 and link — that is the invitation. A visitor without one gets the code
-emailed to an address on file, or nothing; the portal never creates a
-customer, and an unverified visitor never reaches the model.
+emailed to an address on file, or nothing; the chat never creates a customer. The
+separate opt-in booking flow can create a contact after email verification.
+An unverified visitor never reaches the model.
 
 Security model, in one place:
   * tenant_id derives from the slug in the URL — never from the request body.
@@ -36,6 +37,7 @@ from pydantic import BaseModel, Field
 
 from app import crm, db, diary_booking, llm, money_policy, portal_chat, portal_data, storage, trace, usage
 from app.config import settings
+from app import portal_self_service
 from app import security as _security
 from app.security import _client_ip, rate_limit
 from app.templating import templates
@@ -43,6 +45,7 @@ from app.templating import templates
 log = logging.getLogger(__name__)
 
 router = APIRouter(tags=["portal"])
+router.include_router(portal_self_service.router)
 
 MAX_QUESTION_CHARS = 1000
 MAX_HISTORY_TURNS = 16
@@ -419,7 +422,7 @@ def portal_page(request: Request, slug: str,
             # they clicked. Possessing the code IS the identity (Path 1), so
             # showing their own booking here reveals nothing new.
             customer = {"name": c.get("name") or "",
-                        "reference_code": c.get("reference_code")}
+                        "session": _mint_session(t["id"], c["id"]) if c.get("id") else ""}
             try:
                 from datetime import date as _date
                 today = _date.today().isoformat()
@@ -457,23 +460,26 @@ def portal_page(request: Request, slug: str,
     prefill = ("I'd like to book a service"
                if request.query_params.get("intent") == "book" and scheduling_on
                and customer else "")
+    guest = portal_self_service.guest_view(t, cfg) if scheduling_on else None
     return templates.TemplateResponse(request, "portal.html", {
         "t": t,
+        "guest": guest,
+        "finance": portal_self_service.show_finance(cfg),
         "slug": t["portal_slug"],
         "banner_url": storage.banner_public_url(cfg.get("portal_banner_path")),
         "description": cfg.get("portal_description") or "",
         "service_area": cfg.get("portal_service_area") or "",
         "welcome": cfg.get("portal_welcome") or "",
-        "services": _services(t["id"]),
+        "services": [] if guest else _services(t["id"]),
         "scheduling_on": scheduling_on,
         # 5b nit: the "My notes" chip rides only when the log is on.
         "customer_notes_on": cfg.get("portal_customer_notes") is not False,
         "customer": customer,
         "held_times": held_times,
         "offer_token": request.query_params.get("t") if signed else "",
-        "prefill": prefill,
+        "prefill": "" if guest else prefill,
         "ref_prefix": ref_prefix(t.get("name") or ""),
-    })
+    }, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 class ChooseOfferRequest(BaseModel):

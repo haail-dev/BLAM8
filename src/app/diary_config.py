@@ -11,7 +11,7 @@ they are testable without a database (the same split as src/app/intake.py and sr
   resource_types : [{name, count, rate, rate_unit, skills}] — typed capacity pools
   stay_pricing   : {rate, rate_unit, deposit, min_nights}
   day_hours      : {mon:{open,close}, …, checkin_after, checkout_before}
-  party_size     : {enabled, max_people}
+  party_size     : {enabled, max_people, optional unit_limits by resource name}
   recurring      : {enabled, max_occurrences, frequencies}
   delivery       : {offered, fee, radius_miles}
 """
@@ -252,7 +252,43 @@ def render_day_hours_for_prompt(d) -> str:
 def clean_party_size(d) -> dict:
     d = d or {}
     enabled = bool(d.get("enabled"))
-    return {"enabled": enabled, "max_people": _int(d.get("max_people"), 1, 100000, 0) or None}
+    result = {"enabled": enabled, "max_people": _int(d.get("max_people"), 1, 100000, 0) or None}
+    if "unit_limits" in d:
+        result["unit_limits"] = d["unit_limits"] if isinstance(d["unit_limits"], dict) else {}
+    return result
+
+
+def people_count(value):
+    """Accept whole counts from tool JSON or intake text without rounding or clamping."""
+    raw = str(value).strip()
+    if raw.isascii() and raw.isdecimal() and len(raw) <= 6 and 1 <= int(raw) <= 100000:
+        return int(raw)
+    return None
+
+
+def party_services(cfg, size=1):
+    """One interchangeable catalogue, ordered by smallest fit then configured order.
+
+    An empty result means no safe placement. Never infer capacity from display names.
+    """
+    from app import intake, services
+    party = clean_party_size(cfg.get("party_size"))
+    limits = party.get("unit_limits") or {}
+    pools = resource_names(cfg.get("resource_types"))
+    options = services.clean_service_types(cfg.get("service_types"))
+    if (not party["enabled"] or not limits or intake.stay_mode(cfg)
+            or set(pools) != set(limits) or len(pools) != len(options)
+            or set(limits) != {o.get("resource") for o in options}
+            or any(type(v) is not int or not people_count(v) for v in limits.values())
+            or any(f.get("services") for f in cfg.get("intake_fields") or [])):
+        return []
+    # Changing units must never change what was requested, its price or its rules.
+    def terms(option):
+        return {k: v for k, v in option.items() if k not in ("name", "resource")}
+    if any(terms(o) != terms(options[0]) for o in options):
+        return []
+    return sorted((o for o in options if limits[o["resource"]] >= size),
+                  key=lambda o: limits[o["resource"]])
 
 
 def party_size_enabled(d) -> bool:
@@ -264,6 +300,15 @@ def render_party_size_for_prompt(d) -> str:
     if not c["enabled"]:
         return ""
     extra = f" (up to {c['max_people']} at once)" if c["max_people"] else ""
+    if "unit_limits" in c and (not c["unit_limits"] or any(
+            type(n) is not int or not people_count(n) for n in c["unit_limits"].values())):
+        return "Automatic allocation needs owner review. Do not promise a booking."
+    if c.get("unit_limits"):
+        maximum = min(max(c["unit_limits"].values()), c["max_people"] or 100000)
+        return (f"Ask for party size before checking times. Pass party_size for checks, offers "
+                f"and holds. One resource is allocated automatically for up to {maximum} people. "
+                "Refer larger parties or requests to combine resources to the owner. "
+                "Never split the request or promise a specific resource.")
     return ("Party size — every booking is for a NUMBER OF PEOPLE" + extra + ". Always capture "
             "how many people and pass it as `party_size`; capacity is counted in people, so a "
             "large party may not fit even when smaller ones would.")
@@ -390,7 +435,7 @@ def render_all_for_prompt(cfg: dict | None) -> str:
         from app import scheduling as _scheduling
         rts = _scheduling.stay_resource_types(cfg)
     parts = [
-        render_resources_for_prompt(rts),
+        "" if "unit_limits" in (cfg.get("party_size") or {}) else render_resources_for_prompt(rts),
         render_stay_pricing_for_prompt(cfg.get("stay_pricing")),
         render_day_hours_for_prompt(cfg.get("day_hours")),
         render_party_size_for_prompt(cfg.get("party_size")),

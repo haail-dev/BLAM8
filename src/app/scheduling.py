@@ -1248,6 +1248,45 @@ def manual_series_by_weekday(cfg_row: dict | None, first, repeat: str, occurrenc
     return out
 
 
+def _party_request(cfg, args):
+    """Validate before any intake fallback can reserve capacity. A group uses one unit."""
+    party = diary_config.clean_party_size(cfg.get("party_size"))
+    automatic = "unit_limits" in party
+    if not party["enabled"] and not automatic:
+        return args, [], None
+    options = diary_config.party_services(cfg) if automatic else []
+    if automatic and (not options or args.get("services") or args.get("repeat")
+                      or args.get("quantity", 1) != 1):
+        return args, [], dict(error="party_setup", owner_review=True, held=False,
+                              message="Ask the owner to review this request. Do not split or reserve it.")
+    if args.get("details") is not None and not isinstance(args["details"], dict):
+        return args, [], dict(error="invalid_party_size", held=False)
+    details = dict(args.get("details") or {})
+    supplied = [v for k, v in details.items() if str(k).strip().casefold() == "party size"]
+    if "party_size" in args:
+        supplied.append(args["party_size"])
+    if not supplied:
+        return args, [], _missing_info(["Party size"])
+    size = diary_config.people_count(supplied[0])
+    if not size or any(diary_config.people_count(v) != size for v in supplied):
+        return args, [], dict(error="invalid_party_size", held=False,
+                              message="Ask for one consistent positive whole number of people.")
+    limit = party["max_people"]
+    if automatic:
+        limits = party["unit_limits"]
+        limit = min(limit or 100000, max(limits.values()))
+        options = [s for s in options if limits[s["resource"]] >= size]
+    if limit and size > limit:
+        return args, [], dict(error="party_too_large", max_people=limit, held=False, owner_review=True,
+                              message=f"Up to {limit} people per booking. Refer to the owner. Do not split or promise a place.")
+    details["Party size"] = str(size)
+    return dict(args, party_size=size, details=details), options, None
+
+
+def _unit_details(details, svc):
+    return {**details, "Service": svc["name"], "Resource type": svc["resource"]}
+
+
 def manual_service_add(tenant_id: str, day, service_name: str, window: str, summary: str,
                        details: dict | None = None, contact: str | None = None,
                        client=None, recurrence_id: str | None = None) -> tuple[dict | None, str | None]:
@@ -1262,7 +1301,13 @@ def manual_service_add(tenant_id: str, day, service_name: str, window: str, summ
         return None, blocked["error"]
 
     cfg_row = db.get_scheduling_config(tenant_id, client=client) or {}
+    args, options, error = _party_request(cfg_row, {"details": details})
+    if error:
+        return None, error["error"]
+    qty = 1 if options else args.get("party_size", 1)
     svc = services.find(cfg_row.get("service_types"), service_name)
+    if options and not service_name:
+        svc = options[0]
     if not svc:
         return None, "unknown_service"
     w = canonical_window(svc, window)
@@ -1280,15 +1325,24 @@ def manual_service_add(tenant_id: str, day, service_name: str, window: str, summ
     d = _as_date(day)
     booked = db.list_active_bookings(tenant_id, (d - timedelta(days=1)).isoformat(),
                                      d.isoformat(), client=client)
-    sb = first_fit_start(cfg_row, booked, length, d, w, None, capacity=capacity,
-                         buffer_blocks=buffer_blocks, resource=resource)
-    if sb is None:
+    for svc in options or [svc]:
+        if options:
+            resource = svc["resource"]
+            capacity = diary_config.find_resource(cfg_row["resource_types"], resource)["count"]
+        sb = first_fit_start(cfg_row, booked, length, d, w, None, capacity=capacity, qty=qty,
+                             buffer_blocks=buffer_blocks, resource=resource)
+        if sb is not None:
+            break
+    else:
         return None, "full"
-    dets = dict(details or {})
+    dets = dict(args.get("details") or {})
+    if options:
+        dets = _unit_details(dets, svc)
     dets.setdefault("Service", svc["name"])
     row = db.insert_stay_booking(
         tenant_id, d.isoformat(), sb, length, summary, details=dets, contact=contact,
         source="manual", status="confirmed", window=w, resource_type=resource,
+        **({"quantity": qty} if qty > 1 else {}),
         recurrence_id=recurrence_id, client=client)
     return row, None
 
@@ -1437,6 +1491,8 @@ def place_hold(
     now = now or datetime.now(DIARY_TZ)
     cfg = db.get_scheduling_config(tenant_id)
     day = _as_date(booking_date)
+    if "unit_limits" in ((cfg or {}).get("party_size") or {}):
+        return None, "party_setup"
     err = hold_error(cfg, day, window, now)
     if err:
         return None, err
@@ -2758,6 +2814,25 @@ _SLOTS_FULL_NOTE = {
 }
 
 
+def tools_for_party(tools):
+    """The caller supplies the group size. Choosing a specific unit is the engine's job."""
+    result = copy.deepcopy(tools)
+    for tool in result:
+        if tool["name"] not in ("check_availability", "hold_booking", "offer_slots", "create_booking"):
+            continue
+        schema = tool["input_schema"]
+        if "party_size" not in schema["properties"]:
+            continue
+        for key in ("service", "services", "resource", "quantity"):
+            schema["properties"].pop(key, None)
+        schema["required"] = [k for k in schema["required"] if k != "service"] + ["party_size"]
+        schema["properties"]["party_size"].update(
+            minimum=1, description="Whole number of people supplied by the customer. Ask if missing.")
+        tool["description"] += (" For this diary pass party_size instead of a service or resource. "
+                                "One fitting unit is allocated automatically. Do not split groups.")
+    return result
+
+
 def tools_for_other_dates(tools: list[dict], other: str) -> list[dict]:
     if other not in _STAY_FULL_LINE:
         return tools
@@ -3257,9 +3332,12 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                   stay: bool = False, service_types: list | None = None,
                   groups: list | None = None, existing_bookings: list | None = None,
                   grounding=None, owner_directed: bool = False, expected_offer_id: str | None = None,
-                  booking_profile: booking_policy.BookingProfile | None = None):
+                  booking_profile: booking_policy.BookingProfile | None = None, availability_client=None,
+                  portal_reservation: dict | None = None):
     """The tool executor for one email: (name, args) -> JSON-able dict.
 
+    `portal_reservation` is an owned row supplied by the verified direct portal,
+    never tool arguments. Only its old span can be ignored during a move search.
     `owner_directed`: the owner asked for this reply (a redraft with their
     words) — an out-of-hours service set to "ask me first" may be offered.
 
@@ -4096,6 +4174,15 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                 merged = dict(o.get("details") or {})
                 merged.update({k: v for k, v in (details or {}).items()
                                if v is not None and str(v).strip()})
+                party = _office_cfg().get("party_size") or {}
+                if "unit_limits" in party:
+                    _, eligible, err = _party_request(_office_cfg(), {"details": merged})
+                    original = next((s for s in eligible if s["resource"] == o.get("resource_type")
+                                     and s["name"] == (o.get("details") or {}).get("Service")), None)
+                    if err or not original:
+                        return err or dict(error="party_changed", owner_review=True, held=False,
+                                           message="The original offer cannot fit this group. Ask the owner to review.")
+                    merged = _unit_details(merged, original)
                 accepted = db.accept_offered_booking(
                     o["id"], tenant_id, details=(merged or None),
                     **({"atomic": True, "exclude_ids": _choice_keep(live, True)} if expected_offer_id else {}))
@@ -4132,6 +4219,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                         "booking_ref": accepted.get("booking_ref"),
                         "date": accepted["booking_date"],
                         "window": accepted["window"], "status": "proposed",
+                        **({"service": original["name"], "resource": original["resource"]}
+                           if "unit_limits" in party else {}),
                         "accepted_offer": True,
                         "message": "This was one of the slots already offered to this "
                                    "customer — the offer is now a real hold and the other "
@@ -4297,6 +4386,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         """Units the booking consumes: party_size when party-size mode is on, else quantity
         (hire N, 2 subjects). Defaults to 1 — so a plain booking is unweighted as before."""
         party = diary_config.clean_party_size(cfg_row.get("party_size"))
+        if "unit_limits" in party:
+            return 1
         raw = args.get("party_size") if party["enabled"] else args.get("quantity")
         try:
             return max(1, int(raw))
@@ -4982,13 +5073,16 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         resource, capacity, _rate, _ru, rerr = _resolve_resource(args, cfg_row)
         return resource, capacity, rerr
 
+    # Owner reads use their existing tenant-scoped client for the entire check.
+    read_scope = {"client": availability_client} if availability_client is not None else {}
+
     def _svc_day_counts(svc, start, end, exclude_id=None):
         """Bookings of this service per day — read only when it has a max a day."""
         if not svc or not services.rules(svc)["max_per_day"]:
             return None
         try:
             return db.count_service_bookings_by_day(tenant_id, svc["name"], start.isoformat(),
-                                                    end.isoformat(), exclude_id=exclude_id)
+                                                    end.isoformat(), exclude_id=exclude_id, **read_scope)
         except Exception:  # noqa: BLE001 — unknown is not permission
             logging.getLogger(__name__).warning(
                 "max-a-day count failed (tenant=%s, service=%s)", tenant_id, svc.get("name"), exc_info=True)
@@ -5001,7 +5095,29 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             return -(-int(svc["buffer"]) // slotgrid.BLOCK_MIN)
         return _buffer_blocks(cfg_row)
 
-    def _service_check(args: dict) -> dict:
+    def _party_check(args, options):
+        # One snapshot for all pools. Keep only the smallest fit at each start.
+        by_start = {}
+        snapshot = {}
+        result = None
+        for svc in options:
+            checked = _service_check(dict(args, service=svc["name"]), snapshot)
+            if checked.get("error"):
+                return checked
+            if result is None or not result["available"]:
+                result = checked
+            for slot in checked["available"]:
+                by_start.setdefault((slot["date"], slot["window"]),
+                                    dict(slot, service=svc["name"], resource=svc["resource"]))
+        slots = [by_start[key] for key in sorted(by_start)]
+        result["available"] = slots
+        result.pop("resource", None)
+        result.pop("service", None)
+        if slots and args["date_from"] != args["date_to"]:
+            result["day_summary"] = day_summary(slots)
+        return result
+
+    def _service_check(args: dict, snapshot=None) -> dict:
         try:
             start, end = _as_date(args.get("date_from")), _as_date(args.get("date_to"))
         except (TypeError, ValueError):
@@ -5029,12 +5145,21 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         if perr:
             return perr
         qty = _booking_qty(args, cfg_row)
-        booked = db.list_active_bookings(tenant_id, start.isoformat(), end.isoformat())
+        if snapshot is None:
+            snapshot = {}
+        if "rows" not in snapshot:
+            first_day = start - timedelta(days=1) if "unit_limits" in (cfg_row.get("party_size") or {}) else start
+            snapshot["rows"] = db.list_active_bookings(
+                tenant_id, first_day.isoformat(), end.isoformat(), **read_scope)
+        excluded = portal_reservation["id"] if portal_reservation else None
+        booked = snapshot["rows"]
+        if excluded:
+            booked = [b for b in booked if b.get("id") != excluded]
         timing = services.timing(svc) if svc else "time"
         slots = service_availability(cfg_row, booked, length, start, end,
                                      now or datetime.now(DIARY_TZ), capacity=capacity, qty=qty,
                                      buffer_blocks=_service_buffer(svc, cfg_row), resource=resource,
-                                     timing=timing, svc=svc, day_counts=_svc_day_counts(svc, start, end))
+                                     timing=timing, svc=svc, day_counts=_svc_day_counts(svc, start, end, exclude_id=excluded))
         ooh_note, held_back = "", []
         if any(x.get("out_of_hours") for x in slots):
             if _ooh_allowed(svc):
@@ -5180,6 +5305,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         series = _recurrence_dates(day, args.get("repeat"), args.get("occurrences"), cfg_row) or [day]
         # Re-derive availability per date: the ONE place that applies opening hours, working
         # days, notice, horizon AND capacity, so a hold never beats the checks the agent saw.
+        from functools import lru_cache
+
+        @lru_cache(maxsize=1)
         def _booked_on(d):
             return db.list_active_bookings(
                 tenant_id, (d - timedelta(days=1)).isoformat(), d.isoformat())
@@ -5198,7 +5326,15 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                                    resource=resource, svc=svc,
                                    notice_hours=services.rules(svc).get("notice_hours"))
         # The FIRST date must be bookable — if not, refuse with the precise reason.
-        sb = _start_for(day) if w in _offered(day) else None
+        options = diary_config.party_services(cfg_row, args["party_size"]) if "unit_limits" in (
+            cfg_row.get("party_size") or {}) else []
+        for svc in options or [svc]:
+            resource, capacity, perr = _service_pool(args, svc, cfg_row)
+            if perr:
+                return perr
+            sb = _start_for(day) if w in _offered(day) else None
+            if sb is not None:
+                break
         if sb is None:
             probe = slotgrid.block_at(w) if ":" in w else window_bounds(cfg_row, day, w)[0]
             if resource:
@@ -5222,6 +5358,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         base_details.setdefault("Service", svc["name"])
         if resource:
             base_details.setdefault("Resource type", resource)
+        if options:
+            base_details = _unit_details(base_details, svc)
         _apply_delivery(args, cfg_row, base_details)
         rec_id = str(uuid.uuid4()) if len(series) > 1 else None
         placed, skipped = [], []
@@ -5288,6 +5426,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
 
         timing = services.timing(svc)
 
+        from functools import lru_cache
+
+        @lru_cache(maxsize=1)
         def _booked_on(d):
             return db.list_active_bookings(
                 tenant_id, (d - timedelta(days=1)).isoformat(), d.isoformat())
@@ -5304,6 +5445,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         base_details.setdefault("Service", svc["name"])
         if resource:
             base_details.setdefault("Resource type", resource)
+        options = diary_config.party_services(cfg_row, args["party_size"]) if "unit_limits" in (
+            cfg_row.get("party_size") or {}) else []
         placed, exps, rejected = [], [], []
         for s in slots[:MAX_OFFER_SLOTS]:
             s = s if isinstance(s, dict) else {}
@@ -5320,10 +5463,16 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             if is_ooh_slot(cfg_row, svc, day, w) and not _ooh_allowed(svc):
                 rejected.append({"date": day.isoformat(), "window": w, "error": "ooh_needs_owner"})
                 continue
-            sb = (first_fit_start(cfg_row, _booked_on(day), length, day, w, when,
-                                  notice_hours=services.rules(svc).get("notice_hours"), svc=svc,
-                                  capacity=capacity, qty=qty, buffer_blocks=buf,
-                                  resource=resource) if w in _bookable(day) else None)
+            for svc in options or [svc]:
+                resource, capacity, perr = _service_pool(args, svc, cfg_row)
+                if perr:
+                    return perr
+                sb = (first_fit_start(cfg_row, _booked_on(day), length, day, w, when,
+                                      notice_hours=services.rules(svc).get("notice_hours"), svc=svc,
+                                      capacity=capacity, qty=qty, buffer_blocks=buf,
+                                      resource=resource) if w in _bookable(day) else None)
+                if sb is not None:
+                    break
             if sb is None:
                 probe = slotgrid.block_at(w) if ":" in w else window_bounds(cfg_row, day, w)[0]
                 rejected.append({"date": day.isoformat(), "window": w,
@@ -5336,12 +5485,14 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             row = db.insert_stay_booking(
                 tenant_id, day.isoformat(), sb, length,
                 (args.get("summary") or "").strip() or svc["name"],
-                details=dict(base_details), contact=contact, source=source,
+                details=_unit_details(base_details, svc) if options else dict(base_details),
+                contact=contact, source=source,
                 thread_id=thread_id, status="offered", window=w,
                 quantity=(qty if qty > 1 else None), resource_type=resource,
                 expires_at=exp.isoformat())
             state["bookings"].append(row)
             placed.append(row)
+            _booked_on.cache_clear()  # The next alternative competes with this offer.
             exps.append(exp)
         extra = {"service": svc["name"], "duration_minutes": svc["minutes"]}
         if timing != "time":
@@ -5357,7 +5508,13 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                 ))
         if svc.get("price") is not None:
             extra["price"] = svc["price"]
-        return _offer_result(placed, exps, rejected, extra)
+        if options:
+            extra.pop("service")
+        result = _offer_result(placed, exps, rejected, extra)
+        if options:
+            for item, row in zip(result.get("offered", []), placed):
+                item.update(service=row["details"]["Service"], resource=row["resource_type"])
+        return result
 
     def _cancel_booking(args: dict) -> dict:
         """Cancel the customer's own booking and settle it (run #8): the notice
@@ -5406,7 +5563,13 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         late = notice_hours < float(credits.get("late_hours") or 0)
         outcome = "late_cancel" if late else "excused"
         reason = " ".join(str(args.get("reason") or "").split())[:120]
-        db.set_booking_status(row["id"], "cancelled", tenant_id)
+        if portal_reservation:
+            if (source != "portal" or late or row.get("id") != portal_reservation["id"]
+                    or row.get("status") != "confirmed"
+                    or not db.change_portal_reservation(tenant_id, portal_reservation)):
+                return {"error": "reservation_changed"}
+        else:
+            db.set_booking_status(row["id"], "cancelled", tenant_id)
         reg = {}
         try:
             reg = _wallet.apply_attendance(
@@ -5523,6 +5686,13 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         reason = " ".join(str(args.get("reason") or "").split())[:120]
         old_when = f"{dates_mod.pretty_date(day)}" + (f" {slotgrid.hhmm(int(sb))}" if sb is not None else "")
         details = dict(row.get("details") or {})
+        if "unit_limits" in (cfg_row.get("party_size") or {}):
+            _, eligible, err = _party_request(cfg_row, {"details": details})
+            if err:
+                return err
+            if not any(s["resource"] == row.get("resource_type") and s["name"] == details.get("Service")
+                       for s in eligible):
+                return dict(error="party_changed", held=False, owner_review=True)
 
         if late:
             # Hold the new time FIRST (nothing changes if it cannot be held), then
@@ -5533,8 +5703,12 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                 if not svc:
                     return {"error": "unknown_service",
                             "message": f"{ref}'s service is no longer on the menu — say a colleague will move it."}
-                held = _service_hold({"service": svc["name"], "date": new_day.isoformat(), "window": new_w,
-                                      "details": details, "summary": row.get("summary")})
+                request, _, err = _party_request(_office_cfg(), {
+                    "service": svc["name"], "date": new_day.isoformat(), "window": new_w,
+                    "details": details, "summary": row.get("summary")})
+                if err:
+                    return err
+                held = _service_hold(request)
             else:
                 held = _windows_hold({"date": new_day.isoformat(), "window": new_w,
                                       "details": details, "summary": row.get("summary")})
@@ -5735,7 +5909,7 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         nonlocal booking_profile
         stale_profile = False
         try:
-            current_cfg = db.get_scheduling_config(tenant_id) or {}
+            current_cfg = db.get_scheduling_config(tenant_id, **read_scope) or {}
             if current_cfg != oc.get("cfg"):
                 _reads.clear()
                 fl.clear()
@@ -5760,7 +5934,7 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             state["booking_profile"] = profile
             state["booking_policy"] = profile.as_policy()
             blocked = booking_policy.refusal(profile)
-        if blocked and (stale_profile or name not in ("cancel_booking", "join_waitlist")):
+        if blocked and (portal_reservation or stale_profile or name not in ("cancel_booking", "join_waitlist")):
             if blocked["error"] == "could_not_verify":
                 state["verification_unavailable"] = blocked["message"]
             else:
@@ -5911,6 +6085,31 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             refused = _grounding.check(grounding, name, args)
             if refused:
                 return refused
+        if name in ("check_availability", "hold_booking", "offer_slots") and not fleet:
+            config = _office_cfg()
+            if not svc_active and "unit_limits" in (config.get("party_size") or {}):
+                return dict(error="party_setup", held=False, owner_review=True)
+            if svc_active:
+                args, options, error = _party_request(config, args)
+                if error:
+                    return error
+                if options:
+                    if services.clean_service_types(service_types) != services.clean_service_types(config["service_types"]):
+                        return dict(error="party_setup", held=False, owner_review=True)
+                    if args.get("service") and not services.find(service_types, args["service"]):
+                        return _unknown_service()
+                    if diary_rules:
+                        from app import diary_booking
+                        try:
+                            ids = {diary_booking.resolve(diary_rules, dict(args, service=s["name"]))["id"]
+                                   for s in diary_config.party_services(config)}
+                        except ValueError as exc:
+                            return dict(error="booking_diary", held=False, message=str(exc))
+                        if len(ids) != 1:
+                            return dict(error="booking_diary", held=False, owner_review=True)
+                    if name == "check_availability":
+                        return _party_check(args, options)
+                    args["service"] = options[0]["name"]
         appt = False
         if name == "check_appointment_availability":
             if not appt_active:

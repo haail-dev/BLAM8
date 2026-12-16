@@ -44,7 +44,7 @@ EXPECTED = {
     # the When it's full card (docs/plan-when-its-full.md item 4)
     "full_card_present", "other_dates", "hold_while_gathering",
     # resource types
-    "resource_name", "resource_count", "resource_rate", "resource_rate_unit",
+    "resource_name", "resource_count", "resource_people", "resource_rate", "resource_rate_unit",
     "resource_skills",
     # notice, holds, capacity
     "min_notice_hours", "horizon_days", "offer_ttl_hours", "offer_nudge_enabled",

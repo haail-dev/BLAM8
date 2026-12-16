@@ -567,14 +567,15 @@
 <div>
       <span class="block text-sm font-medium text-navy mb-1">Resource types <span class="font-normal text-slate-400">— different kinds of bookable unit</span></span>
       <p class="text-xs text-slate-400 mb-2.5">Add a type for each distinct thing customers book — use the names of your own resource types. Each has its own count, so one can be full while another is free. Leave empty to use one shared pool (Bookings per slot, under Advanced).</p>
-      <div class="hidden md:grid grid-cols-[1.4fr_4.5rem_5rem_6rem_1fr_2rem] gap-2 px-1 pb-1 text-xs font-semibold text-slate-400">
-        <span>Type</span><span>How many</span><span>Rate £</span><span>Per</span><span>Skills/notes</span><span></span>
+      <div class="hidden md:grid grid-cols-[1.4fr_4.5rem_5rem_5rem_6rem_1fr_2rem] gap-2 px-1 pb-1 text-xs font-semibold text-slate-400">
+        <span>Type</span><span>How many</span><span>People/unit</span><span>Rate £</span><span>Per</span><span>Skills/notes</span><span></span>
       </div>
       <div id="rt-rows" class="space-y-2">
         {% for r in resource_types %}
-        <div class="rt-row grid grid-cols-1 md:grid-cols-[1.4fr_4.5rem_5rem_6rem_1fr_2rem] gap-2 items-center">
+        <div class="rt-row grid grid-cols-1 md:grid-cols-[1.4fr_4.5rem_5rem_5rem_6rem_1fr_2rem] gap-2 items-center">
           <input name="resource_name" value="{{ r.name }}" placeholder="Your resource type" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <input name="resource_count" type="number" min="1" max="9999" value="{{ r.count }}" placeholder="1" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <input name="resource_people" type="number" min="1" max="100000" value="{{ (party_size.unit_limits or {}).get(r.name, '') }}" aria-label="People per unit" placeholder="People per unit" class="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <input name="resource_rate" type="number" min="0" step="0.01" value="{{ r.rate if r.rate is not none else '' }}" placeholder="—" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <select name="resource_rate_unit" class="rounded-lg border border-slate-300 px-2 py-2 text-sm bg-white">
             {% for u in ['booking','hour','day','night','week'] %}
@@ -590,9 +591,10 @@
         <span class="text-lg leading-none">+</span> Add a resource type
       </button>
       <template id="rt-template">
-        <div class="rt-row grid grid-cols-1 md:grid-cols-[1.4fr_4.5rem_5rem_6rem_1fr_2rem] gap-2 items-center">
+        <div class="rt-row grid grid-cols-1 md:grid-cols-[1.4fr_4.5rem_5rem_5rem_6rem_1fr_2rem] gap-2 items-center">
           <input name="resource_name" placeholder="Your resource type" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <input name="resource_count" type="number" min="1" max="9999" placeholder="1" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+          <input name="resource_people" type="number" min="1" max="100000" aria-label="People per unit" placeholder="People per unit" class="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <input name="resource_rate" type="number" min="0" step="0.01" placeholder="—" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
           <select name="resource_rate_unit" class="rounded-lg border border-slate-300 px-2 py-2 text-sm bg-white">
             {% for u in ['booking','hour','day','night','week'] %}<option value="{{ u }}">{{ u }}</option>{% endfor %}
@@ -835,11 +837,11 @@
             <input type="checkbox" name="party_enabled" value="1" {{ 'checked' if party_size.enabled }} class="mt-0.5 accent-blue-600 h-4 w-4 flex-none">
             <span class="min-w-0">
               <span class="block text-sm font-medium text-navy">Book by party size <span class="font-normal text-slate-400">— covers / guests</span></span>
-              <span class="block text-xs text-slate-400 mt-0.5">Each booking is for a number of people, counted against your total capacity (restaurant covers, class places, venue guests).</span>
+              <span class="block text-xs text-slate-400 mt-0.5">By default each person uses one place. To allocate one resource per group, fill in People/unit for every resource type and link each to an equivalent service. The smallest available fit is selected automatically. Larger groups need review.</span>
             </span>
           </label>
           <div class="mt-2 max-w-[12rem] pl-7">
-            <label class="block text-xs text-slate-500 mb-1" for="party_max_people">Max people at once (optional)</label>
+            <label class="block text-xs text-slate-500 mb-1" for="party_max_people">Max people per booking (optional)</label>
             <input id="party_max_people" name="party_max_people" type="number" min="1" max="100000" value="{{ party_size.max_people or '' }}" placeholder="—" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm">
           </div>
         </div>

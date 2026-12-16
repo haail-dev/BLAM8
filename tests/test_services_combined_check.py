@@ -22,7 +22,7 @@ def test_the_services_tool_schema_accepts_a_list():
 
 def test_the_check_sums_the_lengths_and_names_the_visit():
     src = open(scheduling.__file__, encoding="utf-8").read()
-    body = src.split("def _service_check(args: dict) -> dict:")[1].split("def ")[0]
+    body = src.split("def _service_check(")[1].split("def ")[0]
     assert 'combined = [str(n).strip() for n in (args.get("services") or [])' in body
     assert "svc, length = metas[0][0], sum(m[1] for m in metas)" in body
     assert 'out["services_combined"]' in body
