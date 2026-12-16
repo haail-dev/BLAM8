@@ -20,6 +20,7 @@ def _row(day, sb, length, status="confirmed", **extra):
 
 
 def _exec(monkeypatch, cfg, existing, inserted, **kw):
+    kw.setdefault("existing_bookings", [])
     monkeypatch.setattr(scheduling.db, "get_scheduling_config", lambda *a, **k: carried_config(cfg))
     monkeypatch.setattr(scheduling.db, "list_active_bookings", lambda *a, **k: existing)
     monkeypatch.setattr(scheduling.db, "set_booking_quote", lambda *a, **k: None)
@@ -178,3 +179,160 @@ def test_delivery_captured_on_hold(monkeypatch):
     assert out["held"]
     assert inserted[0]["details"]["Delivery"] == "Yes"
     assert inserted[0]["details"]["Delivery address"] == "Site B, LS1 1AA"
+
+
+def _unit_cfg():
+    # Names deliberately unrelated to size. Larger first tests order independence.
+    return {**OPEN, "capacity_per_window": 2, "buffer_minutes": 15, "windows": "slots", "slot_minutes": 15,
+            "service_types": [{"name": "A", "resource": "West", "minutes": 90},
+                              {"name": "B", "resource": "East", "minutes": 90}],
+            "resource_types": [{"name": "West", "count": 1}, {"name": "East", "count": 1}],
+            "party_size": {"enabled": True, "max_people": 4, "unit_limits": {"East": 2, "West": 4}}}
+
+
+def test_party_selects_per_start_and_rechecks_capacity_on_write(monkeypatch):
+    cfg = _unit_cfg()
+    existing, inserted = [], []
+    execute, _ = _exec(monkeypatch, cfg, existing, inserted, service_types=cfg["service_types"])
+    day = "2026-06-17"
+    query = dict(date_from=day, date_to=day, party_size=2, service="A")
+    slots = execute("check_availability", query)["available"]
+    assert {s["resource"] for s in slots} == {"East"}
+    existing.append(_row(day, 40, 6, resource_type="East"))
+    fresh, _ = _exec(monkeypatch, cfg, existing, inserted, service_types=cfg["service_types"])
+    slots = fresh("check_availability", query)["available"]
+    by = {s["window"]: s["resource"] for s in slots}
+    assert len(slots) == len(by)
+    assert by["10:00"] == by["11:30"] == "West" and by["11:45"] == "East"
+    out = execute("hold_booking", dict(date=day, window="10:00", service="B", party_size=2,
+                                       details={"Service": "B", "Resource type": "East"}))
+    assert out["service"] == "A" and out["resource"] == "West"
+    assert inserted[0]["quantity"] is None and inserted[0]["resource_type"] == "West"
+    assert inserted[0]["details"] == {"Service": "A", "Resource type": "West", "Party size": "2"}
+
+
+def test_party_gate_before_gathering_or_writing(monkeypatch):
+    cfg = _unit_cfg()
+    cfg["courses"] = {"hold_while_gathering": True}
+    cfg["party_size"]["max_people"] = 3
+    inserted = []
+    call, _ = _exec(monkeypatch, cfg, [], inserted, service_types=cfg["service_types"],
+                    intake_fields=[{"label": "Name", "required": True}])
+    for tool in ("check_availability", "hold_booking", "offer_slots"):
+        slot = dict(date="2026-06-17", window="10:00")
+        args = dict(slot, slots=[slot], service="A")
+        assert call(tool, args)["error"] == "missing_info"
+        for bad in [0, -1, True, 1.2, "2.0", "several", None]:
+            assert call(tool, dict(args, party_size=bad))["error"] == "invalid_party_size"
+        assert call(tool, dict(args, party_size=2, details={"Party size": "3"}))["error"] == "invalid_party_size"
+        out = call(tool, dict(args, party_size=4))
+        assert out["error"] == "party_too_large" and out["owner_review"] and out["max_people"] == 3
+        assert call(tool, dict(args, party_size=2, quantity=2))["error"] == "party_setup"
+    assert not inserted
+
+
+def test_party_alternatives_and_acceptance_respect_held_unit(monkeypatch):
+    day = "2026-06-17"
+    cfg = _unit_cfg()
+    inserted = []
+    call, _ = _exec(monkeypatch, cfg, [_row(day, 40, 6, resource_type="East")], inserted,
+                    service_types=cfg["service_types"])
+    out = call("offer_slots", {"slots": [{"date": day, "window": w} for w in ["10:00", "12:00"]],
+                               "details": {"Party size": "2"}})
+    assert [r["resource"] for r in out["offered"]] == ["West", "East"]
+    assert [r["details"]["Service"] for r in inserted] == ["A", "B"]
+    accepted = []
+    call, _ = _exec(monkeypatch, cfg, inserted, [], service_types=cfg["service_types"])
+    monkeypatch.setattr(scheduling.db, "offered_bookings_for_contact", lambda *a, **k: inserted)
+    def accept(bid, tenant, details):
+        accepted.append(details)
+        return next(r for r in inserted if r["id"] == bid)
+    monkeypatch.setattr(scheduling.db, "accept_offered_booking", accept)
+    assert call("hold_booking", dict(date=day, window="12:00", party_size=3))["error"] == "party_changed"
+    assert not accepted
+    result = call("hold_booking", dict(date=day, window="10:00", party_size=2, service="B"))
+    assert result["accepted_offer"] and result["resource"] == "West" and result["service"] == "A"
+    assert accepted[0]["Service"] == "A" and accepted[0]["Party size"] == "2"
+
+
+def test_party_manual_and_no_fitting_unit(monkeypatch):
+    cfg = _unit_cfg()
+    cfg["party_size"]["max_people"] = None
+    inserted = []
+    call, _ = _exec(monkeypatch, cfg, [], inserted, service_types=cfg["service_types"])
+    assert call("hold_booking", {"party_size": 5})["error"] == "party_too_large"
+    def add(n):
+        return scheduling.manual_service_add("t1", "2026-06-17", "B", "10:00", "Group",
+                                             details={"Party size": str(n)})
+    assert add(5) == (None, "party_too_large")
+    assert add(3)[0]["resource_type"] == "West"
+    assert len(inserted) == 1 and inserted[0]["status"] == "confirmed"
+
+
+def test_party_fails_closed_for_incompatible_services(monkeypatch):
+    cfg = _unit_cfg()
+    cfg["service_types"][0]["price"] = 25
+    inserted = []
+    call, _ = _exec(monkeypatch, cfg, [], inserted, service_types=cfg["service_types"])
+    assert call("hold_booking", {"party_size": 1})["error"] == "party_setup"
+    assert not inserted
+
+
+def test_unit_tools_are_per_tenant():
+    tools = scheduling.tools_for_party(scheduling.SERVICE_TOOLS)
+    for tool in tools:
+        schema = tool["input_schema"]
+        assert "party_size" in schema["required"]
+        assert "minimum" not in schema["properties"]["party_size"]
+        assert not {"service", "services", "resource", "quantity"}.intersection(schema["properties"])
+    assert "service" in scheduling.SERVICE_TOOLS[0]["input_schema"]["properties"]
+
+
+def test_owner_availability_uses_scoped_client_and_same_fit(monkeypatch):
+    from datetime import timedelta
+    import asyncio
+    from app import concierge_data
+    client = object()
+    day = (datetime.now(DIARY_TZ).date() + timedelta(days=2)).isoformat()
+    cfg = _unit_cfg()
+
+    def config(tenant, **kw):
+        assert tenant == "t1" and kw["client"] is client
+        return cfg
+
+    def rows(tenant, *a, **kw):
+        assert tenant == "t1" and kw["client"] is client
+        return [_row(day, 40, 6, resource_type="East")]
+
+    monkeypatch.setattr(scheduling.db, "get_scheduling_config", config)
+    monkeypatch.setattr(scheduling.db, "list_active_bookings", rows)
+    def owner(args):
+        return asyncio.run(concierge_data.execute("t1", client, "get_availability", args, full_qa=True))
+
+    args = dict(date_from=day, window="10:00")
+    assert owner(args)["error"] == "missing_info"
+    check = owner(dict(args, party_size=2))
+    assert [s["resource"] for s in check["available"]] == ["West"]
+    assert owner(dict(args, party_size=5))["error"] == "party_too_large"
+
+
+def test_exclusive_units_never_reuse_empty_seats_or_join_smaller_units(monkeypatch):
+    cfg = _unit_cfg()
+    cfg.update(capacity_per_window=20,
+               resource_types=[{"name": "West", "count": 3}, {"name": "East", "count": 17}],
+               party_size={"enabled": True, "unit_limits": {"East": 2, "West": 6}})
+    day = "2026-06-17"
+    occupied = []
+
+    def reserve(size):
+        call, _ = _exec(monkeypatch, cfg, occupied, occupied, service_types=cfg["service_types"])
+        return call("hold_booking", dict(date=day, window="10:00", party_size=size))
+
+    for size in (6, 6, 3):
+        assert reserve(size)["resource"] == "West"
+    assert len(occupied) == 3 and all((b["quantity"] or 1) == 1 for b in occupied)
+    # Three unfilled seats on the last unit, plus seventeen smaller free units.
+    assert not reserve(3).get("held")
+    assert len(occupied) == 3
+    assert reserve(2)["resource"] == "East"
+    assert len(occupied) == 4

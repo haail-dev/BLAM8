@@ -57,8 +57,8 @@ FAMILIES: dict[str, dict] = {
     },
     "notify_bookings": {
         "label": "Bookings",
-        "help": "Booked, moved, or a reschedule asked for through your portal",
-        "kinds": {"portal_booking_created", "portal_booking_moved",
+        "help": "New bookings, moves, cancellations and reschedule requests through your portal",
+        "kinds": {"portal_booking_created", "portal_booking_moved", "portal_booking_cancelled",
                   "portal_reschedule_request", "dependant_expiry", "level_change",
                   "waitlist_offer", "reenrol_window", "customer_note", "certificate_expiry",
                   "hand_cancel",

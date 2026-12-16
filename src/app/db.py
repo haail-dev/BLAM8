@@ -2215,6 +2215,37 @@ def set_booking_blocks(booking_id: str, start_block: int, length_blocks: int,
     ).eq("id", booking_id).eq("tenant_id", tenant_id).execute()
 
 
+def change_portal_reservation(tenant_id: str, original: dict, *, target: dict | None = None,
+                              client: Client | None = None) -> dict | None:
+    """Compare and update one confirmed reservation. The capacity trigger arbitrates moves.
+
+    Only the server builds target, from a fresh availability result. Never release the
+    original first. Match details too because some diary edits do not touch updated_at.
+    """
+    import json
+    changes = {"updated_at": datetime.now(timezone.utc).isoformat()}
+    if target is None:
+        changes["status"] = "cancelled"
+    else:
+        from app import slotgrid
+        changes.update(booking_date=target["date"], window=target["window"],
+                       start_block=slotgrid.block_at(target["window"]),
+                       resource_type=target["resource"],
+                       details={**original["details"], "Service": target["service"],
+                                "Resource type": target["resource"]},
+                       reminder_stages_sent={})
+    query = ((client or db()).table("bookings").update(changes)
+             .eq("tenant_id", tenant_id).eq("status", "confirmed")
+             .eq("details", json.dumps(original["details"], separators=(",", ":"))))
+    for key in ("id", "contact", "booking_ref", "updated_at", "booking_date", "window",
+                "start_block", "length_blocks", "resource_type", "quantity",
+                "deposit_amount", "quoted_amount"):
+        value = original.get(key)
+        query = query.is_(key, "null") if value is None else query.eq(key, value)
+    rows = query.execute().data
+    return rows[0] if rows else None
+
+
 def move_booking_in_place(booking_id: str, tenant_id: str, new_date_iso: str,
                           start_block: int, length_blocks: int, window: str,
                           client: Client | None = None) -> dict | None:

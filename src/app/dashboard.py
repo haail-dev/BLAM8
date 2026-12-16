@@ -1971,6 +1971,9 @@ def diary_view(request: Request, msg: str = "",
     sched_cfg = db.get_scheduling_config(ctx.tenant_id, client=ctx.client) or {}
     clean = intake.clean_fields(sched_cfg.get("intake_fields") or [])
     req_fields = intake.editable_fields(clean)
+    if diary_config.party_size_enabled(sched_cfg.get("party_size")) and not any(
+            f["label"].casefold() == "party size" for f in req_fields):
+        req_fields = [*req_fields, {"label": "Party size", "required": True}]
     svc_types = services.clean_service_types(sched_cfg.get("service_types"))
     # A prefilled Add (Kris 2026-09-21): a promise's door arrives here with
     # ?add=1 and the customer, the subject, the days and the repeat in the query;
@@ -2316,7 +2319,8 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
             if err == "bad_span":
                 return RedirectResponse("/app/diary?msg=baddate", status_code=303)
             rows = [row] if row else []
-    elif service.strip() and services.configured((sched_cfg or {}).get("service_types")):
+    elif "unit_limits" in ((sched_cfg or {}).get("party_size") or {}) or (
+            service.strip() and services.configured((sched_cfg or {}).get("service_types"))):
         # SERVICES diary (Kris 2026-09-03): the form posts a service plus a time,
         # a half-day or 'day' per that service's timing kind — the same shape the
         # agent and portal book, placed by the same span math.
@@ -2339,6 +2343,8 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
                 ctx.tenant_id, d, service.strip(), window, summary.strip() or "Booking",
                 details=details or None, contact=(contact.strip() or None), client=ctx.client,
                 **({"recurrence_id": rec_id} if rec_id else {}))
+            if err in ("missing_info", "invalid_party_size", "party_too_large", "party_setup"):
+                raise HTTPException(status_code=422, detail="Check the party size and the limits for this booking.")
             if err in ("unknown_service", "bad_window"):
                 return RedirectResponse("/app/diary?msg=badwindow", status_code=303)
             if r:
@@ -4435,6 +4441,7 @@ async def save_scheduling_settings(
     reminder_lead_hours: list[str] = Form([]), reminder_ask_confirm: str = Form(""),
     reminder_cycle_present: str = Form(""),
     resource_name: list[str] = Form([]), resource_count: list[str] = Form([]),
+    resource_people: list[str] = Form([]),
     resource_rate: list[str] = Form([]), resource_rate_unit: list[str] = Form([]),
     resource_skills: list[str] = Form([]),
     stay_rate: str = Form(""), stay_rate_unit: str = Form("night"),
@@ -4639,6 +4646,23 @@ async def save_scheduling_settings(
             except Exception:
                 log.warning("appointment pool binding failed (tenant=%s)", ctx.tenant_id, exc_info=True)
                 raise HTTPException(status_code=503, detail="Your existing settings could not be read. Nothing was saved.") from None
+            party = depth["party_size"]
+            if party["enabled"] and party_max_people and not diary_config.people_count(party_max_people):
+                raise HTTPException(status_code=422, detail="Enter a whole number of people from 1 to 100000.")
+            if any(v.strip() for v in resource_people):
+                limits = {name.strip(): diary_config.people_count(v)
+                          for name, v in zip(resource_name, resource_people) if v.strip()}
+                if len(resource_name) != len(resource_people) or len(limits) != sum(
+                        bool(name.strip()) for name in resource_name):
+                    raise HTTPException(status_code=422, detail="Set people per unit for every resource type.")
+                party["unit_limits"] = limits
+            elif not resource_people and "unit_limits" in (_cur.get("party_size") or {}):
+                # A stale or partial form must not silently disable allocation.
+                depth["party_size"] = party = _cur["party_size"]
+            if "unit_limits" in party and not diary_config.party_services({**_cur, **depth}):
+                raise HTTPException(status_code=422, detail=(
+                    "Enable party size and set people per unit for every resource. Link one equivalent "
+                    "appointment service to each type, with matching prices, rules and requirements."))
             # The front desk rule rides the Appointments face of a STAYS diary only; a
             # form that never rendered it posts nothing and must not clear it.
             if front_desk_present == "1":

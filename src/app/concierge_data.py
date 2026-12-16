@@ -305,6 +305,8 @@ TOOLS += [
                 "date_from": {"type": "string", "description": "ISO date"},
                 "date_to": {"type": "string", "description": "ISO date (same day if omitted; max 14 days)"},
                 "service": {"type": "string", "description": "a service from the menu, optional"},
+                "party_size": {"type": "integer",
+                               "description": "Number of people when checking space for a group."},
                 "window": {"type": "string", "description": "morning / afternoon / day / HH:MM, optional"},
             },
             "required": ["date_from"],
@@ -1112,6 +1114,39 @@ def _get_product_help(tenant_id, client, args, member=None):
     return {**result, "public_pricing": plans.pricing_blurb()}
 
 
+def _availability(tenant_id, client, args):
+    """Use the shared service executor when each party needs an exclusive unit."""
+    cfg = db.get_scheduling_config(tenant_id, client=client) or {}
+    if "unit_limits" not in (cfg.get("party_size") or {}):
+        return concierge_reads.get_availability(tenant_id, client, args)
+
+    from datetime import date, timedelta
+    from app import scheduling
+    start = concierge_reads._as_date(args.get("date_from")) or date.today()
+    end = concierge_reads._as_date(args.get("date_to")) or start
+    start, end = sorted((start, end))
+    end = min(end, start + timedelta(days=concierge_reads.MAX_DAYS - 1))
+    raw = str(args.get("window") or "").strip().lower()
+    want = concierge_reads._WINDOW_WORDS.get(raw, raw)
+    # A generic slot count would ignore the duration and size of the required unit.
+    from app.booking_policy import compile_profile
+    check, _ = scheduling.make_executor(
+        tenant_id, source="manual", service_types=cfg.get("service_types"),
+        booking_profile=compile_profile(cfg, tenant_id=tenant_id), availability_client=client)
+    result = check("check_availability", dict(args, date_from=start.isoformat(), date_to=end.isoformat()))
+    if result.get("error"):
+        return result
+    if want and want != "day":
+        def matches(slot):
+            window = slot["window"]
+            if want in ("am", "pm") and ":" in window:
+                return (window < "12:00") == (want == "am")
+            return window == want
+        result["available"] = [s for s in result["available"] if matches(s)]
+        result.pop("day_summary", None)
+    return result
+
+
 _EXECUTORS = {
     "get_product_help": _get_product_help,
     "get_inbox_overview": _get_inbox_overview,
@@ -1127,7 +1162,7 @@ _EXECUTORS = {
     "search_knowledge_base": _search_knowledge_base,
     "list_invoices": _list_invoices,
     "list_quotes": _list_quotes,
-    "get_availability": lambda t, c, a: concierge_reads.get_availability(t, c, a),
+    "get_availability": _availability,
     "get_contact_record": lambda t, c, a: concierge_reads.get_contact_record(t, c, a),
     "list_dormant_contacts": lambda t, c, a: concierge_reads.list_dormant_contacts(t, c, a),
     "list_expiring": lambda t, c, a: concierge_reads.list_expiring(t, c, a),

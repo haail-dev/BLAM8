@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # Unreleased tenant tools are available only to this deployment-selected tenant.
     # Empty fails closed. This grants no role, subscription or provider permission.
     internal_test_tenant_id: str = ""
+    # Opt-in guest availability and verified booking pilot. The portal switch still applies.
+    portal_guest_booking_tenant_id: str = ""
     # Operator prospecting is separate from normal customer inbox/reminder jobs.
     admin_outreach_interval_seconds: int = Field(default=0, ge=0)
 

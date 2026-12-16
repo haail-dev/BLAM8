@@ -204,3 +204,23 @@ def test_invalid_last_call_writes_nothing(saved):
     client, calls = saved
     assert client.post("/app/settings/scheduling", data={"offer_last_call_present": "1", "offer_last_call": "25:00"}, follow_redirects=False).status_code == 422
     assert calls == []
+
+
+def test_people_per_resource_save_and_reject_partial_settings(saved):
+    client, calls = saved
+    form = {"windows": "slots", "open_time": "09:00", "close_time": "17:00",
+            "slot_minutes": "15", "capacity_per_window": "6", "working_days": ["sat"],
+            "service_name": ["A", "B"], "service_minutes": ["90", "90"],
+            "service_resource": ["East", "West"], "resource_name": ["East", "West"],
+            "resource_count": ["4", "2"], "resource_people": ["2", "4"],
+            "party_enabled": "1", "party_max_people": "4"}
+    def submit(**changes):
+        return client.post("/app/settings/scheduling", data={**form, **changes}, follow_redirects=False)
+    for change in (dict(resource_people=["", "4"]), dict(resource_people=["0", "4"]),
+                   dict(resource_people=["2"]), dict(service_minutes=["60", "90"]),
+                   dict(party_enabled=""), dict(party_max_people="1.5")):
+        assert submit(**change).status_code == 422
+    assert not calls
+    assert submit().status_code == 303
+    assert _depth(calls)["party_size"] == {"enabled": True, "max_people": 4,
+                                         "unit_limits": {"East": 2, "West": 4}}

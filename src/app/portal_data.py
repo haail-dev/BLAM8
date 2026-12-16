@@ -317,6 +317,8 @@ def tools_for(scheduling_on: bool, session: "PortalSession | None" = None) -> li
     if flavour == "windows":
         return diary_booking.with_selector(base + extra, session.diary_rules)
     defs = _flavoured_diary_defs(session)
+    if flavour == "service" and session.allocate_by_size:
+        defs = scheduling.tools_for_party(defs)
     if _makeups_on(session):
         from app import makeups as _mk
         defs = _mk.with_makeups(defs)
@@ -360,6 +362,7 @@ def _flavour(session: "PortalSession") -> tuple[str, list, list, list]:
             log.warning("portal: diary flavour lookup failed for %s",
                         session.tenant_id, exc_info=True)
             cfg_row = {}
+        session.allocate_by_size = "unit_limits" in (cfg_row.get("party_size") or {})
         fields = intake.clean_fields(cfg_row.get("intake_fields"))
         svc_types = cfg_row.get("service_types") or []
         if intake.stay_mode(cfg_row):
@@ -404,6 +407,7 @@ def _diary_executor(session: "PortalSession", *, expected_offer_id: str | None =
         # A stays diary's appointment services ride too (Kris 2026-09-13): the
         # executor keeps the stay tools as they are and adds the appointment path.
         service_types=(svc_types if (flavour == "service" or (flavour == "stay" and svc_types)) else None),
+        **({"booking_profile": session.direct_profile} if session.direct_profile else {}),
         groups=_dep_groups(session))
 
 
@@ -583,6 +587,8 @@ class PortalSession:
     # email so an identity switch mid-chat never shows the old person's data.
     profile: tuple | None = None
     diary_rules: list = field(default_factory=list)
+    allocate_by_size: bool = False
+    direct_profile: object = None  # Bound to the verified self-service selection only.
 
 
 def _trace(session: "PortalSession", trace_type: str, *, outcome: str = "ok",
@@ -1063,8 +1069,8 @@ def _booking_block(session: PortalSession, args: dict, flavour: str) -> dict | N
         date+window for slot diaries) — quote the ref, never book it twice;
       - booking_limit: settings.portal_max_active_bookings (0/absent = off)
         caps how many upcoming bookings one customer can self-serve hold.
-    Best-effort: any failure in here ALLOWS the booking — a guard outage must
-    never block a customer."""
+    Chat retains its best-effort behaviour. Direct bookings require a
+    successful duplicate check before proceeding."""
     try:
         email = (session.contact or {}).get("email")
         if not email:
@@ -1130,6 +1136,8 @@ def _booking_block(session: PortalSession, args: dict, flavour: str) -> dict | N
     except Exception:
         log.warning("portal duplicate guard failed (tenant=%s)",
                     session.tenant_id, exc_info=True)
+        if session.direct_profile:
+            return {"error": "verification_unavailable"}
     return None
 
 
@@ -1181,6 +1189,8 @@ async def _create_booking(session: PortalSession, args: dict, tool: str = "hold_
     name = session.contact.get("name") or email
     summary = _s(args, "summary", 120) or "Portal booking"
     flavour, _gate, _svc, _doc_fields = _flavour(session)
+    if session.direct_profile and (flavour != "service" or not session.allocate_by_size):
+        return {"error": "verification_unavailable"}
     docs = _doc_labels(session, (args or {}).get("service"))
     # An appointment on a stays diary is service-shaped (date + start time).
     appointment = tool == "hold_appointment"
@@ -1326,6 +1336,10 @@ async def _finalise_portal_booking(session: PortalSession, row: dict,
     (agent log, CRM timeline, trace, owner push, live inbox)."""
     if row.get("status") != "confirmed":
         db.set_booking_status(row["id"], "confirmed", session.tenant_id)
+        if session.direct_profile:
+            persisted = db.get_booking(row["id"], session.tenant_id) or {}
+            if persisted.get("status") != "confirmed":
+                return {"error": "verification_unavailable"}
         row["status"] = "confirmed"
     session.bookings_made.append(row["id"])
     try:   # a waiter who books the class leaves the list (src/app/courses.py)
@@ -1370,6 +1384,9 @@ async def _finalise_portal_booking(session: PortalSession, row: dict,
                                        "contact": email, "status": "booked"})
     if session.confirmation_on:
         await _send_booking_confirmation(session, row, summary, name, email, when)
+    if session.direct_profile:
+        # A direct reservation never requests AI interpretation of CRM promises.
+        return {"booked": True, "booking": _booking_view(row)}
     try:   # Action-side promise resolution (2026-09-03): the self-serve
            # booking may fulfil an open promise ("Kris requests a meet and
            # greet Wednesday") — tick the ledger now, not on a future email.
@@ -1541,6 +1558,12 @@ async def _move_booking(session: PortalSession, args: dict) -> dict:
                 "message": ("That slot was just taken — offer the other available times." if err == "full" else
                             "That slot isn't bookable — offer slots from "
                             "check_availability.")}
+    return await _finish_move(session, booking, row)
+
+
+async def _finish_move(session: PortalSession, booking: dict, row: dict) -> dict:
+    booking_id = booking["id"]
+    email = session.contact["email"].lower()
     try:
         from app import calendar_sync
         await calendar_sync.remove_pushed_event(session.tenant_id, booking_id)
@@ -1561,8 +1584,8 @@ async def _move_booking(session: PortalSession, args: dict) -> dict:
         "customer portal",
         contact=email, booking_id=booking_id, booking_ref=row.get("booking_ref"),
         event_date=row.get("booking_date"))
-    try:   # CRM timeline (2026-07-31): each reschedule is its own feed row —
-           # the slot suffix keys it, so moving twice never dedupes away.
+    # Keep separate CRM timeline entries when a customer changes time twice.
+    try:
         crm.note_contact_activity(
             session.tenant_id, session.contact, "calendar_event",
             source_id=f"{booking_id}:{row.get('booking_date')}:{row.get('window')}",
@@ -1593,7 +1616,8 @@ async def _move_booking(session: PortalSession, args: dict) -> dict:
     return {"moved": True, "booking": _booking_view(row)}
 
 
-def _request_reschedule(session: PortalSession, booking: dict, day, window: str) -> dict:
+def _request_reschedule(session: PortalSession, booking: dict, day, window: str, *,
+                        request_id: str | None = None) -> dict:
     """Approve-first reschedules (settings.portal_reschedule_mode='approve'):
     the customer's move becomes a needs-attention inbox request — the same
     channel escalations use — and the diary row stays put until the business
@@ -1615,12 +1639,14 @@ def _request_reschedule(session: PortalSession, booking: dict, day, window: str)
          "changed — move the booking in your diary (or ask the concierge) "
          "once you're happy."),
         "", status="pending",
-        source_message_id=f"portal:{uuid.uuid4()}",
+        source_message_id=f"portal:{request_id or uuid.uuid4()}",
         thread_state="needs_attention",
         request_summary=f"Reschedule request: {ref} → {new}",
         from_name=name, contact_name=session.contact.get("name"),
         category="needs_reply",
         category_reason="Portal reschedule request awaiting your decision")
+    if request_id and not _created:
+        return {"requested": True, "booking": _booking_view(booking)}
     db.log_agent_event(
         session.tenant_id, "reschedule_requested",
         f"{name} asked to move {ref} from {old} to {new} through the "
@@ -1979,3 +2005,21 @@ async def execute(session: PortalSession, name: str, args: dict) -> dict:
                 "message": ("That didn't work just now — say you couldn't "
                             "check and offer to pass the question to the "
                             "business.")}
+
+
+def _notify_cancellation(session: PortalSession, row: dict):
+    """The scheduling executor has already settled attendance and released the place."""
+    email = session.contact["email"]
+    ref = row["booking_ref"]
+    when = f"{pretty_date(row['booking_date'])} {row['window']}"
+    try:
+        crm.note_contact_activity(session.tenant_id, session.contact, "calendar_event",
+                                  source_id=f"{row['id']}:cancelled", subject=row.get("summary"),
+                                  summary=f"Cancelled via the portal: {ref} ({when})")
+    except Exception:
+        log.warning("portal cancellation: CRM activity failed", exc_info=True)
+    _trace(session, "portal_booking_cancel", booking_id=row["id"], detail={"booking_ref": ref})
+    push.notify(session.tenant_id, title="Booking cancelled", body=f"{ref} · {when}",
+                url=f"/app/diary?date={row['booking_date']}", tag=f"portal-cancel-{row['id']}",
+                kind="portal_booking_cancelled", contact=email, contact_name=session.contact.get("name"))
+    events.publish(session.tenant_id, {"type": "status_changed", "contact": email, "status": "cancelled"})

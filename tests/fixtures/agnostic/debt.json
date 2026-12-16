@@ -6794,18 +6794,6 @@
     },
     {
       "path": "src/app/portal_data.py",
-      "line": 1674,
-      "kind": "comment",
-      "fingerprint": "479b7cc1bda66ccefa72ba549cee2203439c4bc89470a390686c2ff26658c5c8",
-      "scope": "_move_booking",
-      "occurrence": 0,
-      "excerpt": "# CRM timeline (2026-07-31): each reschedule is its own feed row —",
-      "owner": "U22",
-      "closure_step": "S4c",
-      "reason": 0
-    },
-    {
-      "path": "src/app/portal_data.py",
       "line": 713,
       "kind": "comment",
       "fingerprint": "2eff15892a29db48701ec8a0827f61b421bacf2f92f11d6aa3710d8da457912d",
