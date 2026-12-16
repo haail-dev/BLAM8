@@ -484,7 +484,9 @@ class SyncRoute(APIRoute):
                 if (
                     channel == "flow"
                     and request.url.path.startswith("/onboarding/knowledge")
-                    and not request.url.path.endswith("/guide")
+                    # Previewing a correction leaves the stored draft unchanged.
+                    # Only /corrections/apply can advance that draft version.
+                    and not request.url.path.endswith(("/guide", "/corrections"))
                 ):
                     patch["refresh"] = str(operation)
                 location = result.headers.get("location", "")
