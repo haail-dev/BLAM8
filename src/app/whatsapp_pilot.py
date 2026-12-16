@@ -119,7 +119,7 @@ def _reply(lookup: Lookup, message: InboundMessage, body: str = REPLY):
     log.warning("WhatsApp test delivery uncertain. Check the phone before another ping.")
 
 
-def create_app():
+def create_app(*, receipt_factory=None):
     """No automatic mount in the customer app, no production database or mailbox jobs."""
     cfg = Pilot()
     if cfg.launch_schema or not cfg.tenant_id.int:
@@ -129,6 +129,7 @@ def create_app():
     def lookup(phone: str):
         return (connection,) if phone == connection.route.phone_number_id else ()
 
+    receipts = receipt_factory(cfg, lookup) if receipt_factory else None
     chat = None
     if cfg.concierge_since:
         from app.whatsapp_concierge import PilotChat, allowance
@@ -148,9 +149,10 @@ def create_app():
         store = os.environ["WHATSAPP_CLAIMS_URL"]
         scope, _ = _keys(connection.route, "")
         calls = IncomingCalls(connection.route, cfg.tester, cfg.calls_since, lookup,
-                              allowance(store, scope, cfg.calls_since, calls=True), cfg.live_api_key)
+                              allowance(store, scope, cfg.calls_since, calls=True), cfg.live_api_key,
+                              receipts=receipts)
         calls.check()
-    return _build_app(cfg, lookup, chat, calls)
+    return _build_app(cfg, lookup, chat, calls, receipts=receipts)
 
 
 def hosted_app():
@@ -175,7 +177,7 @@ def _server(*, ready, lifespan=None):
     return app
 
 
-def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None):
+def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None, *, receipts=None):
     url = os.getenv("WHATSAPP_CLAIMS_URL")
     if url:
         claim = _remote_claims(url)
@@ -226,6 +228,14 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None):
         for message in inbound_messages(payload, lookup):
             key = (message.route, message.message_id)
             ping = isinstance(message, InboundText) and message.body.strip().casefold() == "ping"
+            if (receipts and message.sender == cfg.tester and isinstance(message, InboundText)
+                    and -60 <= time.time() - message.timestamp <= 900):
+                try:
+                    if await run_in_threadpool(receipts.accept_reply, message):
+                        continue
+                except Exception:
+                    log.warning("WhatsApp call reply review unavailable")
+                    raise HTTPException(503) from None
             if (message.sender == cfg.tester and (ping or (chat and chat.accepts(message)))
                     and -60 <= time.time() - message.timestamp <= 900 and key not in seen):
                 seen.add(key)

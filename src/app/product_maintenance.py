@@ -26,14 +26,14 @@ _WHATSAPP_EVIDENCE = (
     'deploy/whatsapp/build.sh', 'docs/operations/whatsapp-pilot.md',
     'tests/test_whatsapp_isolation.py', 'tests/test_whatsapp_pilot.py',
     'tests/test_whatsapp_calls.py', 'tests/test_whatsapp_live.py',
-    'tests/test_whatsapp_call_ending.py',
+    'tests/test_whatsapp_call_ending.py', 'tests/test_whatsapp_receipts.py',
 )
 OPERATOR_SOURCES.update(dict.fromkeys((
     'src/app/whatsapp.py', 'src/app/whatsapp_pilot.py',
     'src/app/whatsapp_concierge.py', 'src/app/whatsapp_voice.py',
     'src/app/whatsapp_transcribe.py', 'src/app/whatsapp_calls.py',
     'src/app/whatsapp_call_audio.py', 'src/app/whatsapp_live.py',
-    'src/app/whatsapp_call_ending.py',
+    'src/app/whatsapp_call_ending.py', 'src/app/whatsapp_receipts.py',
 ), _WHATSAPP_EVIDENCE))
 # Additional runtime sources associated with feature evidence but excluded from
 # the product catalogue so review metadata cannot change its serialized content.
