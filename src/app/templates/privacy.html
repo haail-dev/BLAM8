@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Privacy Policy · BLAM8{% endblock %}
-{% block meta_description %}How BLAM8 handles your data: what we store, where it's hosted (UK database, EU compute), every sub-processor we use, and your rights under UK GDPR.{% endblock %}
+{% block meta_description %}How BLAM8 handles personal data, including WhatsApp pilot messages and calls, who we share it with, how long we keep it and how to exercise your rights.{% endblock %}
 {% block content %}
 {#
   ── BEFORE PUBLISHING / SUBMITTING FOR OAUTH VERIFICATION ──────────────────
-  Solicitor-ready draft (2026-06-22). Have a solicitor review, then fill the
+  Draft revised 2026-12-15. Before wider WhatsApp use, confirm the controller,
+  lawful basis for each pilot purpose, provider terms and transfer safeguards,
+  service log retention and contact removal process. Review the full notice
+  against the current product with a solicitor, then fill the
   bracketed placeholders and delete this comment + the draft note below:
     [LEGAL ENTITY]      – the contracting company name (e.g. "Haail Ltd")
     [REGISTERED ADDRESS]– registered office address
@@ -16,11 +19,11 @@
 #}
 <section class="mx-auto max-w-3xl px-5 py-16 md:py-20">
   <h1 class="text-3xl font-bold tracking-tight text-navy">Privacy Policy</h1>
-  <p class="mt-2 text-sm text-slate-500">Last updated: 22 June 2026</p>
-  <p class="mt-1 text-xs text-slate-400">Draft pending final legal review — bracketed items to be completed before publication.</p>
+  <p class="mt-2 text-sm text-slate-500">Draft updated 15 December 2026</p>
+  <p class="mt-1 text-xs text-slate-400">Draft pending final legal review. Bracketed items still need to be completed.</p>
 
   <div class="mt-8 space-y-6 text-slate-600 leading-relaxed">
-    <p>This Privacy Policy explains how <span class="font-medium text-slate-700">[LEGAL ENTITY]</span> ("BLAM8", "we", "us", "our"), which operates the BLAM8 platform ("Business Logistics Automated") at blam8.com, collects, uses, stores and shares personal data. It applies to the businesses that subscribe to BLAM8 ("Customers") and to the individuals whose data is processed through the service.</p>
+    <p>This Privacy Policy explains how <span class="font-medium text-slate-700">[LEGAL ENTITY]</span> ("BLAM8", "we", "us", "our"), which operates the BLAM8 platform ("Business Logistics Automated") at blam8.com, collects, uses, stores and shares personal data. It applies to the businesses that subscribe to BLAM8 ("Customers") and to the individuals whose data is processed through the service. If you message or call the test number, see the <a class="underline" href="#whatsapp">WhatsApp pilot</a> section.</p>
 
     <div>
       <h2 class="font-semibold text-navy text-lg">Our role (controller vs processor)</h2>
@@ -40,9 +43,19 @@
       </ul>
     </div>
 
+    <div id="whatsapp">
+      <h2 class="font-semibold text-navy text-lg">WhatsApp pilot</h2>
+      <p class="mt-2">We run a limited test of BLAM8’s AI receptionist on a dedicated WhatsApp business number. Only an invited tester can get a reply or have a call answered. The pilot cannot read your other chats, change your drafts or place an outgoing call. Please use fictional enquiries and leave out sensitive information and other people’s details.</p>
+      <p class="mt-2"><strong>What we receive.</strong> When you contact the test number, WhatsApp provides message or call details. These can include your phone number or WhatsApp identifier, the receiving account, timestamps, delivery status, message and call IDs, message text, voice note references and technical details needed to connect audio. We check these details to identify the approved tester, prevent duplicate replies and enforce test limits. We ignore other senders after these checks.</p>
+      <p class="mt-2"><strong>How we answer.</strong> The pilot can mark messages as read, display a typing indicator and send an automatic text reply to a message or voice note. On incoming calls it introduces itself as AI and speaks its replies. Render hosts the pilot in Frankfurt and converts English voice notes to text there. For live calls, the pilot streams audio to OpenAI’s GPT-Live service, which listens, transcribes and speaks. BLAM8 does not record calls or save audio files. Transcription and AI answers can be wrong.</p>
+      <p class="mt-2"><strong>What goes to the AI.</strong> For an AI answer, the pilot sends your text or transcript and recent exchanges from the same chat or call to BLAM8’s public Concierge, which uses Anthropic. The pilot leaves out WhatsApp identifiers, but any personal information you type or say can appear in this text. Concierge can check a public support ticket reference. The pilot has no access to a customer’s private CRM or mailbox.</p>
+      <p class="mt-2"><strong>What we keep.</strong> The pilot processes audio in memory and keeps the chat and each call separate. BLAM8 requests that OpenAI disable session storage. OpenAI may keep customer content in abuse monitoring logs for up to 30 days by default, subject to legal and safety exceptions. See <a class="underline" href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s API data controls</a>. It clears call history when the session ends. It holds up to four chat exchanges in memory for up to 30 minutes each, or until reset or restart. Pilot logs record technical events and errors without message text, audio, transcripts or reply content. Hashed identifiers and timestamps help prevent repeats over a rolling 24 hours. We remove old entries on the next eligible attempt or clear the list about a day after the last accepted event. Separate question counters expire just over 24 hours after activation. The invited tester’s phone number remains in the pilot settings until removed. WhatsApp and other providers may keep data under their own terms.</p>
+      <p class="mt-2"><strong>Stopping the test.</strong> Hang up to end a call. While chat testing is active, type <code>reset</code> to clear the pilot’s chat history or <code>stop</code> to clear it and disable further AI chat replies. These commands do not cancel a request already sent or delete copies held on devices or by WhatsApp. For removal from the pilot or a data request, email <a class="underline" href="mailto:hello@blam8.com">hello@blam8.com</a>.</p>
+    </div>
+
     <div>
       <h2 class="font-semibold text-navy text-lg">How we use it &amp; our lawful bases</h2>
-      <p class="mt-2">We use the data <span class="font-medium text-slate-700">solely to provide and operate the service</span>: reading incoming mail, drafting replies, sending only the replies a human approves (or, where you switch on full-auto, the messages your configuration authorises), running the scheduling/fleet features you enable, metering usage, and supporting and securing the platform. Under UK GDPR our lawful bases are <span class="font-medium text-slate-700">performance of our contract</span> with you and our <span class="font-medium text-slate-700">legitimate interests</span> in operating, securing and improving the service. <span class="font-medium text-slate-700">We do not sell personal data, and we do not use your content to train third-party AI models.</span></p>
+      <p class="mt-2">We use subscription service data to handle incoming mail, draft and send authorised email replies, run features you enable, measure usage, provide support and secure the platform. For that service our lawful bases under UK GDPR are <span class="font-medium text-slate-700">performance of our contract</span> with you and our <span class="font-medium text-slate-700">legitimate interests</span> in operating, securing and improving the service. <span class="font-medium text-slate-700">We do not sell personal data, and we do not use your content to train third-party AI models.</span></p>
     </div>
 
     <div>
@@ -63,8 +76,8 @@
     </div>
 
     <div>
-      <h2 class="font-semibold text-navy text-lg">Automated drafting (AI)</h2>
-      <p class="mt-2">Replies are drafted by a large language model (Anthropic's Claude). By default <span class="font-medium text-slate-700">a human reviews and approves every reply before it is sent</span>; full-auto sending is an explicit per-mailbox opt-in. The agent uses only the knowledge you provide as its source of facts and defers when it is unsure. Anthropic does not use API inputs or outputs to train its models.</p>
+      <h2 class="font-semibold text-navy text-lg">Automated email drafting (AI)</h2>
+      <p class="mt-2">BLAM8 uses Anthropic’s Claude to draft email replies. By default a human reviews and approves each email before it is sent. Automatic sending requires a separate choice for each mailbox. The agent can use the email thread, business knowledge and records available to it. Check important details before sending. Anthropic does not use API inputs or outputs to train its models.</p>
     </div>
 
     <div>
@@ -73,22 +86,23 @@
     </div>
 
     <div>
-      <h2 class="font-semibold text-navy text-lg">Sub-processors</h2>
-      <p class="mt-2">We share only what each provider needs to deliver its part of the service:</p>
+      <h2 class="font-semibold text-navy text-lg">Providers and sub-processors</h2>
+      <p class="mt-2">We use the following providers to run the service.</p>
       <ul class="mt-3 space-y-2 list-disc pl-5">
         <li><span class="font-medium text-slate-700">Microsoft &amp; Google</span> — mailbox/calendar access and single sign-on, via OAuth.</li>
-        <li><span class="font-medium text-slate-700">Anthropic</span> (USA) — drafting replies and answering the public website assistant. Email content and text visitors enter in the website assistant are sent as prompts. Anthropic does not train on API data.</li>
+        <li><span class="font-medium text-slate-700">Anthropic</span> (USA) processes email content to draft replies and text sent to the public Concierge, including WhatsApp questions, transcripts and recent exchanges.</li>
+        <li><span class="font-medium text-slate-700">Meta (WhatsApp)</span> delivers messages, voice notes and calls and handles account and connection information. WhatsApp also processes information under its own privacy policy.</li>
         <li><span class="font-medium text-slate-700">Voyage AI</span> (USA) — generates embeddings of your knowledge sources for retrieval.</li>
         <li><span class="font-medium text-slate-700">Supabase</span> (UK, London / eu-west-2) — database, authentication and vector storage.</li>
         <li><span class="font-medium text-slate-700">Stripe</span> — subscription billing and, if you connect your own Stripe account, your customers' invoice payments; card details go straight to Stripe and never touch our systems. <a href="/stripe" class="text-brand font-medium hover:underline">How BLAM8 uses Stripe</a>.</li>
-        <li><span class="font-medium text-slate-700">Render</span> (EU, Frankfurt) — application hosting.</li>
-        <li><span class="font-medium text-slate-700">OpenAI</span> (USA) — the assistant's voice features only: turning your speech into text and the assistant's answers into speech, and live voice conversation. Receives what you say and what the assistant says back, only when you use voice. Does not train on API data.</li>
+        <li><span class="font-medium text-slate-700">Render</span> (EU, Frankfurt) hosts the application and the separate WhatsApp pilot, including its speech processing and temporary counters.</li>
+        <li><span class="font-medium text-slate-700">OpenAI</span> (USA) provides speech recognition, synthesis and live voice conversation for BLAM8’s web assistant. For the WhatsApp pilot, OpenAI receives live call audio and Concierge results to speak to the caller. Voice notes are transcribed on the pilot server.</li>
         <li><span class="font-medium text-slate-700">Twilio</span> (USA) — text messages, only if you switch texting on: the recipient's number and the message.</li>
         <li><span class="font-medium text-slate-700">Google Maps Platform</span> (USA) — maps and route planning where you use them: the addresses or postcodes being planned.</li>
         <li><span class="font-medium text-slate-700">postcodes.io</span> (UK) — postcode lookups for distances and travel time: the postcode only.</li>
         <li><span class="font-medium text-slate-700">Google Fonts</span> (USA) — the typefaces on our pages; your browser fetches them from Google, which sees your IP address.</li>
       </ul>
-      <p class="mt-3 text-sm text-slate-500">This list was last updated on 27 September 2026 (added OpenAI, Twilio, Google Maps Platform, postcodes.io and Google Fonts).</p>
+      <p class="mt-3 text-sm text-slate-500">We added the WhatsApp pilot to this list on 15 December 2026.</p>
     </div>
 
     <div>
@@ -99,7 +113,7 @@
     <div>
       <h2 class="font-semibold text-navy text-lg">Retention</h2>
       <p class="mt-2">The content of handled emails (the incoming message, the drafted reply, and the notes the agent made from them, such as summaries, booking details and search terms) is automatically redacted after 90 days; we keep only the audit record — sender, subject, status and timestamps. OAuth tokens are deleted when you disconnect a mailbox. Knowledge sources are kept until you delete them or close your account. Account and billing records are kept for as long as your account is active and for a reasonable period afterwards to meet legal and accounting obligations.</p>
-      <p class="mt-2">The public website assistant keeps its conversation in the visitor's browser session and sends it to Anthropic to generate answers. BLAM8 retains usage and reliability metadata for these calls for up to 30 days, but not the prompt or answer content in its LLM call log.</p>
+      <p class="mt-2">The public website assistant keeps its conversation in the visitor's browser session and sends it to Anthropic to generate answers. The same public Concierge answers questions from the WhatsApp pilot. Its AI request log keeps usage and reliability information for up to 30 days and excludes prompts and answers. The WhatsApp section explains how the pilot handles audio, chat history and test limits.</p>
     </div>
 
     <div>
