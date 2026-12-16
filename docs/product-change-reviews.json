@@ -319,7 +319,7 @@
       }
     },
     "scheduling": {
-      "signature": "52007f865b6facf735cd6096cb39ae289cebae9c36697e69d9b8163a094a12be",
+      "signature": "0da9312a0b145cba43d98cbccd41ab9b64df7ae5a864f1438be2cd4076e1ac03",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1722,7 +1722,7 @@
       }
     },
     "owner.assistant": {
-      "signature": "2d4a786e28798c4c41cc9775510b067f9481f7927244ff910862944cd8071313",
+      "signature": "04bf4bf00a74608a5573fd02160f7e83dc486ca30a9fb77681bda02e11ef51fc",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",

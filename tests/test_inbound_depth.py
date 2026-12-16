@@ -283,6 +283,7 @@ def test_unit_tools_are_per_tenant():
     for tool in tools:
         schema = tool["input_schema"]
         assert "party_size" in schema["required"]
+        assert "minimum" not in schema["properties"]["party_size"]
         assert not {"service", "services", "resource", "quantity"}.intersection(schema["properties"])
     assert "service" in scheduling.SERVICE_TOOLS[0]["input_schema"]["properties"]
 

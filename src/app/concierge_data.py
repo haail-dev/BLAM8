@@ -305,7 +305,7 @@ TOOLS += [
                 "date_from": {"type": "string", "description": "ISO date"},
                 "date_to": {"type": "string", "description": "ISO date (same day if omitted; max 14 days)"},
                 "service": {"type": "string", "description": "a service from the menu, optional"},
-                "party_size": {"type": "integer", "minimum": 1,
+                "party_size": {"type": "integer",
                                "description": "Number of people when checking space for a group."},
                 "window": {"type": "string", "description": "morning / afternoon / day / HH:MM, optional"},
             },

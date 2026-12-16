@@ -2827,7 +2827,7 @@ def tools_for_party(tools):
             schema["properties"].pop(key, None)
         schema["required"] = [k for k in schema["required"] if k != "service"] + ["party_size"]
         schema["properties"]["party_size"].update(
-            minimum=1, description="Whole number of people supplied by the customer. Ask if missing.")
+            description="Positive whole number of people supplied by the customer. Ask if missing.")
         tool["description"] += (" For this diary pass party_size instead of a service or resource. "
                                 "One fitting unit is allocated automatically. Do not split groups.")
     return result
