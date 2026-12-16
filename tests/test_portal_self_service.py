@@ -309,6 +309,30 @@ def test_change_respects_policy_and_capacity(reservation, monkeypatch):
     assert g.post("change", **args, action="cancel", confirm=True).json() == {"error": "stale"}
 
 
+def test_launch_reservations_do_not_require_the_hire_ledger(reservation, monkeypatch):
+    from unittest.mock import Mock
+
+    g = reservation
+    lookup = Mock(side_effect=RuntimeError("hire ledger unavailable"))
+    monkeypatch.setattr(db, "deposits_for_bookings", lookup)
+    monkeypatch.setattr(direct.settings, "launch_schema", True)
+    assert g.items()[0]["manage"]["can_cancel"]
+    lookup.assert_not_called()
+    for field in ("deposit_amount", "quoted_amount", "unit_id", "hire_state"):
+        with monkeypatch.context() as scoped:
+            scoped.setitem(g.row, field, 1)
+            assert "manage" not in g.items()[0]
+    with monkeypatch.context() as scoped:
+        scoped.setattr(db, "invoiced_booking_ids", lambda tid, ids: set(ids))
+        assert "manage" not in g.items()[0]
+    monkeypatch.setattr(direct.settings, "launch_schema", False)
+    assert "manage" not in g.items()[0]
+    lookup.assert_called_once()
+    lookup.side_effect = None
+    lookup.return_value = {g.row["id"]: {"status": "pending"}}
+    assert "manage" not in g.items()[0]
+
+
 def test_reschedule_reallocates_one_fitting_unit(reservation):
     g = reservation
     g.row.update(resource_type="East")

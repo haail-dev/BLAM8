@@ -310,7 +310,11 @@ def _manageable(session, cfg, setup, token, ids):
         return {}
     tid = session.tenant_id
     schedule, profile, rules, _ = setup
-    billed = db.invoiced_booking_ids(tid, ids) | set(db.deposits_for_bookings(tid, ids))
+    billed = db.invoiced_booking_ids(tid, ids)
+    # The launch schema omits equipment hire. A failed ledger read on the
+    # full schema must still prevent changes, even for an unpaid reservation.
+    if not settings.launch_schema:
+        billed = billed | set(db.deposits_for_bookings(tid, ids))
     credits = wallet.credits_of(schedule)
     now = datetime.now(scheduling.DIARY_TZ)
     mode = cfg.get("portal_reschedule_mode") or "auto"
@@ -324,6 +328,7 @@ def _manageable(session, cfg, setup, token, ids):
                 or (row.get("contact") or "").lower() != session.contact["email"].lower()
                 or row.get("quantity") not in (None, 1) or not row.get("updated_at")
                 or row.get("source") == "calendar" or row.get("deposit_amount") or row.get("quoted_amount")
+                or row.get("unit_id") or row.get("hire_state")
                 or row.get("recurrence_id") or row.get("engineer_id") or not row.get("details")):
             continue
         details = row["details"]
