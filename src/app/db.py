@@ -7558,7 +7558,7 @@ def crm_contact_temperatures(tenant_id: str, client: Client | None = None) -> di
 def crm_list_contacts(tenant_id: str, q: str | None = None, limit: int = 100,
                       offset: int = 0, client: Client | None = None) -> list[dict]:
     """Contacts newest-activity first, each with its company embedded. `q`
-    filters on name OR email (the list page's search box)."""
+    filters on name, email or phone."""
     query = (
         (client or db()).table("crm_contacts")
         .select("*, crm_companies(id,name,domain)")
@@ -7567,7 +7567,7 @@ def crm_list_contacts(tenant_id: str, q: str | None = None, limit: int = 100,
         .range(offset, offset + limit - 1)
     )
     if q:
-        query = query.or_(f"email.ilike.%{q}%,name.ilike.%{q}%")
+        query = query.or_(f"email.ilike.%{q}%,name.ilike.%{q}%,phone.ilike.%{q}%")
     return query.execute().data or []
 
 

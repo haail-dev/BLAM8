@@ -354,3 +354,12 @@ from tests.booking_fixtures import carried_config
 def _established_booking_policy(monkeypatch):
     from app import db
     monkeypatch.setattr(db, "get_scheduling_config", lambda *a, **k: carried_config())
+
+
+def test_phone_only_record_must_keep_an_address(stores):
+    caller = dict(_contact(), email=None, phone="+447700900123")
+    with pytest.raises(record_edits.EditError, match="email"):
+        record_edits.edit_contact_basics("t1", caller, phone="")
+    assert not stores["updated"]
+    record_edits.edit_contact_basics("t1", caller, phone="", email="customer@example.org")
+    assert stores["updated"] == [("c7", {"phone": "", "email": "customer@example.org"})]

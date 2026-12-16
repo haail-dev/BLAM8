@@ -130,6 +130,8 @@ def edit_contact_basics(tenant_id: str, contact: dict, *, name: str | None = Non
             changes["email"] = (contact.get("email") or "", e)
     if phone is not None:
         p = " ".join(str(phone).split())[:40]
+        if not p and contact.get("phone") and not (contact.get("email") or "email" in changes):
+            raise EditError("Add an email address before removing the only phone number.")
         if p != (contact.get("phone") or ""):
             changes["phone"] = (contact.get("phone") or "", p)
     if not changes:

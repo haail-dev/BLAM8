@@ -432,3 +432,19 @@ def test_contact_card_keeps_bookings_and_payments_out_of_you_owe(client, monkeyp
     assert 'data-promise="p1"' not in html and "Host Biscuit" not in html      # the diary's, not a debt
     assert 'data-promise="p2"' not in html and "pay the deposit" not in html   # Money's, not a debt
     assert "1 open · 1 on the day" in html                                      # the face counts what it shows
+
+
+def test_phone_only_caller_in_logbook_and_contact_page(client, monkeypatch):
+    phone = "+447700900123"
+    contact = dict(CONTACTS[0], name=None, email=None, phone=phone, crm_companies=None)
+    activity = dict(ACTIVITIES[0], contact_id=contact["id"], activity_type="voice_call",
+                    subject="WhatsApp enquiry · New prospect", summary="WhatsApp call about pricing.",
+                    direction="inbound")
+    Env(monkeypatch, contacts=[contact], deals=[], activities=[activity])
+    monkeypatch.setattr(dashboard.db, "crm_latest_activities", lambda *a, **k: [activity])
+    for url in ("/app/crm", "/app/crm/contacts/" + contact["id"]):
+        page = client.get(url)
+        assert page.status_code == 200 and phone in page.text
+        assert activity["summary"] in page.text
+        assert 'title="None"' not in page.text
+    assert activity["subject"] in page.text and ">Conversation</button>" not in page.text

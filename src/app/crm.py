@@ -612,7 +612,7 @@ def pipeline_view(stages: list[dict], deals: list[dict]) -> list[dict]:
 _TONES = {"positive": "emerald", "concerned": "amber", "frustrated": "rose", "angry": "rose"}
 _GROUP_ORDER = ("Today", "Yesterday", "This week", "This month", "Earlier")
 _LIVE_BOOKING = ("offered", "proposed", "confirmed")
-_SAID = ("email", "sms", "portal", "portal_chat", "call")
+_SAID = ("email", "sms", "portal", "portal_chat", "call", "voice_call")
 
 
 def _initials(name: str, email: str) -> str:
@@ -740,7 +740,7 @@ def logbook(contacts: list[dict], *, dependants=(), bookings=(), invoices=(),
         days = c.get("days_since_last")
         entries.append({
             **c,
-            "title": name or c.get("email") or "—",
+            "title": name or c.get("email") or c.get("phone") or "—",
             "initials": _initials(name, c.get("email") or ""),
             "tone": _TONES.get((c.get("sentiment") or "").lower(), "slate"),
             "company": (company.get("name") or "") if isinstance(company, dict) else "",

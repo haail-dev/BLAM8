@@ -23,7 +23,7 @@ Delegate every product question or follow-up to the client backend. Never guess
 facts, prices, availability or policies. Speak only from its current result.
 You cannot access private accounts, change records, book, send or call anyone.
 Acknowledge a request briefly as you delegate. If a lookup takes time, stay
-responsive to the caller. Never invent progress. Don't ask for personal data.
+responsive to the caller. Never invent progress.
 When the caller clearly finishes, including "thank you, that'll do", respond
 warmly and finish with the word goodbye. Do not delegate a farewell. Thank
 you alone is not a sign-off. Keep listening and resume if they interrupt.
@@ -33,15 +33,31 @@ GREETING = ("Greet the caller immediately in English. Say 'Hi, I’m Blam Eight�
 
 
 def session_config(receipt=None):
-    prompt = PROMPT
-    if receipt:
+    ask_name = receipt and receipt.caller and receipt.caller.ask_name
+    prompt = PROMPT + ("\nOnly ask for a first name as described below. Never ask for other personal details."
+                       if ask_name else "\nDon't ask for personal data.")
+    if receipt and receipt.service.grant.opted_in_at:
         prompt += """
 Delegate each explicit booking request separately. The business must approve
 requests. Never claim a booking or a change is complete. Report only the
 backend's response. Do not ask for contact details or reference numbers."""
+    greeting = GREETING
+    if receipt and receipt.caller:
+        greeting = ("Greet the caller immediately. Say 'Hi, I’m Blam Eight’s AI receptionist. "
+                    "We save your number and a short enquiry note. Say “don’t save this” "
+                    "to skip that. How can I help?' Then pause and listen.")
+        prompt += """
+Never identify the caller from their number or reveal saved details.
+Respect any refusal to save details. Never promise a record has been saved."""
+        if ask_name:
+            prompt += """
+Only if a name would help with a substantive enquiry and none was offered,
+you may ask once, after helping, 'What first name should I put on the enquiry, if any?'
+Skip this for quick questions, refusals and farewells. Never require a name.
+Do not delegate a name or repeat it to the backend."""
     return {"model": "gpt-live-1.1", "store": False, "instructions": prompt,
             "input": [{"type": "message", "role": "developer",
-                       "content": [{"type": "input_text", "text": GREETING}]}],
+                       "content": [{"type": "input_text", "text": greeting}]}],
             "audio": {"format": {"type": "audio/pcm", "rate": 24000},
                       "output": {"voice": "marin"}},
             "delegation": {"type": "client"}}
@@ -80,6 +96,8 @@ class Questions:
                         self.consumed = max(p[1] for p in self.pending)
                         self.pending.clear()
                 self.ending.caller_delta(start, end, text)
+            if self.receipt and self.receipt.caller:
+                self.receipt.caller.input(start, end, text)
             self.pending.append(part)
         elif kind == "session.delegation.created":
             job, offset = event["delegation"], event["offset_ms"]
@@ -107,6 +125,10 @@ class Questions:
         question = re.sub(r"\[[^\]]*\]", " ", "".join(p[2] for p in parts)).strip()
         if len(question) > 1000 or not any(c.isalpha() for c in question):
             return "Ask for a shorter, clearer question."
+        if self.receipt and self.receipt.caller:
+            question = self.receipt.caller.public_question(question)
+            if not question:
+                return None
         if signoff(question) or courtesy(question):
             # The voice layer handles social turns, even if it delegated one.
             return None
@@ -206,8 +228,11 @@ async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None, rec
                     if first:
                         log.info("WhatsApp test call first audio in %d ms", (time.monotonic() - started) * 1000)
                         first = False
-            elif kind == "session.output_transcript.delta" and ending:
-                ending.assistant_delta(event["delta"])
+            elif kind == "session.output_transcript.delta":
+                if ending:
+                    ending.assistant_delta(event["delta"])
+                if receipt and receipt.caller:
+                    receipt.caller.output(event["delta"])
             elif kind == "session.closed":
                 closed = True
                 return
@@ -219,6 +244,8 @@ async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None, rec
 
     tasks = []
     try:
+        if receipt:
+            await receipt.recognise()
         await send("session.start", session=session_config(receipt))
         async with asyncio.timeout(8):
             while True:

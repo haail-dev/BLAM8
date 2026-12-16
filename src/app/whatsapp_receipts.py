@@ -75,6 +75,7 @@ class Grant:
     sender: str = field(repr=False)
     operator: str
     opted_in_at: int
+    crm_opted_in_at: int = 0
 
 
 class Receipts:
@@ -88,20 +89,23 @@ class Receipts:
                                            grant.route.phone_number_id, grant.sender)
         self.links = self.scope + ":" + _key(grant.operator, grant.opted_in_at)
 
-    def access(self, stamp):
+    def access(self, stamp, *, crm=False):
+        consent = self.grant.crm_opted_in_at if crm else self.grant.opted_in_at
         route = self.grant.route
         conn = resolve(self.lookup, route.waba_id, route.phone_number_id)
         now = time.time()
-        if (not conn or conn.route != route or not 0 < self.grant.opted_in_at <= stamp
+        if (not conn or conn.route != route or not 0 < consent <= stamp
                 or stamp < route.active_from or not 0 <= now - stamp < DAY - 30
                 or self.store.get(self.scope + ":stop")):
             raise PermissionError()
         uid = self.grant.operator
         concierge_checks.access(self.tid, uid)
-        if not all(db.module_active(self.tid, name) for name in ("scheduling", "crm")):
+        if not db.module_active(self.tid, "crm") or (not crm and not db.module_active(self.tid, "scheduling")):
             raise PermissionError()
         member = people.member(db.get_member(self.tid, uid))
         if not member["active"] or member["user_id"] != uid or not people.is_admin(member):
+            raise PermissionError()
+        if crm and not people.can_do(member, "crm", "edit"):
             raise PermissionError()
         return member
 
@@ -119,7 +123,7 @@ class Receipts:
         if body.casefold() == "stop":
             self.store.set(self.scope + ":stop", "1")
             return False  # also honour the pilot's existing chat STOP
-        if body.casefold() == "reset":
+        if body.casefold() == "reset" or not self.grant.opted_in_at:
             return False
         correction = _CORRECTION.match(body.replace("’", "'"))
         link = self.links + (":reply:" + _key(msg.reply_to) if msg.reply_to else ":single")
@@ -166,6 +170,21 @@ class Call:
         self.actions = {}
         self.lock = Lock()
         self.closed = False
+        self.caller = None
+
+    async def recognise(self):
+        if not self.service.grant.crm_opted_in_at:
+            return
+        import asyncio
+        from app import whatsapp_crm
+
+        try:
+            # A slow read must neither block media indefinitely nor install a
+            # late result after the caller has already started talking.
+            async with asyncio.timeout(1.5):
+                self.caller = await asyncio.to_thread(whatsapp_crm.recognise, self.service, self.stamp)
+        except Exception:
+            log.warning("WhatsApp caller lookup unavailable")
 
     def request(self, text):
         value = " ".join(text.lower().replace("’", "'").strip(" .?!").split())
@@ -175,6 +194,8 @@ class Call:
                     r"\b(book|bookings?|appointments?|visit|reschedule|cancel|move|confirm)\b", value):
                 return "Ask for one clear booking request and an exact date and time for a move or new booking."
             return None
+        if not self.service.grant.opted_in_at:
+            return REFUSED
         verb, day, clock = match.groups()
         with self.lock:
             if self.closed or (verb in ("move", "reschedule", "book")) != bool(day):
@@ -285,6 +306,13 @@ class Call:
             if self.closed:
                 return
             self.closed = True
+            if self.caller:
+                try:
+                    self.caller.finish(self)
+                except Exception:
+                    log.warning("WhatsApp enquiry could not be recorded")
+                finally:
+                    self.caller = None
             if not self.actions:
                 return
             try:
@@ -335,16 +363,27 @@ def review_app():
 
     from app.whatsapp_pilot import create_app
 
-    if os.environ.get("WHATSAPP_CALL_RECEIPTS") != "true":
-        raise RuntimeError("WhatsApp call receipts are disabled")
+    receipts = os.environ.get("WHATSAPP_CALL_RECEIPTS") == "true"
+    crm = os.environ.get("WHATSAPP_CALLER_CRM") == "true"
+    if not (receipts or crm):
+        raise RuntimeError("WhatsApp review services are disabled")
+
+    def consent(key, enabled):
+        if not enabled:
+            return 0
+        stamp = int(os.environ[key])
+        if not 0 < stamp <= time.time():
+            raise RuntimeError("Missing caller consent")
+        return stamp
 
     def factory(cfg, lookup):
-        from redis import Redis
         operator = str(UUID(os.environ["WHATSAPP_REVIEW_OPERATOR"]))
-        stamp = int(os.environ["WHATSAPP_RECEIPTS_OPTED_IN_AT"])
-        if not cfg.calls_since or not cfg.live_api_key or not 0 < stamp <= time.time():
-            raise RuntimeError("Missing call setup or receipt consent")
-        grant = Grant(cfg.connection().route, cfg.tester, operator, stamp)
+        if not cfg.calls_since or not cfg.live_api_key:
+            raise RuntimeError("Missing call setup")
+        grant = Grant(cfg.connection().route, cfg.tester, operator,
+                      consent("WHATSAPP_RECEIPTS_OPTED_IN_AT", receipts),
+                      consent("WHATSAPP_CALLER_CRM_OPTED_IN_AT", crm))
+        from redis import Redis
         store = Redis.from_url(os.environ["WHATSAPP_CLAIMS_URL"], socket_timeout=3,
                                socket_connect_timeout=3)
         return Receipts(grant, lookup, store)

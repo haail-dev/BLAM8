@@ -26,6 +26,8 @@ _WHATSAPP_EVIDENCE = (
     'deploy/whatsapp/build.sh', 'docs/operations/whatsapp-pilot.md',
     'tests/test_whatsapp_isolation.py', 'tests/test_whatsapp_pilot.py',
     'tests/test_whatsapp_calls.py', 'tests/test_whatsapp_live.py',
+    'tests/test_whatsapp_crm.py', 'tests/test_whatsapp_crm_database.py',
+    'db/migrations/20261216_whatsapp_crm.sql', 'db/migrations/20261216_whatsapp_crm_rollback.sql',
     'tests/test_whatsapp_call_ending.py', 'tests/test_whatsapp_receipts.py',
 )
 OPERATOR_SOURCES.update(dict.fromkeys((
@@ -33,6 +35,7 @@ OPERATOR_SOURCES.update(dict.fromkeys((
     'src/app/whatsapp_concierge.py', 'src/app/whatsapp_voice.py',
     'src/app/whatsapp_transcribe.py', 'src/app/whatsapp_calls.py',
     'src/app/whatsapp_call_audio.py', 'src/app/whatsapp_live.py',
+    'src/app/whatsapp_crm.py',
     'src/app/whatsapp_call_ending.py', 'src/app/whatsapp_receipts.py',
 ), _WHATSAPP_EVIDENCE))
 # Additional runtime sources associated with feature evidence but excluded from
@@ -66,6 +69,8 @@ SOURCE_CAPABILITIES = {
     "src/app/templates/app/_thread.html": "email",
     'src/app/crm_routes.py': 'crm',
     'src/app/crm_sequences.py': 'crm',
+    'src/app/templates/app/crm_contact.html': 'crm',
+    'src/app/templates/app/crm_contacts.html': 'crm',
     'src/app/templates/app/crm_locked.html': 'crm',
     'src/app/templates/app/home.html': 'crm',
     'src/app/static/tour.js': 'crm',
