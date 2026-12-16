@@ -119,3 +119,88 @@ def test_public_audio_candidates_only():
     for sdp in [media + private, media + public + media, media + public.replace("udp", "tcp")]:
         with pytest.raises(ValueError):
             calls.audio_offer(sdp)
+
+
+def test_private_demo_requires_isolation_and_shared_claims(sent, monkeypatch):
+    monkeypatch.setenv("WHATSAPP_PRIVATE_DEMO_SINCE", "1")
+    with pytest.raises(RuntimeError, match="live audio"):
+        wa.create_app()
+    monkeypatch.setenv("WHATSAPP_LIVE_API_KEY", "synthetic-live-key")
+    with pytest.raises(RuntimeError, match="isolated"):
+        wa.create_app(receipt_factory=lambda *_: pytest.fail("CRM must stay disconnected"))
+    with pytest.raises(RuntimeError, match="duplicate protection"):
+        wa.create_app()
+    monkeypatch.setenv("WHATSAPP_PRIVATE_DEMO_SINCE", "0")
+    with TestClient(wa.create_app()) as client:
+        assert post(client, payload()).status_code == 200
+    assert not sent
+
+
+def test_private_demo_multiple_days_replay_and_pause(sent, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from app import whatsapp_concierge as chat, whatsapp_live
+    from test_whatsapp_pilot import event
+
+    claims, state, connected, asked = set(), {}, [], []
+
+    class Store:
+        @staticmethod
+        def from_url(url, **kwargs):
+            return Store()
+
+        def eval(self, script, count, key, digest, mode):
+            assert mode == "demo"
+            if (key, digest) in claims:
+                return 0
+            claims.add((key, digest))
+            return 1
+
+        def mget(self, *keys):
+            return [state.get(key) for key in keys]
+
+        def set(self, key, value, nx=False):
+            if not nx or key not in state:
+                state[key] = value.encode()
+
+    async def connect(self, cid, sdp):
+        assert self.receipts is None and self.reserve("live") and self.reserve("ask")
+        assert not self.reserve("probe:1")
+        connected.append(cid)
+
+    monkeypatch.setitem(sys.modules, "redis", SimpleNamespace(Redis=Store))
+    monkeypatch.setitem(sys.modules, "redis.exceptions", SimpleNamespace(RedisError=ConnectionError))
+    monkeypatch.setenv("WHATSAPP_CLAIMS_URL", "redis://store.invalid")
+    monkeypatch.setenv("WHATSAPP_LIVE_API_KEY", "synthetic-live-key")
+    monkeypatch.setenv("WHATSAPP_LIVE_PROBE", "true")
+    monkeypatch.setenv("WHATSAPP_PRIVATE_DEMO_SINCE", str(int(time.time()) - 172800))
+    monkeypatch.setattr(whatsapp_live, "startup_probe", lambda *_: pytest.fail("Paid probe"))
+    monkeypatch.setattr(calls.IncomingCalls, "_run", connect)
+    monkeypatch.setattr(chat, "_begin_reply", lambda *_: True)
+    monkeypatch.setattr(chat.PilotChat, "_ask", lambda _, q: asked.append(q) or "Test answer")
+
+    def message(index, body):
+        return event(id=f"wamid.{index}", text={"body": body})
+
+    with TestClient(wa.hosted_app()) as client:
+        assert post(client, payload(), "wrong").status_code == 403
+        post(client, payload(**{"from": "447700900124"}))
+        post(client, payload(timestamp=str(int(time.time()) - 45)))
+        post(client, payload(phone="404"))
+        post(client, event(**{"from": "447700900124"}, text={"body": "Other sender"}))
+        assert not claims
+        for i in range(22):
+            assert post(client, message(i, "Question")).status_code == 200
+        post(client, payload())
+        post(client, message(22, "stop"))
+    with TestClient(wa.hosted_app()) as client:
+        post(client, payload())
+        post(client, payload(id="wacid.second"))
+        post(client, message(23, "reset"))
+        post(client, message(24, "Paused"))
+        post(client, message(25, "start"))
+        post(client, message(0, "Replay"))
+        post(client, message(26, "New question"))
+    assert connected == ["wacid.in", "wacid.second"]
+    assert asked == ["Question"] * 22 + ["New question"]
+    assert len(sent) == 25
