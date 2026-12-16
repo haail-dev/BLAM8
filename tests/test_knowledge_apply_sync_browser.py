@@ -163,9 +163,11 @@ def test_apply_records_advanced_version_and_decisions_in_the_shared_checkpoint(a
     _, item = guidance.current(review_ctx, review_row, form)
     assert item["kind"] == "note" and item["id"] == "5"
     scope = {"note_id": "5", "focus_hash": guidance.identity(item)}
+    before_preview = c.get("/device-sync/flow").json()["payload"]
     preview = synced(c, action + "/corrections", {"version": "v1", "question": REQUEST, "form": form, **scope})
     assert preview.status_code == 200 and preview.json()["changes"][0]["removals"]
     after_preview = c.get("/device-sync/flow").json()["payload"]
+    assert after_preview.get("refresh") == before_preview.get("refresh")
     assert after_preview["form"][action + ":0"]["version"] == "v1"
     operation = str(uuid4())
     applied = synced(c, action + "/corrections/apply",
@@ -232,6 +234,11 @@ DRIVER = r"""
     await win.Blam8KnowledgeSourceReview.ask(REQUEST,form,{note_id:'5',focus_hash:turn.focus_hash});
     const button=pc.contentDocument.querySelector('[data-source-apply]');
     if(!button || !form.querySelector('[data-source-preview]').textContent.includes('Remove this exact paragraph'))throw Error('Removal preview did not offer Apply');
+    // Read the preview revision from the second device before committing.
+    // A preview must never trigger a reload of the still-unchanged draft.
+    phone.contentWindow.blam8Document='stale';
+    await phone.contentWindow.Blam8DeviceSync.refresh();
+    if(phone.contentWindow.blam8Document!=='stale')throw Error('Preview reloaded the second device');
     // Live ordering: the shared revision changes before this device reads the
     // Apply response, and an idle poll compares it with the device's own copy.
     let polled=false;
@@ -241,9 +248,6 @@ DRIVER = r"""
       return response;
     };
     win.blam8Document='original';
-    // Mark the old phone document before Apply: its normal poll may already
-    // reload it while the originating device's assertions are running.
-    phone.contentWindow.blam8Document='stale';
     button.click();
     await until(()=>pc.contentWindow.blam8Document!=='original' || (polled && !win.Blam8KnowledgeSourceReview.working() && !win.blam8KnowledgeImportBusy));
     if(pc.contentWindow.blam8Document!=='original')throw Error('Originating device reloaded on its own Apply');
@@ -263,8 +267,9 @@ DRIVER = r"""
     const snapshot=Object.values(state.payload.form).find(f=>f.action.endsWith('/'+REVIEW));
     if(!snapshot || snapshot.version!=='v2' || snapshot.values.action_1[0]!=='keep' || (snapshot.values[MATCH]||[])[0]!=='keep_both' || snapshot.values.content_5[0].includes('previous reference'))throw Error('Checkpoint lacks the applied draft or decisions: '+JSON.stringify(snapshot));
     if(state.payload.guide.data.focus.id!=='5')throw Error('Shared guide focus moved: '+JSON.stringify(state.payload.guide.data.focus));
-    // The second device reloads to the stored drafts and recovers the decisions.
-    await phone.contentWindow.Blam8DeviceSync.refresh();
+    // A poll can already have replaced the phone document. Only refresh the
+    // old one. The replacement may still be loading its sync script.
+    if(phone.contentWindow.blam8Document==='stale')await phone.contentWindow.Blam8DeviceSync.refresh();
     await reloaded(phone,'stale');
     await ready(phone);
     const restored=decisions(phone);

@@ -117,10 +117,10 @@ Unchanged forms still share replay protection. Revision conflicts remain termina
 until reconciliation: settled readiness promises never schedule an automatic
 retry or a repeated microtask loop. Later normal polls do not restart the guide.
 
-A successful Knowledge request other than a guide turn records a refresh hint
-naming its operation, so other devices reload and show the stored drafts. The
-device that sent the operation recognises its own hint and keeps its page and
-unsaved decisions. Applying a source correction also records the applied
+Guide turns and source correction previews leave the existing refresh hint
+unchanged. Other successful Knowledge writes record their operation as a
+refresh hint so other devices reload the stored drafts. The device that sent
+the operation recognises its own hint and keeps its page and unsaved decisions. Applying a source correction also records the applied
 wording and the advanced stored version in the review's form checkpoint within
 the same revision, so a reload on any device restores the remaining note and
 overlap decisions and derives the current note from them again. The review
