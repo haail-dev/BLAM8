@@ -56,6 +56,22 @@ async function reviewBookingDiary(label, bookable){
  await until('document.querySelector("[data-card-booking]").value==='+JSON.stringify(String(bookable)));
  await button('Next');
 }
+// The mobile guide hides the duplicate form as soon as its own actions render.
+// Check each set of controls when it is visible.
+const moneyPage='location.pathname==="/app/setup/charges" && document.querySelector("[data-money-choice] form")';
+const moneyLabels=['Set up in BLAM8','Handle outside BLAM8','Decide later'];
+async function checkGuidedMoneyChoices(){
+ await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
+ assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
+ assert.deepEqual(await evaluate('[...document.querySelectorAll(".guided-question [data-money-options] button")].filter(b=>b.checkVisibility() && !b.disabled).map(b=>b.textContent)'),moneyLabels);
+ if(+widthText===390){
+   assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
+   assert.equal(await evaluate('document.querySelector("[data-money-choice] form").checkVisibility()'),false);
+ }else await checkMoneyForm();
+}
+async function checkMoneyForm(){
+ assert.deepEqual(await evaluate('[...document.querySelectorAll("[data-money-choice] button[name=choice]")].filter(b=>b.checkVisibility() && !b.disabled).map(b=>b.textContent)'),moneyLabels);
+}
 async function replay(){
 try{
  await cdp('Page.enable');await cdp('Emulation.setDeviceMetricsOverride',{width:+widthText,height:+heightText,deviceScaleFactor:1,mobile:false});
@@ -261,15 +277,12 @@ try{
    await click(venue+' button:last-child');
    assert(await evaluate('document.querySelector(\'[data-requirement="Venue"][aria-pressed="true"]\')'));
    await button('Next');
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")');
-   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
-   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
-   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
-   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
-   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
+   await until(moneyPage);
+   await checkGuidedMoneyChoices();
    if(+widthText===390){
      await click('#bc-close');
      await until('!document.querySelector("#bc-panel").checkVisibility() && document.querySelector("[data-money-choice] form").checkVisibility()');
+     await checkMoneyForm();
      await click('[data-money-choice] [value="needed"]');
    }else await click('[data-money-options] button:first-child');
    await until('document.querySelector(".guided-question [data-money-fields]") && document.querySelector("#bc-panel").checkVisibility()');
@@ -540,22 +553,20 @@ try{
      }
      await until('location.pathname==='+JSON.stringify(next)+' && document.querySelector(".guided-title")');
    }
-   await until('location.pathname==="/app/setup/charges" && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
-   assert(await evaluate('document.querySelector("[data-setup-choice]").innerText.includes("Handle outside BLAM8")'));
+   await until(moneyPage);
    if(race?.startsWith('progress-race')){
      await cdp('Page.reload');
-     await until('window.Blam8DeviceSync?.isReady() && document.querySelector("[data-setup-choice]")?.innerText.includes("Handle outside BLAM8")');
+     await until('window.Blam8DeviceSync?.isReady() && '+moneyPage);
      assert.equal(await evaluate('location.pathname'),'/app/setup/charges');
    }
    if(await evaluate('document.querySelector("#bc-panel").classList.contains("hidden")'))await click('#bc-bubble');
-   await until('document.querySelector("#bc-panel")?.checkVisibility() && document.querySelector(".guided-question .guided-ask")?.textContent.includes("handle quotes, invoices and payments")');
-   assert(await evaluate('document.querySelector(".guided-question").firstElementChild.matches(".guided-title")'));
-   assert(await evaluate('["Set up in BLAM8","Handle outside BLAM8","Decide later"].every(label=>[...document.querySelectorAll(".guided-question [data-money-options] button")].some(b=>b.textContent===label && b.checkVisibility()))'));
-   if(+widthText===390)assert(await evaluate('document.querySelector("#bc-panel").getBoundingClientRect().top>document.querySelector("[data-setup-choice]").getBoundingClientRect().top'));
+   await checkGuidedMoneyChoices();
    const deferred=area==='handoff';
    const choice=deferred?'Decide later':'Handle outside BLAM8';
    if(deferred){
      await click('#bc-close');
+     await until('!document.querySelector("#bc-panel").checkVisibility() && document.querySelector("[data-money-choice] form").checkVisibility()');
+     await checkMoneyForm();
      await click('[data-money-choice] [value="deferred"]');
    }else await button(choice);
    await until('location.pathname==="/app/setup/diary" && window.Blam8GuidedSetup?.currentStop()==="choice.diary"');
