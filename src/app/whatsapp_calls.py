@@ -35,7 +35,7 @@ def offers(payload, route, tester, start):
                     continue
                 if call.get("event") == "terminate":
                     # Some termination notifications reverse the two participants.
-                    yield cid, None
+                    yield cid, None, None
                     continue
                 stamp, session = call.get("timestamp"), call.get("session")
                 if (call.get("from") != tester or call.get("event") != "connect"
@@ -46,7 +46,7 @@ def offers(payload, route, tester, start):
                     continue
                 sdp = session.get("sdp")
                 if isinstance(sdp, str) and 0 < len(sdp) <= 32768:
-                    yield cid, sdp
+                    yield cid, sdp, int(stamp)
 
 
 def audio_offer(sdp):
@@ -70,10 +70,11 @@ def audio_offer(sdp):
 
 
 class IncomingCalls:
-    def __init__(self, route, tester, start, lookup, reserve, live_key):
+    def __init__(self, route, tester, start, lookup, reserve, live_key, *, receipts=None):
         self.route, self.tester, self.start = route, tester, start
         self.lookup, self.reserve = lookup, reserve
         self.live_key = live_key
+        self.receipts = receipts
         self.active = None
         self.task = None
         self.lock = asyncio.Lock()
@@ -91,7 +92,7 @@ class IncomingCalls:
         return current
 
     async def receive(self, payload, claim):
-        for cid, offer in offers(payload, self.route, self.tester, self.start):
+        for cid, offer, stamp in offers(payload, self.route, self.tester, self.start):
             async with self.lock:
                 if offer is None:
                     if self.active == cid and self.task:
@@ -109,6 +110,7 @@ class IncomingCalls:
                 except Exception:
                     raise HTTPException(503) from None
                 self.active = cid
+                self.call_stamp = stamp
                 self.task = asyncio.create_task(self._run(cid, offer))
                 self.task.add_done_callback(self._finished)
                 log.info("WhatsApp test call received")
@@ -138,6 +140,7 @@ class IncomingCalls:
 
     async def _run(self, cid, offer):
         peer = None
+        receipt = None
         signalled = False
         stage = "offer"
         try:
@@ -174,19 +177,25 @@ class IncomingCalls:
             log.info("WhatsApp test call connected")
             stage = "conversation"
             track = peer.getReceivers()[0].track
+            if self.receipts:
+                receipt = self.receipts.begin(self.route, self.tester, cid, self.call_stamp)
             await converse(self.live_key, self.reserve, speaker.enqueue,
-                           lambda send: microphone(track, send), playback=speaker.playback)
+                           lambda send: microphone(track, send), playback=speaker.playback, receipt=receipt)
         except asyncio.CancelledError:
             log.info("WhatsApp test call disconnected")
             raise
         except Exception as error:
             log.warning("WhatsApp test call failed at %s (%s)", stage, type(error).__name__)
         finally:
-            if peer:
-                await peer.close()
-            if signalled and not asyncio.current_task().cancelling():
-                try:
-                    await self.signal(cid, "terminate")
-                except Exception:
-                    log.warning("WhatsApp test call termination unconfirmed")
-            log.info("WhatsApp test call closed")
+            try:
+                if peer:
+                    await peer.close()
+                if signalled and not asyncio.current_task().cancelling():
+                    try:
+                        await self.signal(cid, "terminate")
+                    except Exception:
+                        log.warning("WhatsApp test call termination unconfirmed")
+                log.info("WhatsApp test call closed")
+            finally:
+                if receipt:
+                    await asyncio.to_thread(receipt.finish)

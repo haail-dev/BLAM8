@@ -56,6 +56,7 @@ class InboundMessage:
 @dataclass(frozen=True)
 class InboundText(InboundMessage):
     body: str = field(repr=False)
+    reply_to: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,12 @@ def inbound_messages(payload, lookup: Lookup) -> Iterator[InboundText | InboundV
                 if msg.get("type") == "text" and isinstance(msg.get("text"), dict):
                     body = msg["text"].get("body")
                     if isinstance(body, str) and body.strip():
-                        yield InboundText(*identity, body)
+                        context = msg.get("context")
+                        reply = context.get("id") if isinstance(context, dict) else None
+                        if reply is not None and (not isinstance(reply, str)
+                                or not re.fullmatch(r"wamid\.[!-~]{1,500}", reply)):
+                            continue
+                        yield InboundText(*identity, body, reply)
                 elif msg.get("type") == "audio" and isinstance(msg.get("audio"), dict):
                     audio = msg["audio"]
                     media, digest = audio.get("id"), audio.get("sha256")
@@ -119,9 +125,8 @@ def inbound_texts(payload, lookup: Lookup) -> Iterator[InboundText]:
     return (m for m in inbound_messages(payload, lookup) if isinstance(m, InboundText))
 
 
-def _post(lookup: Lookup, message: InboundMessage, payload: dict, timeout: int) -> httpx.Response | None:
+def _post(lookup: Lookup, route: Route, payload: dict, timeout: int) -> httpx.Response | None:
     """Recheck ownership and use the current credential only for this exact grant."""
-    route = message.route
     connection = resolve(lookup, route.waba_id, route.phone_number_id)
     if connection is None or connection.route != route:
         return None
@@ -135,13 +140,21 @@ def _post(lookup: Lookup, message: InboundMessage, payload: dict, timeout: int) 
 
 def mark_read_and_typing(lookup: Lookup, message: InboundMessage) -> httpx.Response | None:
     """Acknowledge only the inbound message for which a reply is starting."""
-    return _post(lookup, message, {
+    return _post(lookup, message.route, {
         "status": "read", "message_id": message.message_id, "typing_indicator": {"type": "text"},
     }, timeout=2)
 
 
 def send_reply(lookup: Lookup, message: InboundMessage, body: str) -> httpx.Response | None:
-    return _post(lookup, message, {
+    return _post(lookup, message.route, {
         "recipient_type": "individual", "to": message.sender, "type": "text",
         "context": {"message_id": message.message_id}, "text": {"preview_url": False, "body": body},
+    }, timeout=8)
+
+
+def send_call_text(lookup: Lookup, route: Route, sender: str, body: str) -> httpx.Response | None:
+    """A call ID is not a WhatsApp message ID. Send in the caller's chat."""
+    return _post(lookup, route, {
+        "recipient_type": "individual", "to": sender, "type": "text",
+        "text": {"preview_url": False, "body": body},
     }, timeout=8)

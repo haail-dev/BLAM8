@@ -4,7 +4,7 @@ This branch contains an opt-in FastAPI entry point for testing a single
 WhatsApp Cloud API number and one consenting tester. The normal BLAM8 server
 does not load it. The default mode only answers a ping. An optional, time-limited
 mode answers typed questions and voice notes through BLAM8's public website Concierge.
-A separate switch enables incoming test calls. The pilot has no owner
+A separate switch enables incoming test calls. The ordinary pilot has no owner
 credentials, CRM tools or inbox access.
 
 ## What the pilot can access
@@ -188,6 +188,56 @@ Meta credential may expire earlier. There is no automatic renewal.
   phone verifies playback. Remove the pilot key and redeploy to disable,
   then turn off voice calls and unsubscribe from `calls` when finished.
 
+## Optional post-call review test
+
+This mode is off. Neither the normal app nor the hosted pilot starts it.
+Use a separate isolated integration worker with synthetic BLAM8 data, the
+application dependencies and the pilot media dependencies. Never put a
+production database credential on the pilot. No migration is required.
+
+The separate factory is `app.whatsapp_receipts:review_app`. It requires
+the existing call pilot setup, a shared Redis store, a test business with
+active Concierge, Diary and CRM, and these additional settings.
+
+| Setting | Purpose |
+| --- | --- |
+| `WHATSAPP_CALL_RECEIPTS` | Explicitly set to `true` only for the authorised review test |
+| `WHATSAPP_REVIEW_OPERATOR` | UUID of an active owner or manager for that test tenant |
+| `WHATSAPP_RECEIPTS_OPTED_IN_AT` | Unix time of the tester’s explicit agreement to receive recaps |
+
+The tester and business number stay fixed. Do not transfer consent to a
+different person or grant. A typed **stop** blocks future receipts on that
+grant. Keep the hashed stop marker until a new opt-in is verified. Removing
+the review worker disables this workflow. Existing records need separate
+retention handling. The normal pilot has no private CRM access.
+
+* Ask for one request at a time. Examples include “Confirm my booking”,
+  “Move my appointment to tomorrow at 3pm”, “Cancel my visit” and
+  “Book an appointment tomorrow at 2pm”. Supported dates are today,
+  tomorrow and ISO dates, with UK quarter-hour times or future morning
+  and afternoon windows. No guessing between multiple live bookings.
+* An existing booking must have the tester’s exact international phone
+  number as its contact. At most one existing booking proposal goes to the
+  operator’s waiting list per call. One new appointment request can go to
+  CRM Tasks. It holds no slot. Caller audio cannot approve either.
+* On disconnect, including a dropped call, recheck membership, consent,
+  the receiving line and the records. A completed change needs a matching
+  Concierge execution receipt and the current diary state. Pending requests
+  have their own section. An information-only call sends nothing. An owner
+  decision made after the recap does not trigger another message.
+* The [Meta calling window](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/pricing#how-calling-changes-the-24-hour-customer-service-window)
+  starts with the inbound call. Send at most once during that window.
+  Never use the call ID as a reply message ID. A Redis claim precedes the
+  Graph request. Provider acceptance does not establish delivery. There is
+  no automatic retry on an uncertain send or recovery after a process crash.
+* Quote the recap to submit a correction. A clear unquoted correction can
+  also match one recent recap. Multiple recent calls need manual matching.
+  The team gets a CRM task with the reply and record references. Review
+  it against any waiting card before acting. A reply never grants approval.
+  Redis retains opaque references for one day. Audio, transcripts and
+  customer-facing summary text are not written to the receipt cache.
+  No customer messaging runs from the private scheduled-check worker.
+
 ## Connecting customer businesses later
 
 The test process loads one connection from the environment. The reusable
@@ -229,7 +279,7 @@ including billing setup. Never reuse pilot tokens for a customer.
 ## Offline verification
 
 ```sh
-python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py tests/test_whatsapp_call_ending.py -q
+python tests/run_offline.py tests/test_whatsapp_pilot.py tests/test_whatsapp_calls.py tests/test_whatsapp_live.py tests/test_whatsapp_call_ending.py tests/test_whatsapp_receipts.py tests/test_whatsapp_isolation.py -q
 ```
 
 The tests use synthetic signed payloads and a substituted Graph transport.

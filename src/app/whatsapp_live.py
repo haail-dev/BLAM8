@@ -32,8 +32,14 @@ GREETING = ("Greet the caller immediately in English. Say 'Hi, Iâ€™m Blam Eightâ
             "receptionist. How can I help?' Then pause and listen.")
 
 
-def session_config():
-    return {"model": "gpt-live-1.1", "store": False, "instructions": PROMPT,
+def session_config(receipt=None):
+    prompt = PROMPT
+    if receipt:
+        prompt += """
+Delegate each explicit booking request separately. The business must approve
+requests. Never claim a booking or a change is complete. Report only the
+backend's response. Do not ask for contact details or reference numbers."""
+    return {"model": "gpt-live-1.1", "store": False, "instructions": prompt,
             "input": [{"type": "message", "role": "developer",
                        "content": [{"type": "input_text", "text": GREETING}]}],
             "audio": {"format": {"type": "audio/pcm", "rate": 24000},
@@ -54,6 +60,7 @@ class Questions:
         self.count = 0
         self.busy = False
         self.ending = None
+        self.receipt = None
 
     def receive(self, event):
         kind = event.get("type")
@@ -105,6 +112,10 @@ class Questions:
             return None
         if question.casefold().strip(" .!?") == "stop":
             return "Pause and listen for the caller to continue."
+        if self.receipt:
+            result = await asyncio.to_thread(self.receipt.request, question)
+            if result is not None:
+                return result
         if self.count >= 3 or await asyncio.to_thread(self.reserve, "ask") <= 0:
             return "The test question allowance is finished. Say goodbye."
         self.count += 1
@@ -164,7 +175,7 @@ def rejection(event):
                 label(event.get("type")), label(error.get("code")), label(error.get("param")), hint)
 
 
-async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None):
+async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None, receipt=None):
     ending = CallEnding(playback) if playback else None
 
     async def send(kind, **fields):
@@ -178,6 +189,7 @@ async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None):
 
     questions = Questions(reserve, client, send)
     questions.ending = ending
+    questions.receipt = receipt
     started = time.monotonic()
     closed = False
 
@@ -207,7 +219,7 @@ async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None):
 
     tasks = []
     try:
-        await send("session.start", session=session_config())
+        await send("session.start", session=session_config(receipt))
         async with asyncio.timeout(8):
             while True:
                 event = json.loads(await ws.recv())
@@ -241,7 +253,7 @@ async def bridge(ws, reserve, enqueue, microphone, client, *, playback=None):
                         pass
 
 
-async def converse(key, reserve, enqueue, microphone, *, playback=None):
+async def converse(key, reserve, enqueue, microphone, *, playback=None, receipt=None):
     from websockets.asyncio.client import connect
 
     # One connection only. Never reconnect, replay speech or reuse a session.
@@ -250,7 +262,7 @@ async def converse(key, reserve, enqueue, microphone, *, playback=None):
                            proxy=None, compression=None, open_timeout=6, close_timeout=1,
                            max_size=1024 * 1024) as ws:
             async with httpx.AsyncClient(timeout=11, trust_env=False, follow_redirects=False) as client:
-                await bridge(ws, reserve, enqueue, microphone, client, playback=playback)
+                await bridge(ws, reserve, enqueue, microphone, client, playback=playback, receipt=receipt)
 
 
 async def startup_probe(key, reserve, revision=1):
