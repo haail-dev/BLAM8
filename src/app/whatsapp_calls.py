@@ -70,17 +70,21 @@ def audio_offer(sdp):
 
 
 class IncomingCalls:
-    def __init__(self, route, tester, start, lookup, reserve, live_key, *, receipts=None):
+    def __init__(self, route, tester, start, lookup, reserve, live_key, *, receipts=None, demo=False):
         self.route, self.tester, self.start = route, tester, start
         self.lookup, self.reserve = lookup, reserve
         self.live_key = live_key
         self.receipts = receipts
+        self.demo = demo
         self.active = None
         self.task = None
         self.lock = asyncio.Lock()
 
     def check(self):
         try:
+            if self.demo:
+                log.info("WhatsApp private demo calls enabled, one at a time")
+                return
             log.info("WhatsApp test call allowance checked, %d attempts left", self.reserve("check"))
         except Exception:
             log.warning("WhatsApp test call allowance unavailable")
@@ -98,7 +102,8 @@ class IncomingCalls:
                     if self.active == cid and self.task:
                         self.task.cancel()
                     continue
-                if self.active or not self.start <= time.time() < self.start + 86400:
+                now = time.time()
+                if self.active or now < self.start or (not self.demo and now >= self.start + 86400):
                     continue
                 try:
                     if self.connection() is None:

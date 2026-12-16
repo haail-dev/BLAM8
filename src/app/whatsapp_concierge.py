@@ -82,6 +82,36 @@ def allowance(url, scope, start, *, calls=False):
     return reserve
 
 
+def demo_access(url, scope, *, calls=False):
+    """Standing permission for the one configured tester, separate from trial counters."""
+    if calls:
+        # IncomingCalls checks the signed offer and claims its ID in Redis.
+        # Each conversation has its own three-question and audio limits.
+        return lambda command: int(command in ("check", "live", "ask"))
+
+    from redis import Redis
+    store = Redis.from_url(url, socket_connect_timeout=3, socket_timeout=3)
+    stopped = "wa:demo-stop:" + scope
+    trial = "wa:questions:" + scope
+
+    def reserve(command):
+        if command == "stop":
+            store.set(stopped, "1")
+            return -1
+        if command == "start":
+            store.set(stopped, "0")
+            return 1
+        if command not in ("check", "ask"):
+            return 0
+        state, previous = store.mget(stopped, trial)
+        if state is None and previous == b"-1":
+            store.set(stopped, "1", nx=True)
+            return -1
+        return -1 if state == b"1" else 1
+
+    return reserve
+
+
 def _begin_reply(lookup, message):
     """A changed grant stops the turn. Indicator failures alone never block the answer."""
     try:
@@ -115,11 +145,12 @@ def public_reply(response):
 class PilotChat:
     """One server-selected test grant and sender per instance, with no owner tools."""
 
-    def __init__(self, route: Route, tester: str, start: int, reserve):
+    def __init__(self, route: Route, tester: str, start: int, reserve, *, demo=False):
         self.route = route
         self.tester = tester
         self.start = start
         self.reserve = reserve
+        self.demo = demo
         self.lock = threading.Lock()
         self.history = {}
         self.session = httpx.Client(timeout=50, follow_redirects=False, trust_env=False)
@@ -130,12 +161,16 @@ class PilotChat:
         except Exception:
             log.warning("WhatsApp test allowance unavailable")
             return
-        log.info("WhatsApp test Concierge allowance checked, %d attempts left", max(left, 0))
+        if self.demo:
+            log.info("WhatsApp private demo chat %s", "enabled" if left > 0 else "paused")
+        else:
+            log.info("WhatsApp test Concierge allowance checked, %d attempts left", max(left, 0))
 
     def accepts(self, message):
+        now = time.time()
         return (message.route == self.route and message.sender == self.tester
-                and self.start <= message.timestamp < self.start + 86400
-                and self.start <= time.time() < self.start + 86400)
+                and self.start <= min(message.timestamp, now)
+                and (self.demo or max(message.timestamp, now) < self.start + 86400))
 
     def _forget(self, stamp):
         with self.lock:
@@ -156,6 +191,9 @@ class PilotChat:
             if time.monotonic() - stamp < HISTORY_SECONDS:
                 turns.extend([{"role": "user", "content": prompt},
                               {"role": "assistant", "content": reply}])
+        if self.demo and not turns:
+            # The anonymous website session ends with the conversation (reset or inactivity).
+            self.session.cookies.clear()
         response = self.session.post(ASK, json={"question": question, "history": turns})
         return public_reply(response)
 
@@ -188,10 +226,19 @@ class PilotChat:
             else:
                 question = message.body.strip()
                 command = question.casefold()
+            if self.demo and command == "start":
+                try:
+                    self.reserve("start")
+                except Exception:
+                    log.warning("WhatsApp demo chat resume unavailable")
+                    return
+                send(lookup, message, "Demo chat is on.")
+                return
             if command in ("stop", "reset"):
                 self.history.clear()
                 if command == "reset":
-                    send(lookup, message, "Chat history cleared. Your test allowance stays the same.")
+                    send(lookup, message, "Chat history cleared." if self.demo else
+                         "Chat history cleared. Your test allowance stays the same.")
                     return
             if len(question) > 1000:
                 send(lookup, message, "Please keep your question to 1,000 characters or fewer.")
@@ -214,6 +261,9 @@ class PilotChat:
                 log.warning("WhatsApp test Concierge unavailable")
                 send(lookup, message, UNAVAILABLE)
                 return
-            log.info("WhatsApp test Concierge returned text, %d attempts left", remaining - 1)
+            if self.demo:
+                log.info("WhatsApp private demo Concierge returned text")
+            else:
+                log.info("WhatsApp test Concierge returned text, %d attempts left", remaining - 1)
             if send(lookup, message, answer) and answer != WEB_ONLY:
                 self._remember(question, answer)

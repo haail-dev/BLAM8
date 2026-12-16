@@ -4248,47 +4248,47 @@
       "reason": "Founder outreach is an internal operator tool, excluded from public capabilities. Reviewed compact reads, durable reply detection, unchanged atomic send safeguards and the migration/rollback with offline and disposable PostgreSQL tests; deployment is a separate release step. Automatic prospecting is disabled by default before scheduling or database/provider access; explicit operator Preview remains draft-only. Normal customer jobs are unaffected."
     },
     "src/app/whatsapp.py": {
-      "signature": "f5ffbf981366a09d2e9850ad43c57de38d3908dd4f4727dc6e72183b5d8322ca",
+      "signature": "59267a0f4243aeda946d2e2b45b63e59c34620206d55c03acb55c964f11fa6d4",
       "reason": "The separate pilot checks the receiving grant, preserves quoted message references and sends call summaries without misusing a call ID as a message ID."
     },
     "src/app/whatsapp_pilot.py": {
-      "signature": "2706ad904ff02ff78f2305926e531e8396186c9929d4a14f95f8b8ecfd2cad90",
+      "signature": "dec31514002b8dafa0ba198fb5974452167211ed074e53da8801ffc9eb829753",
       "reason": "Only an injected review service sees correction replies before public chat. The default webhook has no business database access."
     },
     "src/app/whatsapp_concierge.py": {
-      "signature": "fb8104feacaf222ba6deb7e8690e709fde771551e6f790ab4bc6a7d3e490f336",
+      "signature": "ba3be1da3d80accebfb9aad3ece331523dd78a422a89a52bf3fc949e37a4629f",
       "reason": "The pilot uses the public question service with temporary chat history and separate usage limits. No owner tools."
     },
     "src/app/whatsapp_voice.py": {
-      "signature": "507dbaeffbe61002e0a6e1888db43db05c969c6f8f5956ea11269a0c1ae4cd36",
+      "signature": "dc637c338fac996311d553499ba91bd65e98a54533a9268adc9ede7867efa1e3",
       "reason": "Test voice notes are fetched from the owning account with bounded size and integrity checks before isolated decoding."
     },
     "src/app/whatsapp_transcribe.py": {
-      "signature": "834920968bfdf3ce5672e747c963cec94b9e1b6e8a8e21ebf3a828689b43d5b4",
+      "signature": "eec0b7b138fd0295cfab0f049e7639bca5c63baec08822b8b844ab9d774439e9",
       "reason": "The isolated pilot decodes short mono voice notes locally. The main application does not load the speech model."
     },
     "src/app/whatsapp_calls.py": {
-      "signature": "a124c2966bb1778cb07e294168544160404d5a299651942f0b747b9e68f40420",
+      "signature": "97d4cb15f44922869fed72840eb8b2cdfe06c7b43f460614b68fad8ec99545e0",
       "reason": "Incoming test calls pass the signed call timestamp through acceptance and run optional recap handling during cleanup, including remote disconnect."
     },
     "src/app/whatsapp_call_audio.py": {
-      "signature": "56d2cf7015c4671eeb77efbcc0b727c2b64f151a25426fe4373c48d5f90f2f37",
+      "signature": "f7d14eff03295568410df2d27b31771d99c18880593d46b9914cbce1f5677371",
       "reason": "The pilot streams paced mono audio in memory and tracks outgoing speech for an interruptible close."
     },
     "src/app/whatsapp_live.py": {
-      "signature": "d040fa2d56ee06857c5a90e5f0366c8ca51f90ef9c1621c25cd934c492d88b35",
+      "signature": "556d8dcd18eb5c9b90b810cd59aa1c88bc277c495165ebf1d62d9b85b4d3a056",
       "reason": "The isolated review worker can prompt for an optional first name. Only approved caller fragments reach the intake and no private record is returned to the speaker."
     },
     "src/app/whatsapp_call_ending.py": {
-      "signature": "2943b6b623f53c8d586a9ab723c054289674c3e135d623c52f5eddaaf32ba73f",
+      "signature": "5164d46ca1789dcad90f9f064ffd6d30de9e2aaf36255ca57dd7e0b73ae8d58a",
       "reason": "A spoken farewell, outgoing playback and a quiet interval guard termination. Further caller speech cancels closure."
     },
     "src/app/whatsapp_receipts.py": {
-      "signature": "259c1389933a6f0571f1e8b9e0790d0b71ee6c8e0917fe2df37082111758f05a",
+      "signature": "ccbe268508ce9638a917be6acde0e9c3087c9346dafd375f933d15a0148770fe",
       "reason": "CRM capture and booking reviews require independent grants. The worker rechecks CRM permissions and records an enquiry independently from any recap."
     },
     "src/app/whatsapp_crm.py": {
-      "signature": "31aab1d39f439a0c2c9170e96be7c9c0323f36ab8736c575f3a50af774e11738",
+      "signature": "00e6d3c1ff260feb2a8b60c229fb1693f6d02c0fe1a539ee2f01ad0dd74ee550",
       "reason": "Only the separate opted-in worker recognises verified caller numbers. It stores bounded topics and optional first names after rechecking tenant access."
     }
   },

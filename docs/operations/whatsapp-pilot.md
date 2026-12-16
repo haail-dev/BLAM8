@@ -69,12 +69,38 @@ attempt, so check the device and token before sending a fresh ping.
 
 The ignored `data/whatsapp-pilot.sqlite3` file stores hashes of tenant and
 message identifiers plus timestamps. Use one persistent working directory.
-Each tenant gets 20 attempts per rolling 24 hours across its numbers. A replay
+Outside private demo mode each tenant gets 20 attempts per rolling 24 hours across its numbers. A replay
 on the same tenant and receiving line counts once. The scoped claims table
 starts empty, so allow 24 hours after any earlier unscoped pilot run before
 switching versions. Expired entries are cleaned on subsequent attempts.
 Events more than 15 minutes old are ignored. Do not reset the ledger while
 testing or share this endpoint with production numbers.
+
+## Repeat demos for the verified tester
+
+Only enable this on the isolated hosted pilot with one worker, shared Redis,
+a dedicated live key and approval for ongoing usage charges. Set
+`WHATSAPP_PRIVATE_DEMO_SINCE` to the current Unix time in seconds and keep it
+fixed across restarts. Zero or unset selects the original trial settings.
+Remove the two trial timestamps as well to return to ping only.
+
+This mode supersedes the trial windows, the 20-event cap, the five chat
+questions and the single call allowance. It skips paid startup probes.
+Only fresh signed events for the configured tester and line are eligible.
+Shared duplicate checks still apply. Only one call can run at a time, with
+114 seconds of live audio plus shutdown and at most three public answers
+per call. The worker rejects the optional CRM and receipt integration.
+
+Type **stop** to pause AI chat and clear history. A flag under a hashed
+tenant key persists across restarts until the tester types **start**.
+**reset** clears chat history without resuming paused chat. A new chat
+after reset or inactivity gets a new anonymous session. Website limits
+and provider budgets still apply. Calls remain available on request.
+
+On sleeping hosts open `/healthz` and wait for `configured` to be true
+before calling. A call offer expires after 30 seconds. Check **ping**
+for actual message delivery. Health checks cannot verify the expiry of
+temporary Meta or voice credentials. Renew those in secret storage.
 
 ## Optional five-question Concierge test
 

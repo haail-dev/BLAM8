@@ -38,6 +38,7 @@ class Pilot(WebhookSettings):
     launch_schema: bool = Field(default=False, validation_alias="LAUNCH_SCHEMA")
     concierge_since: int | None = Field(default=None, gt=0)
     calls_since: int | None = Field(default=None, gt=0)
+    private_demo_since: int = Field(default=0, ge=0)
     live_probe: bool = False
     live_probe_revision: int = Field(default=1, ge=1, le=2)
     live_api_key: SecretStr | None = Field(default=None, min_length=16)
@@ -77,14 +78,14 @@ def _claim(db, route: Route, mid: str) -> bool:
 _RESERVE = """
 local now = tonumber(redis.call('TIME')[1])
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 86400)
-if redis.call('ZCARD', KEYS[1]) >= 20 then return 0 end
+if ARGV[2] ~= 'demo' and redis.call('ZCARD', KEYS[1]) >= 20 then return 0 end
 local added = redis.call('ZADD', KEYS[1], 'NX', now, ARGV[1])
 if added == 1 then redis.call('EXPIRE', KEYS[1], 86401) end
 return added
 """
 
 
-def _remote_claims(url):
+def _remote_claims(url, *, demo=False):
     from redis import Redis
     from redis.exceptions import RedisError
 
@@ -93,7 +94,7 @@ def _remote_claims(url):
     def claim(route, mid):
         scope, digest = _keys(route, mid)
         try:
-            return client.eval(_RESERVE, 1, "wa:pilot:" + scope, digest) == 1
+            return client.eval(_RESERVE, 1, "wa:pilot:" + scope, digest, "demo" if demo else "pilot") == 1
         except RedisError:
             log.warning("WhatsApp test claim store unavailable")
             raise HTTPException(503) from None
@@ -128,6 +129,25 @@ def create_app(*, receipt_factory=None):
 
     def lookup(phone: str):
         return (connection,) if phone == connection.route.phone_number_id else ()
+
+    if cfg.private_demo_since:
+        # This entry point never grants operator or CRM access, including on restart.
+        if receipt_factory is not None or not cfg.live_api_key:
+            raise RuntimeError("Private demo requires the isolated public assistant and live audio")
+        from app.whatsapp_calls import IncomingCalls
+        from app.whatsapp_concierge import PilotChat, demo_access
+        store = os.getenv("WHATSAPP_CLAIMS_URL")
+        if not store:
+            raise RuntimeError("Private demo requires shared duplicate protection")
+        route = connection.route
+        scope, _ = _keys(route, "")
+        start = cfg.private_demo_since
+        chat = PilotChat(route, cfg.tester, start, demo_access(store, scope), demo=True)
+        calls = IncomingCalls(route, cfg.tester, start, lookup, demo_access(store, scope, calls=True),
+                              cfg.live_api_key, demo=True)
+        chat.check()
+        calls.check()
+        return _build_app(cfg, lookup, chat, calls)
 
     receipts = receipt_factory(cfg, lookup) if receipt_factory else None
     chat = None
@@ -179,8 +199,11 @@ def _server(*, ready, lifespan=None):
 
 def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None, *, receipts=None):
     url = os.getenv("WHATSAPP_CLAIMS_URL")
+    demo = bool(getattr(cfg, "private_demo_since", None))
+    if demo and not url:
+        raise RuntimeError("Private demo requires shared duplicate protection")
     if url:
-        claim = _remote_claims(url)
+        claim = _remote_claims(url, demo=True) if demo else _remote_claims(url)
     else:
         db = Path("data/whatsapp-pilot.sqlite3").resolve()
         db.parent.mkdir(parents=True, exist_ok=True)
@@ -190,7 +213,7 @@ def _build_app(cfg: WebhookSettings, lookup: Lookup, chat=None, calls=None, *, r
 
     @asynccontextmanager
     async def lifespan(_):
-        if calls and getattr(cfg, "live_probe", False):
+        if calls and not demo and getattr(cfg, "live_probe", False):
             from app.whatsapp_live import startup_probe
             await startup_probe(calls.live_key, calls.reserve, cfg.live_probe_revision)
         yield
