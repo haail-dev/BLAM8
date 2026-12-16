@@ -65,6 +65,15 @@ def test_every_kind_the_app_can_send_is_either_governed_or_named_ungoverned():
         "kinds with no family and no reason to be ungoverned: %s" % sorted(homeless))
 
 
+@pytest.mark.parametrize("setting", [prefs.NOW, prefs.BRIEF, prefs.NEVER])
+def test_portal_cancellations_follow_booking_preferences(setting):
+    kind = "portal_booking_cancelled"
+    cfg = dict(ALL_NOW, notify_bookings=setting)
+    assert prefs.family_of(kind) == "notify_bookings"
+    assert prefs.should_push(cfg, kind, at(10)) is (setting == prefs.NOW)
+    assert prefs.belongs_in_brief(cfg, kind, at(10)) is (setting == prefs.BRIEF)
+
+
 def test_no_kind_belongs_to_two_families():
     seen = {}
     for col, fam in prefs.FAMILIES.items():
