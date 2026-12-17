@@ -1,4 +1,5 @@
 {% extends "app/base.html" %}
+{% set workspace_page = "diary-settings" %}
 {% block title %}Diary settings · BLAM8{% endblock %}
 {% block heading %}Diary settings{% endblock %}
 {% block card_header %}
@@ -10,7 +11,14 @@
 {% set back = ('/app/diary/intake', 'Booking requirements') if mode_only else ('/app/diary', 'Diary') %}
 {% block menu_sections %}{% include "app/_diary_nav.html" %}{% endblock %}
 {% block content %}
-<div class="max-w-3xl mx-auto p-6 space-y-5" data-guided-editor="diary_settings">
+<div class="settings-page diary-preferences space-y-5" data-guided-editor="diary_settings">
+  {% if calendar_connected and provider == 'google' %}
+  <div class="calendar-receipt" role="status">
+    <span aria-hidden="true">✓</span>
+    <strong>Google Calendar connected</strong>
+    <a href="/app/diary">View diary</a>
+  </div>
+  {% endif %}
   {% if guided_setup_meta and guided_setup_meta.status == 'active' and guided_setup_meta.intro_ack %}
   <p class="guided-form-loading" role="status" hidden>Opening your diary setup...</p>
   {% endif %}
@@ -77,7 +85,7 @@
       </summary>
       <div class="px-5 pb-5 space-y-3">
         <p class="text-sm text-slate-500">Your business calendar syncs confirmed bookings and supplies existing busy time to the diary.</p>
-        {% if launch_schema and provider == 'google' %}
+        {% if launch_schema and provider == 'google' and not calendar_connected %}
         <p class="text-sm text-slate-600">Choose your connected Gmail account. Google will ask for access to read and change calendar events alongside email access.</p>
         {% endif %}
         {% if calendar_connected %}
@@ -85,6 +93,8 @@
         {% if launch_schema and provider == 'google' %}
         <a href="/oauth/connect?provider=google&amp;mode=calendar" class="block text-sm text-brand hover:underline">Reconnect Google Calendar and Gmail</a>
         {% endif %}
+        {% elif not provider %}
+        <a href="/app/settings#mailbox-settings" class="text-brand font-semibold">Connect an inbox first</a>
         {% else %}
         <a href="/oauth/connect?provider={{ provider }}{% if launch_schema and provider == 'google' %}&amp;mode=calendar{% endif %}" class="inline-block rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Connect calendar</a>
         {% endif %}

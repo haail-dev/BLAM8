@@ -157,6 +157,7 @@ SOURCE_CAPABILITIES = {
     'docs/operations/knowledge-voice-review.md':'knowledge.review',
     'src/app/templates/app/crm_fields.html': 'crm',
     'src/app/templates/app/crm_settings.html': 'crm',
+    'src/app/templates/oauth_result.html': 'mailboxes',
     'src/app/templates/app/diary.html': 'scheduling',
     'src/app/templates/app/draft_review.html': 'email',
     'src/app/guided_setup.py': 'product.help',

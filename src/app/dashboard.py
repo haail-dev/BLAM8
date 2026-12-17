@@ -1929,6 +1929,19 @@ def _intake_configured(ctx: TenantCtx) -> bool:
     return bool(cfg.get("intake_configured_at"))
 
 
+def _diary_calendar(ctx: TenantCtx, tenant=None):
+    """Use the sync mailbox when connected, otherwise the consent target."""
+    if not settings.launch_schema:
+        if tenant is None:
+            tenant = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
+        return dict(provider=tenant.get("provider") or "microsoft",
+                    calendar_connected=db.calendar_connected(ctx.tenant_id, client=ctx.client))
+    boxes = db.list_mailboxes(ctx.tenant_id, client=ctx.client)
+    granted = next((box for box in boxes if box.get("calendar_connected_at")), None)
+    target = granted or (boxes[0] if boxes else {})
+    return dict(provider=target.get("provider"), calendar_connected=bool(granted))
+
+
 @router.get("/diary")
 def diary_view(request: Request, msg: str = "",
                ctx: TenantCtx = Depends(require_onboarded)):
@@ -2093,8 +2106,7 @@ def diary_view(request: Request, msg: str = "",
              open_time=str((sched_cfg or {}).get("open_time") or "")[:5],
              close_time=str((sched_cfg or {}).get("close_time") or "")[:5],
              window_options=data["window_options"], req_fields=req_fields,
-             provider=t.get("provider") or "microsoft",
-             calendar_connected=db.calendar_connected(ctx.tenant_id, client=ctx.client)))
+             **_diary_calendar(ctx, t)))
 
 
 @router.get("/board")
@@ -4309,10 +4321,11 @@ def diary_settings(request: Request, ctx: TenantCtx = Depends(require_onboarded)
     mode_snapshot = setup_forms.load(ctx, "booking_details") if not fleet_mode else None
     row = mode_snapshot["config"] if mode_snapshot else (db.get_scheduling_config(ctx.tenant_id, client=ctx.client) or {})
     cfg = scheduling._merged(row)
+    calendar = {} if mode_only else _diary_calendar(ctx)
     page = _ctx(
         "inbox" if mode_only else ("diary" if not fleet_mode else "board"), ctx,
         scheduling_cfg=cfg, fleet_mode=fleet_mode, mode_only=mode_only,
-        calendar_connected=db.calendar_connected(ctx.tenant_id, client=ctx.client) if not mode_only else False,
+        **calendar,
         booking_mode_snapshot=mode_snapshot,
         booking_mode_saved=request.query_params.get("mode") == "saved",
         sched_saved=request.query_params.get("sched") == "saved", **_depth_ctx(cfg),

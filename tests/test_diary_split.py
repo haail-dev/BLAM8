@@ -431,3 +431,41 @@ def test_settings_planner_block_gated_on_tms(client, monkeypatch):
     monkeypatch.setattr(dashboard.db, "list_mailboxes", lambda *a, **k: [])
     r2 = client.get("/app/settings")
     assert 'name="planner_auto_apply"' not in r2.text
+
+
+def test_diary_calendar_follows_mailbox_not_login(client, monkeypatch):
+    SurfaceEnv(monkeypatch, {"scheduling"})
+    monkeypatch.setattr(dashboard.settings, "launch_schema", True)
+    monkeypatch.setitem(dashboard.templates.env.globals, "launch_schema", True)
+    monkeypatch.setattr(dashboard.db, "visible_modules", lambda *a, **kw: {"scheduling"})
+    boxes = []
+    monkeypatch.setattr(dashboard.db, "get_scheduling_config", lambda *a, **kw: carried_config({"intake_configured_at": "2026-12-17"}))
+    monkeypatch.setattr(dashboard.db, "list_mailboxes", lambda *a, **kw: boxes)
+    for url in ("/app/diary", "/app/diary/settings"):
+        response = client.get(url, follow_redirects=False)
+        assert response.status_code == 200, response.headers.get("location")
+        html = response.text
+        assert "/app/settings#mailbox-settings" in html
+        assert "/oauth/connect?provider=microsoft" not in html
+    boxes.append({"provider": "google"})
+    html = client.get("/app/diary/settings").text
+    assert 'data-workspace="diary-settings"' in html and "/static/settings.css" in html
+    assert "provider=google&amp;mode=calendar" in html
+    assert "Google Calendar connected" not in html
+    boxes[0]["calendar_connected_at"] = "2026-12-17"
+    assert "Google Calendar connected" in client.get("/app/diary/settings").text
+    boxes[0]["provider"] = "microsoft"
+    assert "Google Calendar connected" not in client.get("/app/diary/settings").text
+
+
+def test_oauth_result_uses_sign_in_shell_and_preserves_action():
+    from starlette.requests import Request
+    request = Request({"type": "http", "path": "/oauth/google/callback", "headers": []})
+    for ok in (True, False):
+        html = dashboard.templates.get_template("oauth_result.html").render(
+            request=request, title="Connection result", message="Check <mail>", ok=ok,
+            next_url="/app/diary/settings", cta="Return to diary")
+        assert "/static/login.css" in html and "Get started" not in html
+        assert "Check &lt;mail&gt;" in html
+        assert 'href="/app/diary/settings">Return to diary' in html
+        assert ('role="status"' if ok else 'role="alert"') in html
