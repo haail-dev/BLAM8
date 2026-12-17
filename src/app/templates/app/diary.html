@@ -175,7 +175,9 @@
      booking). Settings sit behind the masthead cog, the reset lives on the
      settings page, and a day panel's "+ Add here" is the way to add by hand. #}
 
-  {% if not calendar_connected %}
+  {% if not calendar_connected and launch_schema and not provider %}
+  <a class="block rounded-xl border border-slate-200 p-5 text-brand" href="/app/settings#mailbox-settings">Connect an inbox to set up calendar sync</a>
+  {% elif not calendar_connected %}
   <!-- Calendar Connect — first-open ask: connect, then the busy-sync merges -->
   {% set cal_name = 'Outlook' if provider == 'microsoft' else 'Google' %}
   <section class="rounded-xl border border-brand/30 bg-brand-50 p-5 flex items-center justify-between gap-4 flex-wrap">

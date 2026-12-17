@@ -121,3 +121,21 @@ body[data-workspace="requirements"] #app-heading {
   #app-bar [data-back-up] { font-size: .875rem; }
   #app-bar > .ml-auto { gap: 3px; }
 }
+
+/* Diary uses the same header and card rhythm as Booking requirements. */
+[data-workspace="diary-settings"] #app-heading {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.diary-preferences #diary-native-settings section, .calendar-receipt {
+  background: var(--pane); border: 1px solid var(--edge); border-radius: 18px; box-shadow: none;
+}
+.diary-preferences summary { min-height: 50px; align-items: center; flex-wrap: wrap; gap: .4rem .75rem; }
+.diary-preferences summary > .truncate { white-space: normal; overflow-wrap: anywhere; flex-basis: 8rem; }
+.diary-preferences summary > .font-semibold { font-size: .94rem; font-weight: 500; }
+.diary-preferences h2 { color: var(--quiet); letter-spacing: .08em; }
+.calendar-receipt {
+  display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; padding: 1rem;
+  background: color-mix(in srgb, #36bb92 10%, var(--pane));
+}
+.calendar-receipt span { color: var(--link); font-weight: 700; }
+.calendar-receipt a { margin-left: auto; color: var(--link); font-weight: 700; }

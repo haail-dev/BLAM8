@@ -280,7 +280,7 @@
   {% endif %}
   <link rel="stylesheet" href="/static/workspace.css?v={{ asset_rev }}">
   <script defer src="/static/workspace.js?v={{ asset_rev }}"></script>
-  {% set settings_view = workspace_page in ['settings', 'requirements'] %}
+  {% set settings_view = workspace_page in ['settings', 'requirements', 'diary-settings'] %}
   {% if settings_view %}<link rel="stylesheet" href="/static/settings.css?v={{ asset_rev }}">{% endif %}
   {% if settings_view or workspace_page in ['home', 'conversations', 'diary', 'conversation'] %}<script defer src="/static/ribbon.js?v={{ asset_rev }}"></script>{% endif %}
 </head>
@@ -350,7 +350,7 @@
          'pod': '/app/tms/pricing', 'pricing': '/app/tms/pricing',
          'compliance': '/app/tms/pricing', 'import': '/app/tms/pricing',
        } %}
-    {% set settings_href = '/app/settings' if workspace_page == 'requirements' else SETTINGS_FOR.get(active) %}
+    {% set settings_href = '/app/settings' if workspace_page in ['requirements', 'diary-settings'] else SETTINGS_FOR.get(active) %}
     <div class="ml-auto flex items-center gap-2 flex-none">
       {% if settings_view %}<div id="settings-tour"></div>{% endif %}
       <div class="flex items-center gap-3 text-sm text-white/60">{% block toolbar %}{% endblock %}</div>
