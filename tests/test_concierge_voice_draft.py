@@ -37,7 +37,7 @@ def _wire(monkeypatch, rows, *, auto_send=False):
         {"booking_ref": "BK-1", "booking_date": "2026-10-01", "status": "confirmed"},
         {"booking_ref": "BK-2", "booking_date": "2026-09-30", "status": "confirmed"}])
 
-    async def _redraft(tenant_id, log_id, client=None, owner_instruction=""):
+    async def _redraft(tenant_id, log_id, client=None, owner_instruction="", review=None):
         calls["redraft"].append((log_id, owner_instruction))
         return "Hi Hannah, Thursday is booked."
 
@@ -428,3 +428,13 @@ def test_an_unreadable_config_never_loses_the_drafted_event_or_the_live_update(
     assert [p["status"] for p in published] == ["pending"]
     assert card["status"] == "pending" and result["status"] == "pending"
     assert calls["send"] == []
+
+
+def test_voice_redraft_of_a_booking_cannot_use_routine_permission(monkeypatch):
+    calls = _wire(monkeypatch, WAITING, auto_send=True)
+    async def redraft(*args, review, **kwargs):
+        review["booking"] = True
+        return "What time suits you?"
+    monkeypatch.setattr("app.pipeline.redraft_email_log", redraft)
+    _, card = _run({"contact": "hannah@x.co", "mode": "reply"})
+    assert card and card["status"] != "sent" and not calls["send"]

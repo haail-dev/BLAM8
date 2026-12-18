@@ -413,6 +413,7 @@ def test_email_only_can_change_booking_mode_without_scheduling_controls(client, 
     response = client.get("/app/diary/settings")
     assert response.status_code == 200
     assert 'action="/app/diary/settings/booking-mode"' in response.text
+    assert "booking-automation" not in response.text
     assert "this does not enable automatic booking" in response.text
     assert 'name="capacity_per_window"' not in response.text
     assert 'action="/app/settings/scheduling"' not in response.text
@@ -469,3 +470,44 @@ def test_oauth_result_uses_sign_in_shell_and_preserves_action():
         assert "Check &lt;mail&gt;" in html
         assert 'href="/app/diary/settings">Return to diary' in html
         assert ('role="status"' if ok else 'role="alert"') in html
+
+
+def test_diary_automation_renders_separate_saved_values(client, monkeypatch, tmp_path):
+    from html import unescape
+    import json
+    import re
+    import subprocess
+    from pathlib import Path
+    from tests.test_knowledge_guidance_browser import chromium_binary
+
+    SurfaceEnv(monkeypatch, {"scheduling"})
+    monkeypatch.setattr(dashboard.db, "get_scheduling_config", lambda *a, **kw:
+                        carried_config({"auto_book": True, "auto_cancel": True, "booking_revision": 9}))
+    response = client.get("/app/diary/settings")
+    assert response.status_code == 200
+    section = re.search(r'<details id="booking-automation".*?</details>', response.text, re.S)
+    assert section
+    css = (Path(__file__).parents[1] / "src/app/static/tw.css").read_text()
+    script = (Path(__file__).parents[1] / "src/app/static/dirty_save.js").read_text()
+    fixture = tmp_path / "permissions.html"
+    fixture.write_text(f"<meta charset=utf-8><style>{css}</style>{section.group()}<script>{script}</script>" + """
+      <pre id="result" hidden></pre><script>
+      const panel=document.getElementById('booking-automation'), form=panel.querySelector('form');
+      panel.querySelector('summary').click();
+      const keys=()=>Array.from(new FormData(form).keys()).filter(k=>k.startsWith('auto_'));
+      document.dispatchEvent(new Event('live:swap'));
+      const save=form.querySelector('[data-save-row]');
+      const before=keys(), initiallyHidden=save.hidden;
+      form.elements.auto_reschedule.click();
+      form.elements.auto_book.click();
+      document.getElementById('result').textContent=JSON.stringify([panel.open,
+        panel.scrollWidth<=innerWidth, initiallyHidden, !save.hidden, form.elements.booking_revision.value, before, keys()]);
+      </script>""", encoding="utf-8")
+    result = subprocess.run([chromium_binary(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", "--window-size=390,844",
+        "--user-data-dir=" + str(tmp_path / "profile"), "--dump-dom", fixture.as_uri()],
+        capture_output=True, text=True, check=True, timeout=30)
+    measured = re.search(r'<pre id="result" hidden[^>]*>(.*?)</pre>', result.stdout)
+    assert measured
+    assert json.loads(unescape(measured.group(1))) == [
+        True, True, True, True, "9", ["auto_book", "auto_cancel"], ["auto_reschedule", "auto_cancel"]]

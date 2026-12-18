@@ -17,7 +17,7 @@ import re
 from app import (actor, agent, calendar_sync, crm, crm_extract, crm_fields, crm_intel, db, diary_config, disclosure,
                  events, intake, mailbox, party_extract, push, quote_autodraft, scheduling, sms,
                  suppression, textfmt, trace, trial, usage, working)
-from app import knowledge as kb
+from app import booking_automation, knowledge as kb
 from app.config import settings
 from app.booking_errors import VerificationUnavailable
 from app.conversation_direction import direction, replayable_history
@@ -176,9 +176,11 @@ def _draft_settings(tenant_id, mailbox_id, client=None):
     """Read required settings before drafting or releasing the previous proposal."""
     try:
         cfg = db.effective_config(tenant_id, mailbox_id, client=client)
-        mods = db.active_modules(tenant_id)
-        booking_cfg = (db.get_scheduling_config(tenant_id, client=client)
-                       if "scheduling" in mods or not ({"tms", "fsm"} & mods) else None)
+        # A failed subscription read must stop a redraft before it releases capacity.
+        modules = db.active_modules(tenant_id)
+        booking_cfg = db.get_scheduling_config(tenant_id, client=client)
+        cfg = {**cfg, "_auto_book": bool({"scheduling", "fsm", "tms"} & modules
+                                          and (booking_cfg or {}).get("auto_book"))}
         return cfg, booking_cfg
     except Exception as exc:
         raise VerificationUnavailable("the business settings") from exc
@@ -552,6 +554,21 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
                                                 "cancel_booking", "move_booking",
                                                 "check_appointment_availability",
                                                 "hold_appointment", "handoff_booking_to_owner"):
+            if name in booking_automation.CHANGES:
+                # Reject unknown references at draft time as well as at execution.
+                ref = str(args.get("booking_ref") or "").strip().upper()
+                if not ref or not any(str(b.get("booking_ref") or "").upper() == ref
+                                      for b in existing_bookings or []):
+                    return _done(name, args, {"error": "not_theirs",
+                        "message": "Ask which of this customer's existing bookings they mean."})
+                # Drafting is speculative. Only a unique, authorised inbound may commit a change.
+                def commit(tool, arguments):
+                    kind = booking_automation.CHANGES[tool]
+                    office_state["automated_change"] = booking_automation.PERMISSIONS[kind]
+                    return office_exec(tool, arguments)
+                state["requested_change"] = (name, dict(args), commit)
+                return _done(name, args, {"pending_change": True, "held": False,
+                    "message": "Request recorded only. Acknowledge receipt. No change has been made yet."})
             out = office_exec(name, args)
             _sync()
             return _done(name, args, out)
@@ -568,6 +585,10 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
 def _verification_hold(result, sched_state):
     """Tool truth wins even when the model ignores an unavailable check."""
     changes = {}
+    if (sched_state or {}).get("requested_change") and result.text and not result.blocked:
+        # Never leave a speculative confirmation in the approval box.
+        changes.update(text="Thank you. We’ve received your request to change your booking.",
+                       action_summary="Booking change requested. Check the Diary before replying.")
     unsupported = (sched_state or {}).get("booking_unsupported")
     if unsupported:
         changes.update(text="", blocked=unsupported["message"], deferred=False, missing="",
@@ -1553,12 +1574,15 @@ async def draft_for_email(
         # active (tools is None). Surfaced to the human as an upgrade signal. Gated on
         # tools is None so it can never fire for a tenant that actually has scheduling.
         scheduling_gap = bool(result.scheduling_requested and tools is None)
+        permission, booking_review = booking_automation.decision(
+            result, sched_state, email, flags, booking_cfg)
         # Inbox-at-a-glance state/outcome (agent.py rule 6). The model self-reports the
         # state, but the ground-truth signals computed OUTSIDE it win: an escalation keyword
         # match or a booking asked-for with no diary module both mean a human must act
         # (needs_attention); a hold actually placed this run means booked. Escalation takes
         # precedence (it still needs a human even if a hold was placed).
         if escalated or scheduling_gap or draft_failed or knowledge_hold \
+                or (booking_review and booking_review != booking_automation.HOLD_REVIEW) \
                 or system_block or ghost_refs or punt_missing:
             thread_state = "needs_attention"
         elif sched_state and sched_state.get("bookings"):
@@ -1636,7 +1660,7 @@ async def draft_for_email(
                              else f"A setting blocks this request: {result.blocked} "
                                   "— fix it in Diary settings, then hit Redraft"
                              if system_block
-                             else result.category_reason or None),
+                             else booking_review or result.category_reason or None),
             draft_sources=draft_sources,
             draft_reasoning=_working_panel(sched_state, result, lookup_record,
                                            draft=draft, needs_owner=thread_state == "needs_attention"),
@@ -1707,6 +1731,8 @@ async def draft_for_email(
             return f"your rule: {result.owner_check}"
         if getattr(result, "deferred", False) and getattr(result, "missing", ""):
             return f"couldn't answer: {result.missing}"
+        if booking_review:
+            return booking_review
         if getattr(result, "thread_state", "") == "needs_attention":
             return "needs your attention" + (f" — {result.category_reason}"
                                              if getattr(result, "category_reason", "") else "")
@@ -1920,16 +1946,11 @@ async def draft_for_email(
     # enquiry (holds carrying quoted_amount) → draft the quote DOC too. Zero
     # extra LLM — the pricing already happened — and best-effort inside: a
     # quote failure never costs the reply. `created` guards webhook dupes.
-    if created and not informational:
+    if created and not informational and not permission:
         quote_autodraft.maybe_draft_for_log(tenant_id, cfg, log_id, from_address)
-    # Full-auto send — opt-in on two axes: the effective auto_send (tenant_config,
-    # overridable per mailbox — orders@ can run full-auto while complaints@ stays
-    # draft-only) AND an automatic-path caller that set auto_send_ok (only the automatic
-    # inbound paths do; human-initiated dashboard drafts never send). Held back for
-    # escalation matches (always a human) and for duplicate webhook deliveries (`created`
-    # is False when we deduped to an existing row, so we never double-send). Knowledge-gap
-    # deferrals DO send — the reply is honest. A send failure leaves the row pending,
-    # where it surfaces as a normal draft to approve.
+    # Only fresh automatic deliveries qualify. A Diary permission covers its own
+    # transaction and necessary messages only. All existing human vetoes still apply.
+    allowed = bool(permission or (not booking_review and cfg.get("auto_send")))
     # Also held back when the inbound is from ANY of the tenant's own mailboxes (the
     # SIBLING SET): auto-replying to yourself re-arrives in your inbox and would loop
     # forever — and with several mailboxes, orders@ and info@ could loop each other.
@@ -1942,7 +1963,7 @@ async def draft_for_email(
         return log_id
     # A hold or failure has no reply to send — full-auto tenants wait like
     # everyone else until the knowledge lands or a human writes.
-    if created and auto_send_ok and cfg.get("auto_send") and not escalated \
+    if created and auto_send_ok and allowed and not escalated \
             and not ghost_refs and not punt_missing and from_address and draft.strip():
         if credit_refusal:
             log.info("auto-send held for email_log %s: wholesale credit gate fired — "
@@ -1977,6 +1998,29 @@ async def draft_for_email(
             log.info("auto-send held for email_log %s: %s", log_id, why)
             _push_draft_ready(why)
             return log_id
+        if permission:
+            try:
+                current, diary_config_now = _draft_settings(tenant_id, mailbox_id)
+                if (current.get("draft_hold") or result.deferred or result.blocked
+                        or (diary_config_now or {}).get(permission) is not True
+                        or (permission == "auto_book" and not current["_auto_book"])
+                        or diary_config_now != booking_cfg):
+                    _push_draft_ready("Check the booking and current permissions.")
+                    return log_id
+                if sched_state and sched_state.get("requested_change"):
+                    draft = booking_automation.execute_change(sched_state, cfg, channel)
+                    if not draft:
+                        reason = "Check the requested change and notice rules in the Diary."
+                        db.update_email_log_draft(log_id, "", tenant_id, thread_state="needs_attention",
+                                                  action_summary=reason, category_reason=reason)
+                        _push_draft_ready(reason)
+                        return log_id
+                    db.update_email_log_draft(log_id, draft, tenant_id, thread_state="resolved",
+                                              action_summary=draft, category_reason="Diary updated.")
+            except Exception:
+                log.exception("Check booking outcome before retrying log %s", log_id)
+                _push_draft_ready("Check the Diary before replying.")
+                return log_id
         # Quotes Phase 3 'auto' mode: the accept link rides the reply itself
         # (email only — SMS stays terse), flipping the drafted quote to sent.
         # "" in every other mode/state, so the concatenation is always safe.
@@ -1984,8 +2028,9 @@ async def draft_for_email(
         from app import deposits
         dep_inv, dep_block = None, ""
         if channel == "email":
-            draft_out += quote_autodraft.link_for_send(tenant_id, cfg, log_id)
-            if held:
+            if not permission:
+                draft_out += quote_autodraft.link_for_send(tenant_id, cfg, log_id)
+            if any(b.get("status") != "offered" for b in held):
                 # Deposit on confirmation (src/app/deposits.py): the auto-sent
                 # confirmation carries the deposit invoice for the holds it
                 # confirms — staged now, finalised after the send, voided if
@@ -2042,7 +2087,7 @@ async def draft_for_email(
                 await crm_intel.note_outbound(tenant_id, log_id)
             except Exception:
                 log.warning("CRM outbound ingest failed for email_log %s", log_id, exc_info=True)
-            if held:
+            if any(b.get("status") != "offered" for b in held):
                 # Full-auto D4: a successful send IS the approval — confirm the hold
                 # and put it in the tenant's calendar (best-effort).
                 if db.resolve_holds_for_log(log_id, "confirmed", tenant_id):
@@ -2095,7 +2140,8 @@ def redraft_is_text_only(entry: dict | None) -> bool:
 
 @actor.agent_work
 async def redraft_email_log(tenant_id: str, log_id: str, client=None,
-                            owner_instruction: str = "", reply_evidence: list | None = None) -> str | None:
+                            owner_instruction: str = "", reply_evidence: list | None = None,
+                            review: dict | None = None) -> str | None:
     """Re-draft an existing email_log entry against the CURRENT knowledge base, updating
     its draft + knowledge_gap in place (Phase 3 F2 — used after a KB correction). Returns
     the new draft text, or None if the entry is missing / not this tenant's.
@@ -2214,6 +2260,9 @@ async def redraft_email_log(tenant_id: str, log_id: str, client=None,
                                      **({"reply_evidence": reply_evidence} if reply_evidence else {}),
                                      images=_stored_photos(tenant_id, log_id, entry.get("from_address")))
     result = _verification_hold(result, sched_state)
+    if review is not None and (booking_automation.scope(result, sched_state) != "none"
+                               or entry.get("category") == "booking_pending" or cfg.get("draft_hold")):
+        review["booking"] = True
     _merge_handoff_usage(result, sched_state)
     # The model writes in Markdown; emails go out as plain text, so normalise before we
     # store it — the approval UI and the sent email then both read cleanly (Fix 2).

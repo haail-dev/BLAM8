@@ -5561,6 +5561,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         credits = _wallet.credits_of(cfg_row)
         notice_hours = round((start - nowdt).total_seconds() / 3600.0, 1)
         late = notice_hours < float(credits.get("late_hours") or 0)
+        if state.get("automated_change") and (late or row.get("status") != "confirmed"):
+            return {"error": "owner_review", "message": "Check the booking status and notice rule."}
         outcome = "late_cancel" if late else "excused"
         reason = " ".join(str(args.get("reason") or "").split())[:120]
         if portal_reservation:
@@ -5683,6 +5685,8 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
         # Inside the window the business decides (Cancellations & credits): a late
         # move charged as a late cancel plus a fresh booking, or free.
         late = inside and bool(credits.get("late_move_charged", True))
+        if state.get("automated_change") and (late or row.get("status") != "confirmed"):
+            return {"error": "owner_review", "message": "Check the booking status and notice rule."}
         reason = " ".join(str(args.get("reason") or "").split())[:120]
         old_when = f"{dates_mod.pretty_date(day)}" + (f" {slotgrid.hhmm(int(sb))}" if sb is not None else "")
         details = dict(row.get("details") or {})
@@ -5934,7 +5938,9 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
             state["booking_profile"] = profile
             state["booking_policy"] = profile.as_policy()
             blocked = booking_policy.refusal(profile)
-        if blocked and (portal_reservation or stale_profile or name not in ("cancel_booking", "join_waitlist")):
+        if state.get("automated_change") and not blocked and not current_cfg.get(state["automated_change"]):
+            return {"error": "owner_review", "message": "Booking permission changed."}
+        if blocked and (state.get("automated_change") or portal_reservation or stale_profile or name not in ("cancel_booking", "join_waitlist")):
             if blocked["error"] == "could_not_verify":
                 state["verification_unavailable"] = blocked["message"]
             else:

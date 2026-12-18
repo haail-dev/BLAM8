@@ -93,8 +93,13 @@ def test_one_nudge_covers_the_whole_offer_set(env):
     assert env["sent_mail"] == [] and env["marked_sent"] == []
 
 
-def test_auto_tenant_sends_with_disclosure(env):
+def test_routine_mail_cannot_send_offers(env):
     env["cfg"] = {"auto_send": True}
+    assert asyncio.run(job.run()) == {"drafted": 1, "sent": 0}
+
+
+def test_auto_tenant_sends_with_disclosure(env):
+    env["sched_cfg"]["auto_book"] = True
     out = asyncio.run(job.run())
     assert out == {"drafted": 0, "sent": 1}
     assert env["sent_mail"][0]["body"].endswith("--AI")   # disclosure-wrapped

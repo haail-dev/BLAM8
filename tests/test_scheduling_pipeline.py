@@ -93,7 +93,7 @@ class Env:
     executor. Either way the hold linking is the same scheduling machinery (D5)."""
 
     def __init__(self, monkeypatch, module_on=True, created=True, auto_send=False,
-                 send_fails=False, place_hold=True, fleet=False):
+                 send_fails=False, place_hold=True, fleet=False, auto_book=False):
         self.calls = []
         self.state = {"bookings": []}
         self.draft_kwargs = {}
@@ -113,7 +113,8 @@ class Env:
                 out = tool_executor(name, args)
                 if inspect.isawaitable(out):
                     out = await out
-            return agent.DraftResult(text="Reply.", usage={"input_tokens": 1}, model="m")
+            return agent.DraftResult(text="Reply.", usage={"input_tokens": 1}, model="m",
+                                     booking_intent="new" if tool_executor and place_hold else "none")
 
         def fake_make_executor(tenant_id, contact=None, thread_id=None, **kw):
             self.calls.append(("make_executor", (tenant_id, contact, thread_id)))
@@ -153,7 +154,7 @@ class Env:
         # A scheduling tenant whose intake onboarding is DONE (configured) — the office
         # diary is unblocked. The migration grandfathers existing tenants the same way.
         monkeypatch.setattr(pipeline.db, "get_scheduling_config",
-                            lambda *a, **k: carried_config({"intake_configured_at": "2026-01-01T00:00:00+00:00"}))
+                            lambda *a, **k: carried_config({"auto_book": auto_book, "intake_configured_at": "2026-01-01T00:00:00+00:00"}))
         monkeypatch.setattr(pipeline.db, "get_tenant_config", lambda *a, **k: {"auto_send": auto_send})
         monkeypatch.setattr(pipeline.db, "get_mailbox_config", lambda *a, **k: None)
         monkeypatch.setattr(pipeline.db, "own_mailbox_addresses", lambda *a, **k: {"me@biz.co"})
@@ -370,7 +371,7 @@ def test_the_accept_flip_wears_its_tag(monkeypatch):
 
 
 def test_auto_send_success_confirms_holds(monkeypatch):
-    env = Env(monkeypatch, auto_send=True)
+    env = Env(monkeypatch, auto_send=True, auto_book=True)
     asyncio.run(pipeline.draft_for_email("t1", EMAIL, source_message_id="m1", auto_send_ok=True))
     assert env.named("send_reply")
     assert env.named("mark_sent")[0][1] == ("log-1", "t1")   # via/edited stamps ride as kwargs
@@ -378,7 +379,7 @@ def test_auto_send_success_confirms_holds(monkeypatch):
 
 
 def test_auto_send_failure_leaves_holds_proposed(monkeypatch):
-    env = Env(monkeypatch, auto_send=True, send_fails=True)
+    env = Env(monkeypatch, auto_send=True, auto_book=True, send_fails=True)
     asyncio.run(pipeline.draft_for_email("t1", EMAIL, source_message_id="m1", auto_send_ok=True))
     assert env.named("link")          # hold linked to the still-pending row
     assert not env.named("resolve")   # neither confirmed nor released — approve/skip decide

@@ -4339,6 +4339,27 @@ def diary_settings(request: Request, ctx: TenantCtx = Depends(require_onboarded)
     return templates.TemplateResponse(request, "app/diary_settings.html", page)
 
 
+@router.post("/diary/settings/automation", dependencies=[Depends(require_csrf)])
+def save_diary_automation(booking_revision: int = Form(..., ge=0),
+                          auto_book: str = Form(""), auto_reschedule: str = Form(""),
+                          auto_cancel: str = Form(""), ctx: TenantCtx = Depends(require_onboarded)):
+    require_can(ctx, "settings", "change")
+    if not ({"scheduling", "tms"} & _diary_modules(ctx)):
+        raise HTTPException(404, "Diary unavailable.")
+    flags = dict(auto_book=auto_book, auto_reschedule=auto_reschedule, auto_cancel=auto_cancel)
+    if any(value not in ("", "1") for value in flags.values()):
+        raise HTTPException(422, "Invalid booking permission.")
+    patch = {key: value == "1" for key, value in flags.items()}
+    patch["booking_revision"] = booking_revision + 1
+    try:
+        db.apply_booking_settings(ctx.tenant_id, patch, booking_revision, client=ctx.client)
+    except Exception as exc:
+        if "BLAM8_SETTINGS_STALE" in str(exc):
+            raise HTTPException(409, "Diary settings changed. Reload and review before saving.") from None
+        raise HTTPException(503, "Could not save booking permissions. Reload and try again.") from None
+    return RedirectResponse("/app/diary/settings?automation=saved#booking-automation", status_code=303)
+
+
 @router.post("/diary/settings/booking-mode", dependencies=[Depends(require_csrf)])
 def save_diary_booking_mode(booking_mode: str = Form(...),
                            settings_snapshot: str = Form(""),

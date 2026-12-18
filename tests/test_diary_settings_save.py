@@ -224,3 +224,25 @@ def test_people_per_resource_save_and_reject_partial_settings(saved):
     assert submit().status_code == 303
     assert _depth(calls)["party_size"] == {"enabled": True, "max_people": 4,
                                          "unit_limits": {"East": 2, "West": 4}}
+
+
+def test_independent_permissions_save_only_diary_flags(saved):
+    client, calls = saved
+    response = client.post("/app/diary/settings/automation", data={
+        "booking_revision": "7", "auto_book": "1", "auto_cancel": "1", "auto_send": "1",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    assert calls == [{"booking_revision": 8, "auto_book": True, "auto_cancel": True,
+                      "auto_reschedule": False}]
+    assert client.post("/app/diary/settings/automation", data={
+        "booking_revision": "8", "auto_reschedule": "maybe"}).status_code == 422
+    assert len(calls) == 1
+
+
+def test_stale_automation_settings_cannot_overwrite(saved, monkeypatch):
+    client, calls = saved
+    def stale(*args, **kwargs):
+        raise RuntimeError("BLAM8_SETTINGS_STALE")
+    monkeypatch.setattr(dashboard.db, "apply_booking_settings", stale)
+    assert client.post("/app/diary/settings/automation", data={"booking_revision": "1"}).status_code == 409
+    assert not calls

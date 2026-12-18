@@ -245,6 +245,7 @@ async def draft(ctx, args: dict, *, member: dict | None,
                            "first, then call draft_email again."}, None
     rows = db.get_conversation(ctx.tenant_id, contact, client=ctx.client) or []
     name = _name_for(rows, contact)
+    review = {}
     booking_hold = ""
     reworded = ""   # the booking-state reason a draft was silently corrected for
 
@@ -268,7 +269,7 @@ async def draft(ctx, args: dict, *, member: dict | None,
                     "message": "That conversation is in a mailbox this person "
                                "can't see — nothing was drafted."}, None
         log_id = latest["id"]
-        text = await pipeline.redraft_email_log(ctx.tenant_id, log_id, client=ctx.client,
+        text = await pipeline.redraft_email_log(ctx.tenant_id, log_id, client=ctx.client, review=review,
                                                 **({"reply_evidence": reply_evidence} if reply_evidence else {}),
                                                 owner_instruction=instruction)
         text = (text or "").strip()
@@ -281,7 +282,7 @@ async def draft(ctx, args: dict, *, member: dict | None,
                 text = ""   # confirm (or move) first - a reworded draft is the wrong answer
             else:
                 text = (await pipeline.redraft_email_log(
-                    ctx.tenant_id, log_id, client=ctx.client,
+                    ctx.tenant_id, log_id, client=ctx.client, review=review,
                     **({"reply_evidence": reply_evidence} if reply_evidence else {}),
                     owner_instruction=instruction + "\nBooking wording correction: " + booking_hold) or "").strip()
             booking_hold, _ = check(ctx.tenant_id, contact, text, ctx.client)
@@ -415,7 +416,7 @@ async def draft(ctx, args: dict, *, member: dict | None,
     # NEW email always waits for the owner's yes (M21): the only Concierge
     # write that could otherwise go unconfirmed to an address of the model's
     # choosing.
-    if mode == "reply" and cfg.get("auto_send"):
+    if mode == "reply" and cfg.get("auto_send") and not review.get("booking"):
         try:
             outcome = await dashboard.send_approved(ctx, log_id, text, auto=True, concierge=True)
         except Exception:

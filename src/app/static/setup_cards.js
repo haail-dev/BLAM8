@@ -596,7 +596,7 @@
   };
   // A browser warning supplements server-side revision checks; it is not a lock.
   var FORM_PATHS = {
-    diary: ["/app/settings/scheduling"], intake: ["/app/diary/intake"],
+    diary: ["/app/settings/scheduling", "/app/diary/settings/automation"], intake: ["/app/diary/intake"],
     dependants: ["/app/diary/dependants"], invoices: ["/app/invoices/settings", "/app/payments/methods"],
     stages: ["/app/crm/settings"], fields: ["/app/crm/fields"], knowledge: ["/app/knowledge"]
   };
@@ -668,6 +668,12 @@
     var self = this;
     AFFECTED[value.page].forEach(function (group) { self.blocked[group] = true; });
     this.decorate();
+    // A visible second Diary can receive a save without a visibility change.
+    // Ask device sync to verify the revision. Its normal dirty/conflict checks
+    // protect work in progress and only a server refresh receipt can reload it.
+    if (value.page === "diary_settings" && location.pathname === "/app/diary/settings") {
+      window.dispatchEvent(new Event("blam8:device-sync"));
+    }
   };
   FormGuard.prototype.notify = function (card, reloading) {
     if (!card || !Object.prototype.hasOwnProperty.call(AFFECTED, card.page)) return;

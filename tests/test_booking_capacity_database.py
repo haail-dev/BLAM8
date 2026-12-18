@@ -442,3 +442,21 @@ def test_legacy_day_capacity_counts_both_halves_like_the_app(db_cluster):
     expected = slotgrid.window_used(booked,"2026-10-01","day",cfg,60) < scheduling._norm(cfg)["capacity"]
     with driver.connect(dsn,autocommit=True) as c:
         assert _database_verdict(c,tenant,cfg,booked,dict(booking_date="2026-10-01",window="day")) == expected == False
+
+
+def test_diary_automation_migration_is_opt_in_and_reversible(db_cluster):
+    driver, dsn, tenant = db_cluster
+    folder = ROOT / "db/migrations"
+    sql = (folder / "20261218_diary_automation.sql").read_text()
+    assert sql.strip() in (ROOT / "db/schema.sql").read_text()
+    with driver.connect(dsn) as conn:
+        conn.execute(sql)
+        read = "select auto_book,auto_reschedule,auto_cancel from scheduling_config where tenant_id=%s"
+        assert conn.execute(read, (tenant,)).fetchone() == (False, False, False)
+        conn.execute("update scheduling_config set auto_cancel=true where tenant_id=%s", (tenant,))
+        conn.execute(sql)
+        assert conn.execute(read, (tenant,)).fetchone() == (False, False, True)
+        conn.execute((folder / "20261218_diary_automation_rollback.sql").read_text())
+        assert conn.execute("select capacity_per_window from scheduling_config where tenant_id=%s",
+                            (tenant,)).fetchone() == (1,)
+        conn.rollback()

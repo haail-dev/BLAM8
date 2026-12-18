@@ -120,7 +120,7 @@ class Env:
 
         self.instructions = []
 
-        async def _redraft(tid, log_id, client=None, owner_instruction=""):
+        async def _redraft(tid, log_id, client=None, owner_instruction="", review=None):
             self.redrafted.append(log_id)
             self.instructions.append(owner_instruction)
             return "Fresh draft."

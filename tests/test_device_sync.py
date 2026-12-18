@@ -610,6 +610,7 @@ def test_tuning_page_forms_do_not_all_post_to_their_page():
     } == {
         "diary_settings": [
             "/app/diary/cancel-all",
+            "/app/diary/settings/automation",
             "/app/diary/settings/booking-mode",
             "/app/settings/scheduling",
         ],

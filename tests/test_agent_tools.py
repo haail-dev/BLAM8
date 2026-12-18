@@ -483,7 +483,10 @@ def test_scheduling_wording_is_mode_aware():
     # confirmation itself, never promise one to follow.
     assert "this email IS the confirmation" in draft_mode
     assert "never as already confirmed" not in draft_mode
-    auto_mode = build_system_prompt({"auto_send": True}, scheduling=True, today=TODAY)
+    routine = build_system_prompt({"auto_send": True}, scheduling=True, today=TODAY)
+    assert "approving it confirms" in routine
+    auto_mode = build_system_prompt({"_auto_book": True}, scheduling=True, today=TODAY)
+    assert "a human reviews and approves every reply" not in auto_mode
     assert "successful send confirms" in auto_mode
 
 
