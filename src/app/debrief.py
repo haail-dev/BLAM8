@@ -16,7 +16,7 @@ keeps the loud days credible.
 import logging
 from datetime import date, datetime, timedelta, timezone
 
-from app import db, notify_prefs, scheduling
+from app import catchup, db, notify_prefs, scheduling
 from app import crm as crm_mod
 
 log = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def _parsed(stamp) -> datetime | None:
 
 
 def gather(tenant_id: str, today: date, client=None, *,
-           replay_since: str | None = None) -> dict:
+           replay_since: str | None = None, through: datetime | None = None) -> dict:
     """All four sections' raw numbers. Every section is independently
     best-effort; a failed read leaves its key absent and compose() skips it.
 
@@ -223,6 +223,13 @@ def gather(tenant_id: str, today: date, client=None, *,
         on = topics_on(db.get_tenant_config(tenant_id, client=client))
     except Exception:
         on = DEFAULT_TOPICS
+    if "wins" in on:
+        try:
+            work = catchup.morning(tenant_id, through or datetime.now(timezone.utc), replay_since, client)
+            if work:
+                data["completed"] = work
+        except Exception:
+            log.warning("Morning activity unavailable", exc_info=True)
     return apply_topics(data, on)
 
 
@@ -495,7 +502,7 @@ TOPICS = (
     ("money", "Money", "Overdue invoices and payments that failed", True),
     ("customers", "Customers who need you",
      "Portal messages, questions about quotes, requests to move, and anyone unhappy or gone quiet", True),
-    ("wins", "Good news", "Paid, accepted and booked in", True),
+    ("wins", "Good news", "Automatic replies, paid invoices, accepted quotes and bookings", True),
     ("quotes", "Quotes", "Still waiting on a decision, turned down or expired", True),
     ("prepared", "What I've prepared", "Quotes I drafted and balances I raised — I do these anyway", False),
     ("signals", "Small signals", "Someone opened a quote or invoice, or keeps looking", False),
@@ -552,6 +559,7 @@ def speak(data: dict, at: datetime | None = None) -> str:
     paragraphs = [
         greeting + ".",
         _while_you_were_out(data.get("since_last") or []),
+        " · ".join(line for line, _ in data.get("completed", [])),
         _today_holds(data),
         _waiting_on_you(data),
     ]
@@ -627,6 +635,7 @@ def compose(data: dict, today: date, at: datetime | None = None) -> dict | None:
         more = f" (+{h['count'] - len(h['titles'][:3])} more)" if h["count"] > 3 else ""
         lines.append(f"While you were away: {shown}{more}")
 
+    lines.extend(line for line, _ in data.get("completed", []))
     if not lines:
         return None
 
@@ -643,5 +652,7 @@ def compose(data: dict, today: date, at: datetime | None = None) -> dict | None:
         # so it retells the night's events whether or not your phone did.
         "chat": speak(data, at=at),
         "links": [{"label": label, "href": href}
-                  for key, label, href in _SECTION_LINKS if key in data],
+                  for key, label, href in _SECTION_LINKS if key in data]
+                 + ([{"label": "Review activity", "href": "/app/agent-log"}]
+                    if data.get("completed") else []),
     }
