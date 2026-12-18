@@ -460,6 +460,8 @@ Seen and NOT fixed (do not assume): the assistant's first diary card starts from
 
 ### Booking permissions for incoming messages
 
+Settings > Automation groups routine replies and bookings with independent saves.
+Diary settings links directly to the booking controls under Booking type.
 Routine auto-send follows the mailbox. New bookings, rescheduling and cancellation
 are separate Diary opt-ins, all initially off. An enabled action includes its own
 messages while drafting is active. Mixed requests, missing evidence, charged

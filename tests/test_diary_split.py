@@ -485,29 +485,77 @@ def test_diary_automation_renders_separate_saved_values(client, monkeypatch, tmp
                         carried_config({"auto_book": True, "auto_cancel": True, "booking_revision": 9}))
     response = client.get("/app/diary/settings")
     assert response.status_code == 200
-    section = re.search(r'<details id="booking-automation".*?</details>', response.text, re.S)
-    assert section
-    css = (Path(__file__).parents[1] / "src/app/static/tw.css").read_text()
-    script = (Path(__file__).parents[1] / "src/app/static/dirty_save.js").read_text()
+    mode = response.text.split('id="booking-mode"', 1)[1].split('</section>', 1)[0]
+    assert mode.index("Booking type") < mode.index('href="/app/settings#booking-automation"')
+    assert '2 of 3 on' in mode and 'name="auto_book"' not in response.text
+    monkeypatch.setattr(dashboard.db, "get_connection_status", lambda *a, **kw: None)
+    monkeypatch.setattr(dashboard.db, "list_mailboxes", lambda *a, **kw: [])
+    html = client.get("/app/settings").text
+    assert html.count('id="booking-automation"') == 1
+    assert html.count('name="auto_book"') == 1 and 'href="#automation"' in html
+    section = re.search(r'<section id="automation".*?</section>', html, re.S)
+    assert section and 'id="sending-mode"' in section.group() and '2 of 3 on' in section.group()
+    static = Path(__file__).parents[1] / "src/app/static"
+    css = "".join((static / file).read_text() for file in ("tw.css", "workspace.css", "settings.css"))
+    script = (static / "dirty_save.js").read_text() + (static / "settings_directory.js").read_text()
     fixture = tmp_path / "permissions.html"
-    fixture.write_text(f"<meta charset=utf-8><style>{css}</style>{section.group()}<script>{script}</script>" + """
+    directory = '<div id="settings-directory"><label><input></label></div><a id="directory-back"></a>'
+    fixture.write_text(f'<html data-theme="light"><meta charset=utf-8><style>{css}</style><body data-workspace="settings"><main class="settings-page app-sky">{directory}{section.group()}</main><script>{script}</script>' + """
       <pre id="result" hidden></pre><script>
       const panel=document.getElementById('booking-automation'), form=panel.querySelector('form');
-      panel.querySelector('summary').click();
+      const replies=document.querySelector('#sending-mode form');
+      const switches=Array.from(form.querySelectorAll('[role="switch"]'));
+      const opensDirectly=panel.open && !document.getElementById('sending-mode').open;
+      const independent=replies!==form && !replies.elements.auto_book && !form.elements.send_mode;
+      const touch=switches.length===3 && switches.every(el=>el.closest('label').offsetHeight>=44);
+
       const keys=()=>Array.from(new FormData(form).keys()).filter(k=>k.startsWith('auto_'));
       document.dispatchEvent(new Event('live:swap'));
       const save=form.querySelector('[data-save-row]');
       const before=keys(), initiallyHidden=save.hidden;
       form.elements.auto_reschedule.click();
       form.elements.auto_book.click();
-      document.getElementById('result').textContent=JSON.stringify([panel.open,
-        panel.scrollWidth<=innerWidth, initiallyHidden, !save.hidden, form.elements.booking_revision.value, before, keys()]);
+      const attempt=()=>form.dispatchEvent(new Event('submit', {bubbles:true,cancelable:true}));
+      window.confirm=()=>false;
+      const clean=attempt();
+      replies.querySelector('input[type=radio]:not(:checked)').click();
+      const protectedEdit=clean && !attempt();
+      const main=document.querySelector("main"), card=panel.parentElement;
+      const colors=()=>[getComputedStyle(main).backgroundColor, getComputedStyle(card).backgroundColor,
+        getComputedStyle(panel.querySelector("summary")).backgroundColor,
+        getComputedStyle(form.querySelector("p")).color];
+      const light=colors(), noGradient=getComputedStyle(main).backgroundImage==='none';
+      document.documentElement.dataset.water="on";
+      const waterVisible=getComputedStyle(main).backgroundColor==='rgba(0, 0, 0, 0)';
+      document.documentElement.dataset.water="off";
+      document.documentElement.dataset.theme="dark";
+      const dark=colors();
+      document.getElementById('result').textContent=JSON.stringify({
+        light, dark, checks:{noGradient,waterVisible,protectedEdit,opensDirectly,independent,touch,
+          fits:panel.scrollWidth<=innerWidth, initiallyHidden,saveVisible:!save.hidden},
+        revision:form.elements.booking_revision.value, before, after:keys()});
       </script>""", encoding="utf-8")
     result = subprocess.run([chromium_binary(), "--headless=new", "--no-sandbox", "--disable-gpu",
         "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND", "--window-size=390,844",
-        "--user-data-dir=" + str(tmp_path / "profile"), "--dump-dom", fixture.as_uri()],
+        "--user-data-dir=" + str(tmp_path / "profile"), "--dump-dom", fixture.as_uri()+"#booking-automation"],
         capture_output=True, text=True, check=True, timeout=30)
     measured = re.search(r'<pre id="result" hidden[^>]*>(.*?)</pre>', result.stdout)
     assert measured
-    assert json.loads(unescape(measured.group(1))) == [
-        True, True, True, True, "9", ["auto_book", "auto_cancel"], ["auto_reschedule", "auto_cancel"]]
+    result = json.loads(unescape(measured.group(1)))
+    light, dark = result["light"], result["dark"]
+    assert len(set(light[:3])) == 3 and light[:2] != dark[:2]
+
+    def luminance(rgb):
+        channels = [int(value) / 255 for value in re.findall(r"\d+", rgb)]
+        assert len(channels) == 3
+        return sum(w * (v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4)
+                   for w, v in zip((.2126, .7152, .0722), channels))
+
+    for palette in (light, dark):
+        for surface in palette[:2]:
+            lo, hi = sorted(map(luminance, (surface, palette[3])))
+            assert (hi + .05) / (lo + .05) >= 4.5
+    assert all(result["checks"].values()), result["checks"]
+    assert result["revision"] == "9"
+    assert result["before"] == ["auto_book", "auto_cancel"]
+    assert result["after"] == ["auto_reschedule", "auto_cancel"]

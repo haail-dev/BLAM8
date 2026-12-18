@@ -10,17 +10,59 @@
   font-display: swap;
 }
 body[data-workspace] {
-  --ink: #10203b;
-  --quiet: #4a5a72;
-  --edge: #20396623;
-  --link: #305baf;
-  --paper: #f6f8ff;
-  --feature: linear-gradient(128deg, #e4efff, #f2edff);
+  --ink: #162945;
+  --quiet: #465b76;
+  --edge: #c6d3e5;
+  --link: #2354ac;
+  --paper: #e9eff8;
+  --feature: linear-gradient(120deg, #d4e7ff, #e6e2ff);
   --pane: #fff;
   --glass: #f5f8fffa;
   --action: linear-gradient(105deg, #8ad0ff, #90a5ff);
   font-family: "DM Sans", system-ui, sans-serif;
 }
+/* The signed-in app shares one light palette, including pages without an overview. */
+[data-theme="light"] body[data-workspace] {
+  --c-bg-slate-100: 233 239 248;
+  --c-bg-slate-50: 242 246 253;
+  --c-bg-slate-200: 217 227 241;
+  --c-tx-navy: 22 41 69;
+  --c-tx-slate-800: 28 46 73;
+  --c-tx-slate-700: 46 65 91;
+  --c-tx-slate-600: 55 75 102;
+  --c-tx-slate-500: 67 87 114;
+  --c-tx-slate-400: 78 98 126;
+  --c-tx-brand: 28 76 180;
+  --c-bd-slate-100: 216 226 240;
+  --c-bd-slate-200: 198 211 229;
+  --c-bd-slate-300: 146 165 192;
+  --c-ph-slate-500: 82 102 128;
+  --deck-edge: #adc5ed;
+  --offered-dot: #a45108;
+}
+[data-theme="light"] body[data-workspace] main.app-sky { background: var(--paper); }
+/* The optional water canvas sits between the body colour and the scroll area. */
+[data-theme="light"][data-water="on"] body[data-workspace] main.app-sky { background: transparent; }
+[data-theme="light"] .workspace-intro {
+  background: linear-gradient(110deg, #d5e7ff, #e2e2ff);
+  box-shadow: inset 0 -1px var(--edge);
+}
+[data-theme="light"] main.app-sky :where(.glass-card) {
+  border-color: var(--edge);
+  background-color: var(--pane);
+  box-shadow: 0 2px 6px #22396b0a;
+}
+[data-theme="light"] main.app-sky :where(summary, [data-calendar-week], .diary-preferences) .text-slate-300 { color: #485d79; }
+[data-theme="light"] main.app-sky :where(input, select, textarea).border-slate-300 {
+  --c-bd-slate-300: 112 134 164;
+}
+[data-theme="light"] #convo-list .convo-row { background: var(--pane); padding-inline: 62px 10px; }
+[data-theme="light"] #convo-list .convo-row > .person-mark { left: 10px; }
+[data-theme="light"] #convo-list .convo-row:hover { background: #f2f7ff; }
+[data-theme="light"] [data-workspace="conversations"] .dockbar { background: var(--pane); }
+[data-theme="light"] #thread-stage #stage-decision { border-color: #bacae9; }
+[data-theme="light"] [data-calendar-week] > div:not([aria-hidden]) { background: #dbe4f1; }
+[data-theme="light"] .cal-day[aria-pressed="true"] { border-color: var(--link); }
 [data-theme="dark"] body[data-workspace] {
   --c-bg-slate-100: 9 14 25;
   --c-bg-slate-50: 20 29 46;
@@ -318,7 +360,7 @@ body[data-workspace] #app-bar {
 }
 .deck .deck-card:first-child.glass-card {
   background: var(--feature);
-  border: 1px solid #86a7ec54;
+  border: 1px solid var(--deck-edge, #86a7ec54);
 }
 .deck .deck-card:not(:first-child):not(.is-flipped) {
   border-radius: 0;
@@ -672,7 +714,7 @@ body[data-workspace] #app-bar {
   background: currentColor;
 }
 .compact-week .cal-day-offered > span:nth-child(2)::after {
-  background: #f6c47f;
+  background: var(--offered-dot, #f6c47f);
 }
 .compact-week .cal-day > span:first-child {
   opacity: 0.45;

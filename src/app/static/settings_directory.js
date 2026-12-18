@@ -25,6 +25,16 @@
     empty.hidden = matches > 0;
   });
 
+  // A full-page save must not silently discard changes in the other editor.
+  const automation = document.getElementById('automation');
+  automation?.addEventListener('submit', event => {
+    const other = Array.from(automation.querySelectorAll('form')).find(form =>
+      form !== event.target && form.querySelector('[data-dirty-watched]:not([hidden])'));
+    if (other && !window.confirm('Save this section and discard unsaved changes in the other section?')) {
+      event.preventDefault();
+    }
+  });
+
   function show() {
     const arrival = document.querySelector('[data-arrival]');
     const id = location.hash.slice(1) || arrival?.dataset.arrival;
@@ -38,8 +48,11 @@
       if (location.hash === '#settings-directory') search.focus({preventScroll: true});
       return;
     }
-    // Agent preferences share one save button. Open the requested fold inside
-    // its parent, leaving the other choices and their values available.
+    // Show the Automation overview first. Deep links open just the requested row.
+    if (target === panel && panel.id === 'automation') {
+      back.focus({preventScroll: true});
+      return;
+    }
     const focus = target === panel ? panel.querySelector('details') : target;
     for (let node = focus; node && node !== panel; node = node.parentElement) {
       if (node.tagName === 'DETAILS') node.open = true;

@@ -45,6 +45,8 @@ SOURCE_CAPABILITIES = {
     'src/app/deck.py': 'owner.assistant',
     'src/app/debrief.py': 'owner.assistant',
     'src/app/templates/app/_settings_icons.html': 'product.help',
+    'src/app/templates/app/_automation.html': 'scheduling',
+    'src/app/static/workspace.css': 'product.help',
     'src/app/static/settings.css': 'product.help',
     'src/app/static/settings_directory.js': 'product.help',
     'src/app/portal_data.py': 'portal',
