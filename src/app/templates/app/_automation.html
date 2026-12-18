@@ -40,6 +40,40 @@
         </form>
       </details>
       {% if scheduling_cfg %}
+      {% if responsibility_policy %}
+      {% set rp = responsibility_policy %}
+      {% set labels = {'off':'Off', 'notify':'Notify me', 'draft':'Draft for approval', 'auto':'Send automatically'} %}
+      <details id="requirement-automation" class="group/row">
+        {{ face("Booking requirements", labels[rp.mode]) }}
+        <form method="post" action="/app/settings/automation/requirements" class="px-5 pb-4 space-y-3 text-sm text-navy">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+          <input type="hidden" name="revision" value="{{ rp.revision }}">
+          {% if request.query_params.get('saved') == 'requirements' %}<p data-flash role="status">Follow-up settings saved.</p>{% endif %}
+          <p class="text-slate-500">Ask Concierge to watch a confirmed booking. These emails have their own permission. Pausing drafting stops them too.</p>
+          <label class="block">When details are missing
+            <select name="mode" class="block w-full mt-1 rounded-lg border border-slate-200 bg-white p-2 text-base">
+              {% for key, label in labels.items() if key != 'auto' or rp.delivery or rp.mode == 'auto' %}
+              <option value="{{ key }}" {% if rp.mode == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          {% if not rp.delivery %}<p class="text-slate-500">Preview only. Email delivery is disabled.</p>{% endif %}
+          <div class="grid grid-cols-2 gap-3">
+            {% for key, label, low, high in [('before','Follow up (h before)',1,8760), ('alert','Alert me (h before)',1,8759), ('maximum','Maximum emails',1,3), ('gap','Hours between emails',1,720), ('opening','From (UK hour)',0,23), ('closing','Until (UK hour)',1,24)] %}
+            <label class="flex flex-col justify-between gap-1">{{ label }}
+              <input type="number" name="{{ key }}" required min="{{ low }}" max="{{ high }}" value="{{ rp.rules[key] }}" class="w-full rounded-lg border border-slate-200 bg-white p-2 text-base">
+            </label>
+            {% endfor %}
+          </div>
+          <p class="text-xs text-slate-500">Use the 24-hour clock. Follow up before the alert. Emails stop at the alert, on completion or on cancellation.</p>
+          <label class="automation-toggle">Notify me on completion<input type="checkbox" name="completion" {% if rp.rules.completion %}checked{% endif %}></label>
+          <label class="automation-toggle">Watch all new confirmed bookings<input type="checkbox" name="standing" {% if rp.standing %}checked{% endif %}></label>
+          <p class="text-xs text-slate-500">A standing rule starts with bookings created after you save. Saving pauses existing responsibilities for review.</p>
+          <label class="flex items-start gap-3"><input type="checkbox" name="consent" class="mt-1">I confirm the selected standing rule or automatic email permission, if enabled.</label>
+          <div data-save-row><button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white">Save follow-up settings</button></div>
+        </form>
+      </details>
+      {% endif %}
       <details id="booking-automation" class="group/row">
         {{ face("Bookings", booking_status(scheduling_cfg)) }}
         <form method="post" action="/app/diary/settings/automation" class="px-5 pb-4" data-sync-version="automation-{{ scheduling_cfg.booking_revision|default(0) }}">

@@ -34,7 +34,7 @@ from app import concierge, concierge_actions, concierge_data, concierge_intake, 
 from app import concierge_reply
 from app import knowledge as kb
 from app import settings_recommend, setup_handoff, onboarding_contract
-from app import debrief_walk, concierge_checks
+from app import debrief_walk, concierge_checks, concierge_responsibilities as responsibilities
 from app.auth import require_concierge, require_onboarded, require_subscription, require_tenant, TenantCtx
 from app.config import settings
 from app.security import rate_limit, require_csrf_header
@@ -1842,8 +1842,11 @@ def finish_business_turn(ctx: TenantCtx, result, *, question: str, trail: list,
                                "summary": proposal["summary"],
                                "expires_s": proposal["expires_s"]})
             if proposal["kind"] == "schedule_check":
-                proposal["check_time"] = concierge_checks.suggested_time(question)
-                correction = "Review the UK date and time on the card and tap Confirm. Nothing is scheduled yet."
+                if proposal.get("requirement"):
+                    correction = "Review the requirements, deadlines and permission on the card. Monitoring starts when you confirm."
+                else:
+                    proposal["check_time"] = concierge_checks.suggested_time(question)
+                    correction = "Review the UK date and time on the card and tap Confirm. Nothing is scheduled yet."
                 reply = correction
             elif proposal.get("hold_notice"):
                 # The model replied before validation. Use the held card's reason
@@ -2065,6 +2068,10 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
                 checks_data = await asyncio.to_thread(concierge_checks.records, ctx.tenant_id, ctx.user_id)
                 out["scheduled_checks"] = checks_data["items"][:10]
                 out["more_checks"] = len(checks_data["items"]) > 10
+                if responsibilities.enabled():
+                    work = await asyncio.to_thread(responsibilities.records, ctx.tenant_id, ctx.user_id)
+                    out["responsibilities"] = [{k: r[k] for k in ("ref","status","outcome","sent","follow","alert")}
+                                               for r in work["items"][:10]]
             except Exception:
                 out["scheduled_checks_unavailable"] = True
         # What the lookup FOUND rides on its trail line, so the next turn can
@@ -2117,6 +2124,7 @@ async def business(body: BusinessRequest, ctx: TenantCtx = Depends(require_conci
                 question_note="\n".join(filter(None, [
                     _people_note(ctx, asker, full_qa, scheduling_on),
                     concierge_checks.INSTRUCTIONS if checks_allowed else "",
+                    responsibilities.INSTRUCTIONS if checks_allowed and responsibilities.enabled() else "",
                     concierge_delegation.context_note(ctx, None, surface="typed") if actions else ""])),
                 tasks_on=bool(starter))
             done = finish_business_turn(
@@ -2357,7 +2365,14 @@ def notifications_seen(ctx: TenantCtx = Depends(require_onboarded)) -> dict:
 # pending row (single-use, 5-minute expiry — a stale or replayed Confirm can
 # never fire twice), runs the platform's existing write helpers, and stamps
 # the outcome back on the row (the audit trail). Cancel just closes the card.
+class RequirementChoice(BaseModel):
+    mode: Literal["notify", "draft", "auto"]
+    follow: str | None = Field(None, max_length=16)
+    alert: str | None = Field(None, max_length=16)
+
+
 class BusinessExecuteRequest(BaseModel):
+    requirement: RequirementChoice | None = None
     display_origin: Literal["typed", "voice", "live", "unknown"] = "unknown"
     # How the confirm was made: the card's own Confirm button sends "tap"; the Standard
     # voice client's spoken yes sends "words". A missing marker is "unknown", and only
@@ -2493,6 +2508,8 @@ async def business_execute(body: BusinessExecuteRequest,
     if refused:
         return BusinessExecuteResponse(ok=False, state="unknown", summary="This proposal or its status is not available to you.", proposal_id=body.proposal_id)
     accepted_input = {"draft_text": body.draft_text, "selected": body.selected}
+    if body.requirement:
+        accepted_input["requirement"] = body.requirement.model_dump()
     if body.check_time is not None:
         accepted_input["check_time"] = body.check_time
     # Reject missing or invalid clock input before the single-use claim.
@@ -2501,7 +2518,10 @@ async def business_execute(body: BusinessExecuteRequest,
             if getattr(ctx, "viewing_as", None) or proposal.get("user_id") != ctx.user_id:
                 raise concierge_checks.InvalidCheck("Only the requester can schedule this check.")
             if body.confirm_via == "tap":
-                concierge_checks.due_time(body.check_time)
+                if (proposal.get("payload") or {}).get("kind") == "booking_requirements":
+                    responsibilities.confirm_plan(ctx.tenant_id,ctx.user_id,proposal,accepted_input.get("requirement"))
+                else:
+                    concierge_checks.due_time(body.check_time)
         return body.confirm_via != "tap" and concierge_actions.row_needs_tap(proposal)
 
     only_by_tap = ({"refuse_if": refuse_claim}
@@ -2580,7 +2600,7 @@ async def business_execute(body: BusinessExecuteRequest,
             if body.confirm_via != "tap" or getattr(ctx, "viewing_as", None):
                 raise concierge_checks.InvalidCheck("Use your own account and tap Confirm.")
             result = await run_in_threadpool(concierge_checks.schedule, ctx.tenant_id, ctx.user_id,
-                                             row, intent.get("check_time"))
+                                             row, intent.get("requirement") if (row.get("payload") or {}).get("kind") == "booking_requirements" else intent.get("check_time"))
         else:
             result = await concierge_actions.execute(ctx.tenant_id, ctx.client, row["kind"], row.get("payload") or {},
                       edited_draft_text=intent.get("draft_text") or None, selected=intent.get("selected"))
@@ -2821,9 +2841,33 @@ def business_column_status(ctx: TenantCtx = Depends(require_concierge)) -> dict:
             extra["checks"] = concierge_checks.records(ctx.tenant_id, ctx.user_id)
         except Exception:
             extra["checks"] = {"unavailable": True}
+        if responsibilities.enabled():
+            try:
+                extra["checks"]["responsibilities"] = responsibilities.records(ctx.tenant_id, ctx.user_id)
+            except Exception:
+                extra["checks"]["responsibilities"] = {"unavailable": True}
     return {"open": open_, "today": today, **extra,
             "limits": {"text": _text_allowance(ctx, tenant), "voice": voice},
             "loop": settings.concierge_task_loop}
+
+
+class ResponsibilityChange(BaseModel):
+    revision: int = Field(ge=1)
+    operation: Literal["pause","resume","cancel","approve","change","verified","close"]
+    choice: RequirementChoice | None = None
+
+
+@router.post("/business/responsibilities/{ident}", dependencies=[Depends(require_csrf_header),
+             Depends(rate_limit("responsibility_change", limit=30, window_s=60))])
+def change_responsibility(ident: uuid.UUID, body: ResponsibilityChange, ctx: TenantCtx = Depends(require_concierge)):
+    if not responsibilities.enabled() or getattr(ctx, "viewing_as", None):
+        raise HTTPException(403, "Responsibilities are unavailable.")
+    try:
+        item = responsibilities.change(ctx.tenant_id, ctx.user_id, str(ident), body.revision, body.operation,
+                                       body.choice.model_dump() if body.choice else None)
+    except concierge_checks.InvalidCheck as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"ok": True, "outcome": item["outcome"], "status": item["status"]}
 
 
 class CheckChange(BaseModel):

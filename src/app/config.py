@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     # retain their routes, jobs and entitlements until a coordinated cutover.
     launch_schema: bool = False
     concierge_checks: bool = False  # enable only after the scheduled checks migration
+    concierge_responsibilities: bool = False
+    concierge_requirement_delivery: bool = False
 
     # Server-owned binding. Neither the support mailbox nor user-supplied
     # business names are authority to attach the product catalogue.

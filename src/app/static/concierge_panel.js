@@ -645,8 +645,41 @@
       top.appendChild(body);
       top.appendChild(acts);
       card.appendChild(top);
-      var checkTime = null;
-      if (p.kind === 'schedule_check') {
+      var checkTime = null, requirement = null;
+      if (p.kind === 'schedule_check' && p.requirement) {
+        var rules = p.requirement;
+        var wrap = document.createElement('fieldset');
+        wrap.style.cssText = 'min-width:0;padding:.5rem;overflow-wrap:anywhere';
+        function line(text) {
+          var node = document.createElement('p');
+          node.textContent = text; wrap.appendChild(node);
+        }
+        line('Outstanding · ' + rules.missing.join(', '));
+        line((rules.recipient || 'No customer email') + (rules.sender ? ' · From ' + rules.sender : ''));
+        line('Follow up ' + rules.before + 'h before · ' + rules.follow);
+        line('Alert me ' + rules.hours + 'h before · ' + rules.alert);
+        line('Up to ' + rules.maximum + ' emails, ' + rules.gap + 'h apart · ' + rules.opening + ':00 to ' + rules.closing + ':00 UK');
+        var mode = document.createElement('select');
+        mode.setAttribute('aria-label', 'Follow-up permission');
+        mode.style.cssText = 'width:100%;background:transparent;color:inherit;font-size:16px;padding:.6rem 0';
+        rules.modes.forEach(function (value) {
+          var option = document.createElement('option');
+          option.value = value;
+          option.textContent = {notify:'Notify only', draft:'Draft for approval', auto:'Send automatically'}[value];
+          option.selected = value === 'draft'; mode.appendChild(option);
+        });
+        wrap.appendChild(mode);
+        line('Optional fixed UK times replace both relative deadlines.');
+        function clock(title) {
+          var label = document.createElement('label'), input = document.createElement('input');
+          label.textContent = title; input.type = 'datetime-local';
+          input.style.cssText = 'display:block;max-width:100%;font-size:16px;color:inherit;background:transparent;padding:.5rem 0';
+          label.appendChild(input); wrap.appendChild(label); return input;
+        }
+        var follow = clock('Follow up'), alertAt = clock('Alert me');
+        requirement = function () { return {mode:mode.value, follow:follow.value, alert:alertAt.value}; };
+        card.appendChild(wrap);
+      } else if (p.kind === 'schedule_check') {
         var timeLabel = document.createElement('label');
         timeLabel.textContent = 'When to check (UK time) ';
         checkTime = document.createElement('input');
@@ -791,6 +824,7 @@
         }
         acts.remove();
         if (checkTime) timeLabel.remove();
+        if (requirement) wrap.remove();
         if (ta) ta.remove();
         note.remove();
         boxes.forEach(function (b) { b.disabled = true; });
@@ -825,6 +859,7 @@
       function applyOutcome(data) {
         if (terminalOutcome) return;
         if (checkTime) checkTime.disabled = data.state !== 'pending';
+        if (requirement) wrap.disabled = data.state !== 'pending';
         if (data.state === 'pending') {
           card._cz.settled = false;
           ok.hidden = false; no.hidden = false;
@@ -833,7 +868,7 @@
           if (checkButton) { checkButton.remove(); checkButton = null; }
           card.setAttribute('data-state', 'pending');
           body.textContent = p.summary || data.summary;
-          if (checkTime && data.summary) setState(data.summary);
+          if ((checkTime || requirement) && data.summary) setState(data.summary);
           card._cz.unlock(); return;
         }
         card._cz.settled = true;
@@ -880,11 +915,12 @@
       ok.addEventListener('click', async function () {
         if (checkTime && !checkTime.reportValidity()) return;
         if (checkTime) checkTime.disabled = true;
+        if (requirement) wrap.disabled = true;
         ok.disabled = true; no.disabled = true; setState('Running…');
         try {
           // confirm_via 'tap' is what makes this a tap: the server runs a delete (a tap-only kind)
           // for nothing else, so a spoken yes (below) can never stand in for this button.
-          var data = await submitProposal(p, { draft_text: ta ? ta.value : '', check_time: checkTime ? checkTime.value : undefined, selected: p.kind === 'bulk' ? selectedIdx() : null, confirm_via: 'tap' });
+          var data = await submitProposal(p, { draft_text: ta ? ta.value : '', check_time: checkTime ? checkTime.value : undefined, requirement: requirement ? requirement() : undefined, selected: p.kind === 'bulk' ? selectedIdx() : null, confirm_via: 'tap' });
           applyOutcome(data);
           settledByTap(card, data);
         } catch (e) {
@@ -3241,6 +3277,16 @@
           var rid = node.getAttribute && (node.getAttribute('data-proposal-id') || node.getAttribute('data-log-id'));
           if (rid) delete justShown[rid];
           if (voiceStage.cardNode === node) clearVoiceCard(); else loadWaiting();
+        },
+        responsibility: async function (item, operation, choice) {
+          var response = await fetch('/concierge/business/responsibilities/' + encodeURIComponent(item.id), {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+            body: JSON.stringify({ operation: operation, revision: item.revision, choice: choice })
+          });
+          var data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Refresh before trying again.');
+          return data.outcome;
         },
         editCheck: async function (item, operation, value) {
           var response = await fetch('/concierge/business/checks/' + encodeURIComponent(item.id), {

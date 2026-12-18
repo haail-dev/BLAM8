@@ -550,6 +550,12 @@ async def _start_daily_jobs() -> None:
         from app import concierge_checks
         app.state.concierge_checks = asyncio.create_task(
             scheduler.run_every(60, concierge_checks.run, "concierge_checks"))
+    if settings.concierge_checks and settings.concierge_responsibilities:
+        from app import concierge_responsibilities as responsibilities
+        app.state.requirement_checks = asyncio.create_task(
+            scheduler.run_every(60, responsibilities.run, "requirement_checks"))
+        app.state.requirement_enrolment = asyncio.create_task(
+            scheduler.run_every(300, responsibilities.enrol, "requirement_enrolment"))
     from app.jobs.morning_debrief import run as run_morning_debrief
     app.state.morning_debrief = asyncio.create_task(
         scheduler.run_every(900, run_morning_debrief, "morning_debrief"))

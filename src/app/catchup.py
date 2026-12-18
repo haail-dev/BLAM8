@@ -137,6 +137,19 @@ def personal(ctx, member, end, *, waiting, bookings, invoices, cfg, default_id, 
         log.warning("Today activity unavailable", exc_info=True)
         partial = True
 
+    from app import concierge_responsibilities as work
+    if work.enabled() and diary and ctx.user_id and not ctx.viewing_as and people.is_admin(member):
+        try:
+            received, waiting_count, contacted = work.brief(ctx.tenant_id, ctx.user_id, start, end)
+            for count, label, section in ((received, "with all requirements received", done),
+                                          (contacted, "followed up", done),
+                                          (waiting_count, "needing your attention", review)):
+                if count:
+                    section.append((f"{count} booking{'s' if count != 1 else ''} {label}", "/app/concierge"))
+        except work.Error:
+            pass
+        except Exception:
+            partial = True
     if people.can_open(member, "inbox"):
         n = sum(1 for c in waiting if people.may_read_mailbox(member, c.get("mailbox_id"), default_id)
                 and (c.get("contact") or "").strip().lower() not in ignored)

@@ -131,6 +131,9 @@ async def run() -> dict:
         auto = bool(cfg.get("auto_send"))
         for b in bookings:
             try:
+                from app import concierge_responsibilities as responsibilities
+                if responsibilities.enabled() and not responsibilities.reserve(tenant_id, b["id"], "reminder"):
+                    continue
                 outcome = await _remind_one(tenant_id, cfg, auto, b)
             except Exception:
                 # One bad booking (compose error, send failure) must not stop the run.

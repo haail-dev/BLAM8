@@ -8469,6 +8469,16 @@ def settings_page(request: Request, ctx: TenantCtx = Depends(require_onboarded))
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
     status = db.get_connection_status(ctx.tenant_id, client=ctx.client)
+    from app import concierge_responsibilities as work
+    responsibility_policy = None
+    if work.enabled() and not getattr(ctx, "viewing_as", None):
+        try:
+            work.access(ctx.tenant_id,ctx.user_id)
+            responsibility_policy = dict(work.policy(ctx.tenant_id), delivery=settings.concierge_requirement_delivery)
+        except work.Error:
+            pass
+        except Exception:
+            log.warning("Responsibility settings unavailable")
     sched_cfg = None
     diary_setup_needed = False
     mods = db.visible_modules(ctx.tenant_id, client=ctx.client)
@@ -8550,10 +8560,32 @@ def settings_page(request: Request, ctx: TenantCtx = Depends(require_onboarded))
         mailbox_msg=request.query_params.get("mailbox"),
         voice_msg=request.query_params.get("voice"),
         scheduling_cfg=sched_cfg, diary_setup_needed=diary_setup_needed,
+        responsibility_policy=responsibility_policy,
         sched_saved=request.query_params.get("sched") == "saved",
         **_depth_ctx(sched_cfg),
         crm_stages=_crm_stage_names(ctx),
     ))
+
+
+@router.post("/settings/automation/requirements", dependencies=[Depends(require_csrf)])
+def save_requirements_automation(mode: str = Form(...), revision: int = Form(...), maximum: int = Form(...),
+                                 gap: int = Form(...), before: int = Form(...), alert: int = Form(...),
+                                 opening: int = Form(...), closing: int = Form(...), completion: bool = Form(False),
+                                 standing: bool = Form(False), consent: bool = Form(False),
+                                 ctx: TenantCtx = Depends(require_onboarded)):
+    from app import concierge_responsibilities as work
+    require_can(ctx, "settings", "change")
+    if getattr(ctx, "viewing_as", None) or not work.enabled():
+        raise HTTPException(403, "Responsibilities unavailable.")
+    if (standing or mode == "auto") and not consent:
+        raise HTTPException(422, "Confirm the standing rule and customer contact permission.")
+    try:
+        work.configure(ctx.tenant_id, ctx.user_id, revision, mode, standing,
+                       dict(maximum=maximum, gap=gap, before=before, alert=alert,
+                            opening=opening, closing=closing, completion=completion))
+    except work.Error as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return RedirectResponse("/app/settings?saved=requirements#requirement-automation", status_code=303)
 
 
 @router.post("/settings/automation/replies", dependencies=[Depends(require_csrf)])

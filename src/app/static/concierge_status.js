@@ -176,6 +176,78 @@ export function mountStatus(c) {
   function paintLimits() {
     fill(limitBox, limitLines(S.data && S.data.limits).map(function (l) { return c.row('', l.label, l.text, null); }));
   }
+  function responsibilityItem(item, info) {
+    var group = el('details', 'cz-check');
+    var head = el('summary', '', item.ref + ' · ' + item.status);
+    head.style.cssText = 'padding:.6rem 0;cursor:pointer;overflow-wrap:anywhere';
+    group.appendChild(head);
+    function line(parent, text) {
+      var node = el('p', 'cz-side-meta', text);
+      node.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;padding:.2rem 0';
+      parent.appendChild(node); return node;
+    }
+    var modeNames = {notify:'Notify only', draft:'Draft for approval', auto:'Send automatically'};
+    line(group, item.outcome);
+    line(group, (item.contact || 'No email') + ' · ' + modeNames[item.mode] + (item.standing ? ' · Standing rule' : ''));
+    line(group, 'First follow-up ' + item.follow + '\nAlert ' + item.alert + '\nSent ' + item.sent + ' of ' + item.maximum);
+    if (item.draft) line(group, 'From ' + item.draft.sender + '\nTo ' + item.draft.to + '\n' + item.draft.subject + '\n\n' + item.draft.body);
+    var message = el('p', 'cz-side-meta');
+    message.setAttribute('role', 'status');
+    var buttons = [];
+    function button(parent, label, action, choice) {
+      var btn = el('button', '', label); btn.type = 'button';
+      btn.style.cssText = 'min-height:44px;padding:0 .45rem;text-decoration:underline';
+      buttons.push(btn);
+      btn.addEventListener('click', async function () {
+        if (['cancel','close','verified','approve','change'].indexOf(action) >= 0 && btn.textContent === label) {
+          btn.textContent = 'Yes, ' + label; return;
+        }
+        buttons.forEach(function (b) { b.disabled = true; });
+        try {
+          message.textContent = await c.api.responsibility(item, action, choice && choice());
+          load(true);
+        } catch (error) {
+          message.textContent = error.message;
+          buttons.forEach(function (b) { b.disabled = false; }); btn.textContent = label;
+        }
+      });
+      parent.appendChild(btn);
+    }
+    if (item.status === 'draft' && item.mode === 'draft' && info.delivery) button(group, 'Approve & send', 'approve');
+    if (item.status === 'uncertain') {
+      button(group, 'Verified in Sent', 'verified'); button(group, 'Close without retry', 'close');
+    }
+    if (['watching','draft','paused','review','escalated'].indexOf(item.status) >= 0) {
+      if (item.status === 'paused') button(group, 'Resume', 'resume');
+      if (['watching','draft'].indexOf(item.status) >= 0) button(group, 'Pause', 'pause');
+      button(group, 'Cancel', 'cancel');
+      if (info.modes.length) {
+        var change = el('details'), select = el('select');
+        change.appendChild(el('summary', '', 'Change deadlines or permission'));
+        line(change, 'Review the conversation first. Saving starts a fresh check with these UK times.');
+        select.setAttribute('aria-label','Permission'); select.style.cssText = 'color:inherit;background:transparent;font-size:16px';
+        info.modes.forEach(function (m) {
+          var option = el('option', '', modeNames[m]); option.value = m; select.appendChild(option);
+        });
+        change.appendChild(select);
+        function input(title) {
+          var label = el('label','',title), field = el('input'); field.type = 'datetime-local';
+          field.style.cssText = 'display:block;max-width:100%;background:transparent;color:inherit;font-size:16px';
+          label.appendChild(field); change.appendChild(label); return field;
+        }
+        var first = input('Follow up'), last = input('Alert me');
+        line(change, 'Leave both blank for the current relative defaults.');
+        button(change, 'Save changes', 'change', function () { return {mode:select.value, follow:first.value, alert:last.value}; });
+        group.appendChild(change);
+      }
+    }
+    group.appendChild(message);
+    var history = el('details'); history.appendChild(el('summary', '', 'History'));
+    item.history.forEach(function (h) { line(history, new Date(h.at).toLocaleString('en-GB') + ' · ' + h.outcome); });
+    group.appendChild(history);
+    return group;
+  }
+
   function paintChecks() {
     var data = S.data && S.data.checks;
     if (lastChecks === data) return;
@@ -227,8 +299,14 @@ export function mountStatus(c) {
       return group;
     });
     if (data.more) rows.push(note('Showing the next 100 checks.'));
+    var info = data.responsibilities;
+    if (info && info.unavailable) rows.unshift(note('Booking responsibilities unavailable'));
+    if (info && info.items) {
+      rows = info.items.map(function (item) { return responsibilityItem(item, info); }).concat(rows);
+      if (info.more) rows.push(note('Showing the latest 100 active responsibilities.'));
+    }
     fill(checksBox, rows);
-    dotsFor(checksBox, items.filter(function (item) { return item.status === 'scheduled'; }).length);
+    dotsFor(checksBox, ((info && info.items) || []).filter(function (i) { return ['completed','expired','cancelled'].indexOf(i.status) < 0; }).length + items.filter(function (item) { return item.status === 'scheduled'; }).length);
   }
 
   function paint() { paintChecks(); paintNow(); paintDone(); paintLinks(); paintContext(); paintAround(); paintLimits(); }

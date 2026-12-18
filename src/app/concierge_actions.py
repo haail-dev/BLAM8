@@ -483,6 +483,7 @@ def stage(tenant_id: str, client, action: dict, *, full_qa: bool, scheduling_on:
         **({"park": True} if park else {}))
     return {
         "proposal_id": proposal_id,
+        **({"requirement": payload["card"]} if kind == "schedule_check" and payload.get("card") else {}),
         "kind": kind,
         "summary": summary,
         "details": details,
