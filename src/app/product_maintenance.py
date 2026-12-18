@@ -44,6 +44,8 @@ SOURCE_CAPABILITIES = {
     'src/app/notify_prefs.py': 'installable',
     'src/app/deck.py': 'owner.assistant',
     'src/app/debrief.py': 'owner.assistant',
+    'src/app/catchup.py': 'owner.assistant',
+    'src/app/jobs/morning_debrief.py': 'owner.assistant',
     'src/app/templates/app/_settings_icons.html': 'product.help',
     'src/app/templates/app/_automation.html': 'scheduling',
     'src/app/static/workspace.css': 'product.help',

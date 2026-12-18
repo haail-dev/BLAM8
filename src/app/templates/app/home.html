@@ -46,6 +46,17 @@
   /* The page sky (app/base.html) is the wash behind the glass now — the
      deck's own radial glow doubled it and its edge read as a hard line. */
   .deck { position: relative; }
+  .deck-stage > .catchup { margin-top: 4px; background: var(--feature); color: var(--ink); border: 1px solid var(--deck-edge, #86a7ec54); border-radius: 16px; }
+  .catchup summary, .catchup a { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 44px; }
+  .catchup summary { padding: 0 14px; list-style: none; }
+  .catchup summary::-webkit-details-marker { display: none; }
+  .catchup summary .font-semibold { margin-right: auto; }
+  .catchup[open] summary svg { transform: rotate(180deg); }
+  .catchup section { padding: 10px 14px 0; border-top: 1px solid var(--deck-edge, #86a7ec54); }
+  .catchup a { justify-content: space-between; }
+  .catchup a span { font-size: 20px; margin: 0; }
+  .deck-stage.space-y-4 > .today-tagline-gone ~ .catchup + .deck { margin-top: 12px; }
+  .catchup a:hover { text-decoration: underline; }
   /* Today, tighter (Kris 2026-10-16): less room above the name and between it and the first card once the tagline has gone,
      and cards that hug their text, so more of the day fits on the screen. Today's own page only (the wrapper holds the deck). */
   main.app-sky > div:has(> .today-regions) { padding-top: .375rem; gap: .25rem; }
@@ -169,6 +180,31 @@
     </article>
     {% endfor %}
   </section>
+  {% endif %}
+
+  {% if recap %}
+  <details class="catchup" data-catchup{% if recap.through %} data-through="{{ recap.through }}"{% endif %}>
+    <summary>
+      <span class="font-semibold">Your brief</span>
+      <span class="text-xs text-slate-500">{{ recap.since }}</span>
+      <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+    </summary>
+    {% if recap.partial %}<p class="text-sm px-4 pb-2">Some activity couldn’t be checked. Refresh to try again.</p>{% endif %}
+    {% for title, lines in [("While you were away", recap.done), ("Waiting for review", recap.review), ("Coming up", recap.ahead)] %}
+      {% if lines %}
+      <section>
+        <h3 class="text-xs font-semibold text-slate-500">{{ title }}</h3>
+        {% for line, href in lines %}
+        <a href="{{ href }}" class="text-sm">{{ line }}<span aria-hidden="true">›</span></a>
+        {% endfor %}
+      </section>
+      {% endif %}
+    {% endfor %}
+    {% if not (recap.done or recap.review or recap.ahead or recap.partial) %}
+      <p class="text-sm px-4 pb-3">No new activity to report.</p>
+    {% endif %}
+    <p class="text-xs px-4 pb-3" role="status" hidden>Couldn’t save your place. You may see these updates again.</p>
+  </details>
   {% endif %}
 
   <section class="deck" aria-label="Who needs you next">
@@ -527,6 +563,27 @@
     btn.setAttribute("aria-expanded", open ? "false" : "true");
     btn.textContent = open ? btn.getAttribute("data-more-label") : "Show less";
   });
+
+  // Only an explicit open consumes the window. A prefetch or refresh never does.
+  (function () {
+    var box = document.querySelector("[data-catchup][data-through]");
+    if (!box) return;
+    box.addEventListener("toggle", async function () {
+      if (!box.open || !box.dataset.through) return;
+      var match = document.cookie.match(/(?:^|;\s*)bl_csrf=([^;]+)/);
+      try {
+        var result = await fetch("/app/debrief/seen?through=" + encodeURIComponent(box.dataset.through), {
+          method: "POST", keepalive: true, redirect: "error",
+          headers: {"X-CSRF-Token": match ? decodeURIComponent(match[1]) : ""}
+        });
+        if (result.status !== 204) throw new Error();
+        delete box.dataset.through;
+        box.querySelector("[role=status]").hidden = true;
+      } catch (_) {
+        box.querySelector("[role=status]").hidden = false;
+      }
+    });
+  })();
 
   // This morning's brief (2026-09-25): about 45px a second whatever its
   // length; × dismisses its feed row (optimistic, like the facts below);

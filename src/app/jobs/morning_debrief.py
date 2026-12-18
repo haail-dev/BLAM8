@@ -43,13 +43,16 @@ def send_one(tenant_id: str, today, now_local: datetime, *,
     `test` (/rig/brief): sent now, on demand, and it leaves no trace on the
     real schedule — no activity-log row, and the held queue is NOT stamped,
     so tomorrow's brief still says what it would have."""
-    brief = debrief.compose(debrief.gather(tenant_id, today, replay_since=replay_since),
+    brief = debrief.compose(debrief.gather(tenant_id, today, replay_since=replay_since, through=now_local),
                             today, at=now_local)
     if brief is None:
         return None
     if not test:
-        db.log_agent_event(tenant_id, "morning_debrief", brief["summary"])
-    push.notify(tenant_id, title=brief["title"], body=brief["body"],
+        db.log_agent_event(tenant_id, "morning_debrief", brief["summary"],
+                           detail={"through": now_local.isoformat()})
+    # The push fans out to team devices. Keep business details behind
+    # the signed-in Today page and its individual permission checks.
+    push.notify(tenant_id, title=brief["title"], body="Open Today to see your brief.",
                 url="/app/", tag=f"debrief-{today.isoformat()}",
                 kind="morning_debrief")
     # Phase 2 (D5): the same brief lands as the concierge's opening

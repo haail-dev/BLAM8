@@ -1,5 +1,27 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Personal brief on Today (18 December 2026)
+
+Every plan includes **Your brief** for active members who can open Today.
+The first view covers 24 hours. Opening the section acknowledges its snapshot
+for that person and business across devices. A reload, a partial read, or
+viewing as someone else does not move the timestamp. A late tab cannot rewind it.
+The current review queue and next confirmed diary date remain visible after reading.
+The mailbox, People, and delegated diary rules still apply. Only administrators
+see business-wide activity log counts. These describe recorded events and can
+include confirmations later cancelled. Payment failures are attempts, and
+an invoice marked paid does not prove a new transfer for its full value.
+
+The optional scheduled summary uses the last generated morning brief as its
+own boundary (initially 24 hours, capped at 14 days). Good news includes
+recorded automatic replies and confirmed bookings even with no pending work.
+The shared device notification points to Today without showing business figures.
+No extra model calls, message sends to customers, or booking changes are involved.
+
+Apply only the additive 20261218_personal_debrief migration before release.
+For rollback revert the application first, then use its paired rollback if needed.
+Evidence in tests/test_personal_debrief.py and tests/test_morning_debrief.py.
+
 ## Missing work lookup recovery (4 December 2026; scripted offline evidence)
 
 For an already guarded work request with no declared identity, a single bounded

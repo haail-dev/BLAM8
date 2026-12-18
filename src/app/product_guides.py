@@ -25,7 +25,7 @@ GUIDES = {
 
 _LAUNCH_COPY = {
     'calendar': 'BLAM8 Diary works without an external calendar. For Google sync, open Diary settings, choose Business calendar and connect the same Google account as the inbox. This adds permission to read and change calendar events. Imported busy time can block availability and confirmed bookings can be synced. Outlook uses its own connection.',
-    'owner.assistant': 'With Concierge, ask about permitted inbox, diary, customer and payment records. Supported changes are proposed for confirmation. Only a successful receipt proves a change was made.',
+    'owner.assistant': 'Open Your brief on Today to see recent activity, work awaiting review and upcoming bookings for your role on any plan. Morning notifications are optional. With Concierge, ask about permitted inbox, diary, customer and payment records. Supported changes are proposed for confirmation. Only a successful receipt proves a change was made.',
     'product.help': 'Ask how to configure BLAM8. Signed-in Help can check selected account settings and prepare supported changes for review in a separate setup turn. Public help cannot see account data.',
     'billing': 'Open Plans and billing to compare public plans, change subscription or check your allowance. Changing a plan does not connect a provider or grant Google access.',
 }

@@ -27,7 +27,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from starlette.datastructures import UploadFile as FormUploadFile
 from urllib.parse import quote_plus
 
-from app import booking_policy, setup_forms, knowledge_forms
+from app import booking_policy, catchup, setup_forms, knowledge_forms
 
 from app import (
     diary_config,agent, billing, calendar_sync, compliance, crm, crm_extract, crm_fields,
@@ -838,6 +838,14 @@ def _todays_brief(ctx: TenantCtx, f_notes, me) -> dict | None:
         return None
 
 
+@router.post("/debrief/seen", dependencies=[Depends(require_csrf_header)])
+def debrief_seen(through: str, ctx: TenantCtx = Depends(require_onboarded)):
+    require_page(ctx, "home")
+    if not catchup.acknowledge(ctx, through):
+        raise HTTPException(status_code=400, detail="Invalid brief")
+    return Response(status_code=204)
+
+
 @router.get("/")
 @instrument("home")
 def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
@@ -853,6 +861,9 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     blocks worker threads, never the event loop."""
     today = datetime.now(scheduling.DIARY_TZ).date().isoformat()
     f_tenant = _FAN.submit(db.get_tenant, ctx.tenant_id, client=ctx.client)
+    through = datetime.now(timezone.utc)
+    # Fresh per-person read. The navigation cache can outlive a visit on another device.
+    f_reader = _FAN.submit(db.get_member, ctx.tenant_id, ctx.user_id) if ctx.user_id else None
     f_boxes = _FAN.submit(_tenant_mailboxes, ctx)
     f_convos = _FAN.submit(db.list_conversations, ctx.tenant_id, client=ctx.client)
     f_rows = _FAN.submit(db.list_bookings, ctx.tenant_id, today, client=ctx.client)
@@ -1218,6 +1229,7 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
             "summary": b.get("summary") or "Booked",
             "window": b.get("window") or "", "status": b.get("status") or ""})
 
+    _invoices = None
     try:
         _invoices = f_invoices.result()
         _today_d = datetime.now(scheduling.DIARY_TZ).date()
@@ -1329,6 +1341,18 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     shown = deck.namesakes([c for c in cards if people.card_is_theirs(_mine, c, cfg_row)])
 
     brief = _todays_brief(ctx, f_notes, _mine)
+    recap = None
+    try:
+        reader = f_reader.result() if f_reader else None
+        if reader and reader.get("active", True):
+            member = people.member(reader)
+            member["debrief_seen_at"] = reader.get("debrief_seen_at")
+            recap = catchup.personal(
+                ctx, member, through, waiting=waiting, bookings=diary_ahead,
+                invoices=_invoices, cfg=f_sched.result() if f_sched else None,
+                default_id=default_id, diary="scheduling" in mods, ignored=_ignored)
+    except Exception:
+        log.warning("Today brief unavailable", exc_info=True)
     # Today's numbers gain a Concierge row (Kris 2026-09-25). With Pro +
     # Concierge: what she has waiting and has done today, a tap opens her.
     # Without it: a locked row to the plans page, like a disabled CRM —
@@ -1351,7 +1375,7 @@ def app_home(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
         crm_quiet=crm_quiet, crm_hot=crm_hot, crm_card=crm_card, events_card=events_card,
         before_blam8=before_blam8, my_notes=my_notes,
         today_label=datetime.now(scheduling.DIARY_TZ).strftime("%A %d %B").replace(" 0", " "),
-        deck=shown, brief=brief, concierge_card=concierge_card,
+        deck=shown, brief=brief, recap=recap, concierge_card=concierge_card,
         problems=problems,
         mailbox_count=len(boxes) or (1 if t.get("mailbox") else 0),
         queue=queue, waiting_total=len(waiting),
