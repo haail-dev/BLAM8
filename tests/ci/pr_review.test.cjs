@@ -144,11 +144,11 @@ function mergeEvidence() {
     base: { ref: 'main', sha: before, repo }, head: { sha: head, repo } };
   const context = { eventName: 'push', ref: 'refs/heads/main', sha: after,
     payload: { before, after, forced: false, deleted: false, created: false, repository: repo } };
-  const run = ciRun({ head_sha: head, path: '.github/workflows/offline-tests.yml',
+  const run = ciRun({ head_sha: head, head_repository: repo, path: '.github/workflows/offline-tests.yml',
     pull_requests: [{ number: 2, base: { ref: 'main', sha: before } }] });
   const steps = ['Product evidence, content and affected-surface coverage', 'Always run the agnostic guard',
     'Database tests must execute without skips', 'Build production styles for native layout tests',
-    'Full offline suite', 'Tested merge ' + tested].map(name => ({ name, status: 'completed', conclusion: 'success' }));
+    'Full offline suite', 'Tested merge ' + tested + ' for PR 2'].map(name => ({ name, status: 'completed', conclusion: 'success' }));
   const job = { ...jobs[0], name: 'Platform tests and agnostic guard', steps };
   const commit = { sha: tested, tree: { sha: tree }, parents: [{ sha: before }, { sha: head }] };
   const fixture = { tree, context, prs: [merged], runs: [run], job, commit, outputs: [] };
@@ -175,7 +175,24 @@ test('reuse a successful PR checkout when the squash commit has the identical tr
   assert.deepEqual(f.outputs, [['reuse', 'true']]);
 });
 
+test('a closed PR retains its identity through the successful merge step', async () => {
+  const f = mergeEvidence();
+  f.runs[0].pull_requests = [];
+  await verify(f);
+  assert.deepEqual(f.outputs, [['reuse', 'true']]);
+});
+
 for (const [reason, change] of Object.entries({
+  'closed PR with wrong receipt': f => {
+    f.runs[0].pull_requests = [];
+    f.job.steps.at(-1).name = 'Tested merge ' + f.commit.sha + ' for PR 3';
+  },
+  'closed PR with no receipt': f => { f.runs[0].pull_requests = []; f.job.steps.pop(); },
+  'wrong event': f => { f.runs[0].event = 'push'; },
+  'wrong repository': f => { f.runs[0].head_repository = { id: 888 }; },
+  'unrelated PR': f => { f.runs[0].pull_requests[0].number = 3; },
+  'failed job': f => { f.job.conclusion = 'failure'; },
+  'newer pending run without association': f => f.runs.push({ ...f.runs[0], id: 11, pull_requests: [], status: 'queued' }),
   'PR event': f => { f.context.eventName = 'pull_request'; },
   'other branch': f => { f.context.ref = 'refs/heads/other'; },
   'force push': f => { f.context.payload.forced = true; },

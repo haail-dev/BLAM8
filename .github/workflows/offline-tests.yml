@@ -94,6 +94,6 @@ jobs:
       - name: Full offline suite
         if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: python tests/run_offline.py tests -q --tb=short --disable-warnings --basetemp=.cache/pytest-full ${{ github.event_name == 'pull_request' && '-x -p tests.pr_test_order' || '' }}
-      - name: Tested merge ${{ github.sha }}
+      - name: Tested merge ${{ github.sha }} for PR ${{ github.event.number }}
         if: github.event_name == 'pull_request'
         run: echo "Full PR suite passed on $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
