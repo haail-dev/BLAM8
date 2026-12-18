@@ -457,3 +457,15 @@ Seen and NOT fixed (do not assume): the assistant's first diary card starts from
 - A **photographed** card (no PDF text layer) is not read — OCR is out of scope.
 - The expiry **sweep** (warning before a date lapses) still reads only a
   booking's first day, not a stay's departure.
+
+### Booking permissions for incoming messages
+
+Routine auto-send follows the mailbox. New bookings, rescheduling and cancellation
+are separate Diary opt-ins, all initially off. An enabled action includes its own
+messages while drafting is active. Mixed requests, missing evidence, charged
+changes and existing review rules require a person. Proposals retain capacity
+pending approval, rejection or expiry. Offering times never confirms them.
+A manual draft, duplicate delivery or Concierge rewrite cannot commit a move or
+cancellation. Portal permissions remain independent. See tests/test_booking_automation.py
+and tests/test_scheduling_pipeline.py. Apply 20261218_diary_automation.sql before
+release. Rolling back the migration discards the three opt-ins.

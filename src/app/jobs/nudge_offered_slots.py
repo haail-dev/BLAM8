@@ -11,7 +11,7 @@ is never nudged at all (the original email is still fresh).
 
 Same three-beat as every outbound job (send_reminders is the template): compose
 in the tenant's voice → queue a pending draft → send immediately only for
-full-auto tenants, disclosure-wrapped. Tenant kill-switch: scheduling_config.
+tenants automating new bookings, disclosure-wrapped. Tenant kill-switch: scheduling_config.
 offer_nudge_enabled (Diary settings, default ON). A customer who has replied
 since the offers went out is never chased — the drafter owns that thread now.
 
@@ -121,7 +121,7 @@ async def run() -> dict:
         if not rows:
             continue
         cfg = db.effective_config(tenant_id, None)
-        auto = bool(cfg.get("auto_send"))
+        auto = sched_cfg.get("auto_book") is True and not cfg.get("draft_hold")
         by_contact: dict = {}
         for b in rows:
             by_contact.setdefault(b["contact"], []).append(b)

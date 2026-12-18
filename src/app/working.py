@@ -23,8 +23,8 @@ _VERBS = {
     "offer_slots":                    ("Trying to reserve times", "Tried to offer slots", "Offered slots", "for"),
     "offer_stay":                     ("Trying to reserve dates", "Tried to offer dates", "Offered dates", ""),
     "join_waitlist":                  ("Adding them to the waiting list", "Tried the waiting list", "Added them to the waiting list", "for"),
-    "cancel_booking":                 ("Cancelling", "Tried to cancel", "Cancelled", ""),
-    "move_booking":                   ("Moving", "Tried to move", "Moved", ""),
+    "cancel_booking":                 ("Checking cancellation", "Tried to cancel", "Cancelled", ""),
+    "move_booking":                   ("Checking a move", "Tried to move", "Moved", ""),
     "check_stock":                    ("Checking stock", "Checked stock", "Checked stock", "for"),
     "reserve_stock":                  ("Reserving stock", "Tried to reserve stock", "Reserved stock", "for"),
     "ask_transport":                  ("Asking a specialist", "Asked a specialist", "Asked a specialist", "about"),
@@ -109,6 +109,8 @@ def outcome(name: str, args, result) -> str:
     if not isinstance(result, dict):
         return f"{head} — the result could not be confirmed."
 
+    if result.get("pending_change"):
+        return "Change requested. The diary has not changed yet."
     err = result.get("error")
     if err:
         if err == "missing_info" and result.get("reserved") is True:

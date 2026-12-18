@@ -20,7 +20,7 @@
     "kind": "kb",
     "title": "Draft-first, approval and auto-send",
     "paragraphs": [
-      "BLAM8 is draft-first by default: every reply waits in your approval queue, where you can approve and send, edit then send, or skip it. Nothing reaches a customer without you. When you're confident, you can switch on auto-send per inbox so routine replies go out automatically — escalation matches are always held, and mail from your own connected mailboxes is drafted but never auto-sent so the agents can't loop. The inbox and conversation views always show exactly what the agent did."
+      "BLAM8 is draft-first by default: every reply waits in your approval queue, where you can approve and send, edit then send, or skip it. Diary settings let you separately automate new bookings, rescheduling and cancellations, including the messages each needs. Mixed requests wait for review. When you're confident, you can switch on auto-send per inbox so routine replies go out automatically — escalation matches are always held, and mail from your own connected mailboxes is drafted but never auto-sent so the agents can't loop. The inbox and conversation views always show exactly what the agent did."
     ]
   },
   {
@@ -236,7 +236,7 @@
     "kind": "kb",
     "title": "Common questions",
     "paragraphs": [
-      "Yes, BLAM8 works with both Outlook and Gmail. No, it won't send anything without you unless you turn on auto-send for an inbox — it is draft-first by default. Yes, you can edit any draft before it sends. Yes, you can run multiple branches or inboxes from one account. No, your data is never used to train the AI. You can usually be live on a real inbox within days, with no IT project."
+      "Yes, BLAM8 works with both Outlook and Gmail. Automatic replies require your permission in the inbox for routine messages or in Diary settings for bookings. Yes, you can edit any draft before it sends. Yes, you can run multiple branches or inboxes from one account. No, your data is never used to train the AI. You can usually be live on a real inbox within days, with no IT project."
     ]
   },
   {
@@ -356,7 +356,7 @@
     "kind": "help",
     "title": "Does a human approve what the AI sends?",
     "paragraphs": [
-      "By default, yes — every reply. BLAM8 is draft-only until you decide otherwise: drafts wait in an approval queue where you approve, tweak or skip in a click. Auto-send is an explicit opt-in, per mailbox, for when the queue has earned your trust.",
+      "By default, yes — every reply. BLAM8 is draft-only until you decide otherwise: drafts wait in an approval queue where you approve, tweak or skip in a click. Routine auto-send is an explicit choice per mailbox. Choose which booking actions and messages to automate in Diary settings.",
       "Even in full-auto, these still pull a conversation back to a person: the escalation rules you set for sensitive topics, the agent deferring when it doesn't know something, and the mood read (a heated thread is always held for human approval). Every reply the agent sends by itself carries an AI disclosure, in line with EU AI Act Article 50 — replies you approve are your own communication."
     ],
     "slug": "who-approves-what-the-ai-sends",
@@ -517,7 +517,7 @@
     "title": "Will the AI make things up to my customers?",
     "paragraphs": [
       "Nobody selling AI can honestly promise \"no hallucinations\", so BLAM8 doesn't. What it builds instead is structural: replies are grounded in your own uploaded knowledge via retrieval, so the agent quotes your actual prices and policies; it says what it doesn't know instead of inventing; and it flags the gap so you can fill it.",
-      "On top of the grounding sit the human controls: nothing sends without approval until you switch full-auto on, escalation rules and the mood read pull risky conversations back to a person, and any wrong line becomes a standing never-rule in one click — the agent won't write it again. Edit a draft in a way that matters and, once it has sent, you are offered the chance to save the change as knowledge or as an always/never rule. Grounding, approval, escalation, correction: that is the real safety story."
+      "On top of the grounding sit the human controls: automatic replies require permission for routine mail or for the relevant booking action, escalation rules and the mood read pull risky conversations back to a person, and any wrong line becomes a standing never-rule in one click — the agent won't write it again. Edit a draft in a way that matters and, once it has sent, you are offered the chance to save the change as knowledge or as an always/never rule. Grounding, approval, escalation, correction: that is the real safety story."
     ],
     "slug": "does-blam8-hallucinate",
     "related": [

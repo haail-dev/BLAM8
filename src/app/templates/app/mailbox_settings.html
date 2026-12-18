@@ -70,9 +70,9 @@
     <section class="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
       <div>
         <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Sending mode</p>
-        <p class="text-sm text-slate-400">Override the company-wide sending mode for this mailbox only — orders@ can run full-auto while complaints@ stays draft-only.</p>
+        <p class="text-sm text-slate-400">Choose how this mailbox handles routine replies.</p>
       </div>
-      {% set company_mode = 'full-auto' if tenant_cfg.auto_send else 'draft-only' %}
+      {% set company_mode = 'auto-send routine replies' if tenant_cfg.auto_send else 'review routine replies' %}
       <div class="space-y-2">
         <label class="flex items-center gap-3 cursor-pointer">
           <input type="radio" name="sending" value="inherit" {% if mc.auto_send is not defined or mc.auto_send is none %}checked{% endif %} class="h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
@@ -80,15 +80,15 @@
         </label>
         <label class="flex items-center gap-3 cursor-pointer">
           <input type="radio" name="sending" value="auto" {% if mc.auto_send %}checked{% endif %} class="h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-          <span class="text-sm text-slate-700">Full-auto — this mailbox sends its replies itself</span>
+          <span class="text-sm text-slate-700">Auto-send routine replies</span>
         </label>
         <label class="flex items-center gap-3 cursor-pointer">
           <input type="radio" name="sending" value="draft" {% if mc.auto_send is defined and mc.auto_send is not none and not mc.auto_send %}checked{% endif %} class="h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-          <span class="text-sm text-slate-700">Draft-only — every reply waits for approval</span>
+          <span class="text-sm text-slate-700">Review routine replies before sending</span>
         </label>
       </div>
       <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800 leading-relaxed">
-        Full-auto replies go straight to customers. Escalation-matched emails are always held for review, whatever the mode.
+        Booking permissions are separate in <a class="underline" href="/app/diary/settings#booking-automation">Diary settings</a>. Escalation-matched emails are always held for review, whatever the mode.
       </div>
     </section>
 

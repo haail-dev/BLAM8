@@ -360,9 +360,9 @@
       {% if cfg.draft_hold %}
         {{ face("Sending mode", "Not drafting yet — finish with your inbox, then switch it on", needs=true) }}
       {% elif cfg.auto_send %}
-        {{ face("Sending mode", "Full-auto — replies go straight to customers" ~ (", without the AI disclosure line" if not (cfg.ai_disclosure is not defined or cfg.ai_disclosure is none or cfg.ai_disclosure) else "")) }}
+        {{ face("Sending mode", "Auto-send routine replies" ~ (", without the AI disclosure line" if not (cfg.ai_disclosure is not defined or cfg.ai_disclosure is none or cfg.ai_disclosure) else "")) }}
       {% else %}
-        {{ face("Sending mode", "Every reply waits for you to approve it") }}
+        {{ face("Sending mode", "Routine replies wait for approval") }}
       {% endif %}
       <div class="{{ foldbody }} space-y-4">
 
@@ -370,6 +370,7 @@
          a tenant can see where they are on it. The old lone "Full-auto"
          checkbox could only say on or off, which left the held state with
          nowhere to live. #}
+      <p class="text-sm text-slate-500">Set booking permissions separately in <a class="text-brand underline" href="/app/diary/settings#booking-automation">Diary settings</a>. Pausing drafting pauses both.</p>
       {% set mode = 'hold' if cfg.draft_hold else ('auto' if cfg.auto_send else 'review') %}
       <div class="space-y-3">
         <label class="flex items-start gap-3 cursor-pointer">
@@ -391,10 +392,9 @@
           <input type="radio" name="send_mode" value="review" {% if mode == 'review' %}checked{% endif %}
                  class="mt-0.5 h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
           <span>
-            <span class="block text-sm font-semibold text-navy">Draft replies for me to approve</span>
+            <span class="block text-sm font-semibold text-navy">Draft routine replies for me to approve</span>
             <span class="block {{ help }} leading-relaxed">
-              The agent writes the reply and waits. Nothing reaches a customer until
-              you press send. This is where most businesses stay.
+              Review each routine reply before it goes out.
             </span>
           </span>
         </label>
@@ -403,10 +403,9 @@
           <input type="radio" name="send_mode" value="auto" {% if mode == 'auto' %}checked{% endif %}
                  class="mt-0.5 h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
           <span>
-            <span class="block text-sm font-semibold text-navy">Full-auto — send replies automatically</span>
+            <span class="block text-sm font-semibold text-navy">Auto-send routine replies</span>
             <span class="block {{ help }} leading-relaxed">
-              The agent sends its reply immediately, with no review step. Only worth
-              turning on once you've read enough of its drafts to trust them.
+              Send routine replies that pass your review rules automatically.
             </span>
           </span>
         </label>
@@ -429,8 +428,8 @@
       <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800 leading-relaxed">
         {# "this" used to point at a lone checkbox; under three rungs it pointed at
            nothing, so it names the rung. #}
-        <span class="font-semibold">Only pick full-auto once you're happy with the agent's drafts.</span>
-        Replies go straight to customers without anyone seeing them first. Emails that match your
+        <span class="font-semibold">Only automate replies once you trust the drafts.</span>
+        Automated replies go straight to customers. Emails that match your
         escalation keywords are always held for review — never auto-sent.
       </div>
       </div>

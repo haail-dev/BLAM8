@@ -6605,3 +6605,9 @@ drop trigger if exists end_disabled_sequences on subscriptions;
 create trigger end_disabled_sequences after update of status on subscriptions
   for each row when (old.module = 'crm_sequences' and old.status = 'active' and new.status <> 'active')
   execute function end_disabled_sequences();
+
+-- Email booking automation requires separate, explicit Diary consent.
+alter table public.scheduling_config
+    add column if not exists auto_book boolean not null default false,
+    add column if not exists auto_reschedule boolean not null default false,
+    add column if not exists auto_cancel boolean not null default false;

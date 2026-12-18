@@ -169,3 +169,17 @@ def test_a_late_move_is_free_when_the_business_says_so(monkeypatch):
     from pathlib import Path
     face = Path(scheduling.__file__).resolve().parents[1].joinpath("app", "templates", "app", "_scheduling_settings.html").read_text(encoding="utf-8")
     assert 'name="late_move_charged"' in face and "late move ' ~ ('charged'" in face
+
+
+def test_automatic_changes_never_trigger_a_charge_or_modify_proposals(monkeypatch):
+    execute, state, seen = _env(monkeypatch, [_row("BK-1001", "2026-09-07"),
+                                             _row("BK-1002", "2026-09-18", status="proposed")])
+    monkeypatch.setattr(scheduling.db, "get_scheduling_config", lambda *a, **k: {
+        **CFG, "auto_cancel": True, "auto_reschedule": True})
+    for ref in ("BK-1001", "BK-1002"):
+        state["automated_change"] = "auto_reschedule"
+        assert execute("move_booking", {"booking_ref": ref, "new_date": "2026-09-22",
+                                        "new_window": "10:00"})["error"] == "owner_review"
+        state["automated_change"] = "auto_cancel"
+        assert execute("cancel_booking", {"booking_ref": ref})["error"] == "owner_review"
+    assert not any(seen.values())
