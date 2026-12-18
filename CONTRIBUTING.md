@@ -35,9 +35,16 @@ Deployment and live data changes are separate from local source development.
 ## What CI does here
 
 Continuous integration (CI) automatically checks a proposed change in a fresh
-environment. GitHub Actions runs this repository's offline checks on pull
-requests and pushes to `main`. A green result applies to the tested commit;
-changing the code requires new checks.
+environment. Every PR runs the complete offline checks. On a push to `main`,
+the offline workflow first verifies the merged PR and its latest successful
+offline job. It compares the Git tree of the tested merge with the pushed tree,
+and checks that the tested parents were the previous main and the PR head.
+This works for squash merges even though the commit IDs differ.
+
+When these checks match, the job records the PR and run it reused. The small
+review automation suite still runs. Direct pushes, changed trees, stale or
+missing evidence, ambiguous PRs, forks and API lookup failures take the full
+test path. To restore unconditional runs, revert the verified merge change.
 
 The offline workflow runs the business-agnostic guard first, then verifies that
 designated disposable-database tests actually execute, then runs the complete
@@ -51,7 +58,7 @@ changed source files or browser replays first. The latest commit takes priority.
 This only changes order. A passing PR still runs every collected case. The
 first failure stops that PR run to conserve Actions minutes. Reproduce the
 whole failure list locally with `python tests/run_offline.py tests -q`.
-Main retains normal ordering and reports all failures.
+Full runs on main retain normal ordering and report all failures.
 
 For an ordinary change:
 
