@@ -232,6 +232,7 @@ def test_independent_permissions_save_only_diary_flags(saved):
         "booking_revision": "7", "auto_book": "1", "auto_cancel": "1", "auto_send": "1",
     }, follow_redirects=False)
     assert response.status_code == 303
+    assert response.headers["location"] == "/app/settings?saved=bookings#booking-automation"
     assert calls == [{"booking_revision": 8, "auto_book": True, "auto_cancel": True,
                       "auto_reschedule": False}]
     assert client.post("/app/diary/settings/automation", data={

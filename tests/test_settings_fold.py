@@ -232,7 +232,10 @@ def test_voice_and_the_settings_it_governs_are_one_sheet(client, monkeypatch):
     html = client.get("/app/settings").text
     sheet = html.split('id="agent-settings"', 1)[1].split('id="appearance-settings"', 1)[0]
     assert ">Your agent<" in sheet
-    for row in ("Voice auto-learning", "Sending mode", "Identity &amp; voice",
+    assert 'id="sending-mode"' not in sheet
+    assert '<section id="automation" data-settings-panel>' in html and 'id="sending-mode"' in html
+    assert 'id="booking-automation"' not in html  # no booking module
+    for row in ("Voice auto-learning", "Identity &amp; voice",
                 "Rules &amp; escalation"):
         assert f'data-fold="{row}"' in sheet, f"{row} fell out of the sheet"
     # the governing paragraph moved into the sheet's header, not left floating
@@ -356,8 +359,8 @@ def test_save_rows_ship_visible_so_a_broken_script_cannot_strand_a_save(client, 
     _env(monkeypatch)
     html = client.get("/app/settings").text
     rows = re.findall(r"<div[^>]*data-save-row[^>]*>", html)
-    # settings, portal, Concierge task timings, notifications+brief, Today's order
-    assert len(rows) == 5, rows
+    # Reply automation has its own save, separate from agent settings.
+    assert len(rows) == 6, rows
     for row in rows:
         assert "hidden" not in row, "a save row would be invisible without JS"
     # and the script that does the hiding is actually on the page (it lives in
@@ -427,7 +430,7 @@ def test_the_portal_sits_below_the_things_every_tenant_configures(client, monkey
 
 
 def test_a_deep_link_opens_the_folds_it_lives_inside(client, monkeypatch):
-    """Sending mode is inside a collapsible sheet now — opening only the target
+    """Identity and voice live inside a collapsible sheet — opening only the target
     would land the link on a row inside a shut group."""
     _env(monkeypatch)
     html = client.get("/app/settings").text

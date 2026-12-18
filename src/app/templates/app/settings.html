@@ -129,7 +129,7 @@
         {{ link('#identity-voice', 'Identity & voice', 'Reply style and sign-off', 'edit', 'violet') }}
         {{ link('/app/knowledge', 'Knowledge', 'Business information and policies', 'book', 'mint') }}
         {{ link('#agent-rules', 'Rules & escalation', 'When to ask for your help', 'sliders') }}
-        {{ link('#sending-mode', 'Sending mode', 'Drafts and approval', 'send', 'violet', 'Review' if cfg.draft_hold else '') }}
+        {{ link('#automation', 'Automation', 'Routine replies and bookings' if scheduling_cfg else 'Drafts and routine replies', 'sliders', 'violet', 'Paused' if cfg.draft_hold else '') }}
         {{ link('#inbox-rules', 'Automated mail', 'Which emails to ignore', 'Inbox') }}
         {% if connected %}{{ link('#voice-learning', 'Voice auto-learning', 'Learn from sent emails', 'spark', 'violet', 'Review' if cfg.voice_learning_status == 'ready' else '') }}{% endif %}
         {% if routing_on %}{{ link('#planner-settings', 'Transport planner', 'Review or apply plans', 'sliders') }}{% endif %}
@@ -185,6 +185,8 @@
     <p hidden role="status">No settings match your search.</p>
   </div>
   <a id="directory-back" hidden href="#settings-directory">← All settings</a>
+  {% from "app/_automation.html" import automation_panel with context %}
+  {{ automation_panel() }}
   <div id="agent-settings" data-settings-panel class="space-y-4"{% if voice_msg %} data-arrival="voice-learning"{% endif %}>
   <!-- ── Your agent (Kris 2026-09-01) ────────────────────────────────────────
        Voice auto-learning, the paragraph explaining what the rest of it is for,
@@ -203,7 +205,7 @@
      unfinished setup — a collapsed group that hides its own amber row would
      undo the point of flagging it. data-needs then stops the fold memory
      closing it again. #}
-  {% set agent_needs = cfg.draft_hold or (not cfg.voice_profile_source in ('auto_learned', 'hybrid')
+  {% set agent_needs = (not cfg.voice_profile_source in ('auto_learned', 'hybrid')
                        and not cfg.voice_learning_ignored
                        and cfg.voice_learning_status not in ('running', 'ready')) %}
   <details class="group bg-white rounded-xl border border-slate-200 overflow-hidden"{% if agent_needs %} open{% endif %}>
@@ -213,7 +215,7 @@
         <span class="flex-none text-slate-300 transition group-open/row:rotate-90">&rsaquo;</span>
       </p>
       <p class="mt-0.5 text-xs text-slate-400 leading-relaxed">
-        How it sounds, what it may say, and whether it sends by itself. BLAM8's core rules —
+        How it sounds and what it may say. BLAM8's core rules —
         never invent prices or commitments, always escalate flagged topics — take precedence
         over everything here.{% if enterprise %} These are your <span class="font-medium">company-wide
         defaults</span>; each mailbox can override them under
@@ -340,100 +342,6 @@
    actually reads grey, drops to 3.5:1 on the dark field and fails AA. So the
    token moves light to 5.5:1 and leaves dark at 6.7:1. #}
 {% set field = "mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm text-field leading-relaxed focus:border-brand focus:ring-2 focus:ring-brand/20 outline-none" %}
-
-    <!-- Sending mode -->
-    {# Never blank — the checkbox has a default either way, so this one always
-       reads as a settled value and never opens itself. Full-auto is the state
-       worth seeing without opening anything, so it is what the face says. #}
-    {# A ladder, not a switch (Kris 2026-09-01). Onboarding used to finish and
-       the agent would start drafting the same minute — before the owner had
-       walked their loaded history and marked the newsletters, suppliers and
-       no-reply robots they never want answered. Tokens spent on mail that was
-       never going to be replied to, and a first impression made of drafts
-       nobody asked for.
-
-       So a new tenant starts on the bottom rung and climbs: not yet → drafts I
-       approve → full-auto. The bottom rung is the last step of onboarding, so
-       it wears the amber dot and opens itself like every other unfinished
-       setup step on this page. #}
-    <details id="sending-mode" class="{{ subfold }}" {% if cfg.draft_hold %}open{% endif %}>
-      {% if cfg.draft_hold %}
-        {{ face("Sending mode", "Not drafting yet — finish with your inbox, then switch it on", needs=true) }}
-      {% elif cfg.auto_send %}
-        {{ face("Sending mode", "Auto-send routine replies" ~ (", without the AI disclosure line" if not (cfg.ai_disclosure is not defined or cfg.ai_disclosure is none or cfg.ai_disclosure) else "")) }}
-      {% else %}
-        {{ face("Sending mode", "Routine replies wait for approval") }}
-      {% endif %}
-      <div class="{{ foldbody }} space-y-4">
-
-      {# One control for the whole ladder, so the rungs are visibly ordered and
-         a tenant can see where they are on it. The old lone "Full-auto"
-         checkbox could only say on or off, which left the held state with
-         nowhere to live. #}
-      <p class="text-sm text-slate-500">Set booking permissions separately in <a class="text-brand underline" href="/app/diary/settings#booking-automation">Diary settings</a>. Pausing drafting pauses both.</p>
-      {% set mode = 'hold' if cfg.draft_hold else ('auto' if cfg.auto_send else 'review') %}
-      <div class="space-y-3">
-        <label class="flex items-start gap-3 cursor-pointer">
-          <input type="radio" name="send_mode" value="hold" {% if mode == 'hold' %}checked{% endif %}
-                 class="mt-0.5 h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-          <span>
-            <span class="block text-sm font-semibold text-navy">Not yet — I'm still going through my inbox</span>
-            <span class="block {{ help }} leading-relaxed">
-              Mail still arrives, threads and files as normal, and you can read and
-              triage all of it — the agent just doesn't write anything. Use this to
-              go through what's landed and
-              <a href="/app/ignored" class="text-brand hover:underline">ignore the senders</a>
-              you never want answered, before a single token is spent on them.
-            </span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-3 cursor-pointer">
-          <input type="radio" name="send_mode" value="review" {% if mode == 'review' %}checked{% endif %}
-                 class="mt-0.5 h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-          <span>
-            <span class="block text-sm font-semibold text-navy">Draft routine replies for me to approve</span>
-            <span class="block {{ help }} leading-relaxed">
-              Review each routine reply before it goes out.
-            </span>
-          </span>
-        </label>
-
-        <label class="flex items-start gap-3 cursor-pointer">
-          <input type="radio" name="send_mode" value="auto" {% if mode == 'auto' %}checked{% endif %}
-                 class="mt-0.5 h-4 w-4 border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-          <span>
-            <span class="block text-sm font-semibold text-navy">Auto-send routine replies</span>
-            <span class="block {{ help }} leading-relaxed">
-              Send routine replies that pass your review rules automatically.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <label class="flex items-start gap-3 cursor-pointer">
-        <input type="checkbox" name="ai_disclosure" value="1" {% if cfg.ai_disclosure is not defined or cfg.ai_disclosure is none or cfg.ai_disclosure %}checked{% endif %}
-               class="mt-0.5 h-5 w-5 rounded border-slate-300 text-brand focus:ring-2 focus:ring-brand/20">
-        <span>
-          <span class="block text-sm font-semibold text-navy">Disclose AI on auto-sent replies</span>
-          <span class="block {{ help }} leading-relaxed">
-            Adds a short line to replies the agent sends <span class="font-medium">by itself</span>, noting they were
-            written by an AI assistant. Replies you approve yourself never carry it. The EU AI Act
-            (from Aug 2026) requires this disclosure when AI replies to people directly — leave it
-            on unless none of your customers are in the EU.
-          </span>
-        </span>
-      </label>
-
-      <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800 leading-relaxed">
-        {# "this" used to point at a lone checkbox; under three rungs it pointed at
-           nothing, so it names the rung. #}
-        <span class="font-semibold">Only automate replies once you trust the drafts.</span>
-        Automated replies go straight to customers. Emails that match your
-        escalation keywords are always held for review — never auto-sent.
-      </div>
-      </div>
-    </details>
 
     {# Automated mail by kind (src/app/inbox_rules.py, Kris 2026-09-13: "generic
        email ignorance… add it into Inbox settings so that it can be changed
@@ -861,8 +769,8 @@
          would read as two problems. #}
       <p class="mt-1.5 flex items-start gap-2 text-xs text-slate-500">
         <span class="mt-1 h-1.5 w-1.5 flex-none rounded-full bg-slate-400"></span>
-        <span>Mail is arriving and being filed as normal, but nothing is drafted —
-          Sending mode is set to <span class="font-medium text-navy">Not yet</span>.</span>
+        <span>Mail is arriving and being filed as normal, but nothing is drafted.
+          <a href="#sending-mode" class="font-medium text-brand underline">Review reply automation</a></span>
       </p>
       {% elif provider == 'google' or auto_draft_active %}
       <p class="mt-1.5 flex items-start gap-2 text-xs text-slate-500">

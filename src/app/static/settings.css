@@ -139,3 +139,32 @@ body[data-workspace="requirements"] #app-heading {
 }
 .calendar-receipt span { color: var(--link); font-weight: 700; }
 .calendar-receipt a { margin-left: auto; color: var(--link); font-weight: 700; }
+
+.diary-preferences #booking-automation { min-height: 50px; font-weight: 500; }
+#automation > div { background: var(--pane); border-color: var(--edge); border-radius: 18px; }
+#automation summary { align-items: center; min-height: 50px; }
+.automation-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  min-height: 50px; padding-block: .5rem; color: var(--ink); font-size: .9rem; cursor: pointer;
+}
+.automation-toggle input[role="switch"] {
+  appearance: none; flex: none; cursor: pointer; width: 42px; height: 24px; padding: 3px;
+  border: none; border-radius: 20px; background: #69768b;
+}
+.automation-toggle input[role="switch"]::before {
+  content: ""; display: block; width: 18px; height: 18px; border-radius: 50%; background: white;
+}
+.automation-toggle input[role="switch"]:checked { background: #2563eb; }
+.automation-toggle input[role="switch"]:checked::before { transform: translateX(18px); }
+.automation-toggle input[role="switch"]:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+
+[data-theme="light"] .diary-preferences #diary-native-settings section > div:has(> h2),
+[data-theme="light"] .settings-page details[open] > summary[data-fold],
+[data-theme="light"] .diary-preferences details[open] > summary {
+  background: #e1ebfb;
+  color: var(--ink);
+}
+[data-theme="light"] .diary-preferences h2 { color: #2b4874; }
+[data-theme="light"] #settings-directory a:hover,
+[data-theme="light"] .diary-preferences #booking-automation:hover { background: #f1f6ff; }
+[data-theme="light"] #automation details[open] > form { padding-top: .75rem; }

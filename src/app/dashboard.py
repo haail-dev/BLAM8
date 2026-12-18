@@ -4357,7 +4357,7 @@ def save_diary_automation(booking_revision: int = Form(..., ge=0),
         if "BLAM8_SETTINGS_STALE" in str(exc):
             raise HTTPException(409, "Diary settings changed. Reload and review before saving.") from None
         raise HTTPException(503, "Could not save booking permissions. Reload and try again.") from None
-    return RedirectResponse("/app/diary/settings?automation=saved#booking-automation", status_code=303)
+    return RedirectResponse("/app/settings?saved=bookings#booking-automation", status_code=303)
 
 
 @router.post("/diary/settings/booking-mode", dependencies=[Depends(require_csrf)])
@@ -8532,6 +8532,19 @@ def settings_page(request: Request, ctx: TenantCtx = Depends(require_onboarded))
     ))
 
 
+@router.post("/settings/automation/replies", dependencies=[Depends(require_csrf)])
+def save_reply_automation(send_mode: str = Form(...), ai_disclosure: str = Form(""),
+                          ctx: TenantCtx = Depends(require_onboarded)):
+    require_can(ctx, "settings", "change")
+    if send_mode not in ("hold", "review", "auto") or ai_disclosure not in ("", "1"):
+        raise HTTPException(422, "Invalid reply setting.")
+    db.upsert_tenant_config(ctx.tenant_id, {
+        "draft_hold": send_mode == "hold", "auto_send": send_mode == "auto",
+        "ai_disclosure": ai_disclosure == "1",
+    }, client=ctx.client)
+    return RedirectResponse("/app/settings?saved=replies#sending-mode", status_code=303)
+
+
 @router.post("/settings", dependencies=[Depends(require_csrf)])
 async def save_settings(request: Request, ctx: TenantCtx = Depends(require_onboarded)):
     form = await request.form()
@@ -8557,9 +8570,9 @@ async def save_settings(request: Request, ctx: TenantCtx = Depends(require_onboa
             mode = _current
         cfg["draft_hold"] = mode == "hold"
         cfg["auto_send"] = mode == "auto"
-        # EU AI Act Art 50 disclosure on auto-sent replies — default ON; the settings
-        # page always renders this toggle, so absent = deliberately unticked.
-        cfg["ai_disclosure"] = form.get("ai_disclosure") is not None
+        # Older open tabs still post the sending controls with agent settings.
+        if "send_mode" in form:
+            cfg["ai_disclosure"] = form.get("ai_disclosure") is not None
         # Automated mail by kind (src/app/inbox_rules.py): written only when the form
         # carried the switches — an unticked box posts nothing, and a form without
         # the fold must never wipe them.

@@ -102,6 +102,20 @@ def test_each_rung_sets_both_flags(client, monkeypatch, mode, hold, auto):
     assert saved["auto_send"] is auto
 
 
+@pytest.mark.parametrize("mode", ["hold", "review", "auto"])
+def test_automation_replies_only_write_sending_controls(client, monkeypatch, mode):
+    saved = _save_env(monkeypatch, {})
+    response = client.post("/app/settings/automation/replies", data={
+        "send_mode": mode, "ai_disclosure": "1", "tone": "ignored", "auto_book": "1",
+    }, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/app/settings?saved=replies#sending-mode"
+    assert saved == {"draft_hold": mode == "hold", "auto_send": mode == "auto", "ai_disclosure": True}
+    saved.clear()
+    assert client.post("/app/settings/automation/replies", data={"send_mode": "bad"}).status_code == 422
+    assert saved == {}
+
+
 @pytest.mark.parametrize("existing, stays", [
     ({"draft_hold": True}, ("hold", True, False)),
     ({"draft_hold": False, "auto_send": True}, ("auto", False, True)),
@@ -117,6 +131,7 @@ def test_a_save_without_the_field_leaves_the_ladder_alone(client, monkeypatch, e
     _, hold, auto = stays
     assert saved["draft_hold"] is hold
     assert saved["auto_send"] is auto
+    assert "ai_disclosure" not in saved
 
 
 def test_a_junk_mode_is_ignored_rather_than_obeyed(client, monkeypatch):
