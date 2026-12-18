@@ -3,7 +3,7 @@
   "basis": "Shared product knowledge. A server-side business binding adds current product evidence without copying tenant data or activating services. Launch database profile review. The default deployment retains the full catalogue. The opt-in launch database omits legacy modules, scheduled plans, partner attribution and outbound tooling. The public tiers, core diary, onboarding, knowledge review, CRM and approval gates continue independently. See docs/operations/launch-schema.md and tests/test_launch_schema.py. Booking-first presentation review: homepage examples use fictional data and the live plan catalogue including Starter CRM. App pages keep mailbox, diary and team restrictions, knowledge evidence and approval routes. Local font assets use same-origin CSP. No change to plan entitlements, tool execution or stored data. Author source review of the selected six-commit product-knowledge delta adapted to the BLAM8 src layout. Existing permission, settings-guidance and Knowledge admission implementations are retained; the separate retained-source review redesign is not imported. No production, model-quality or human-approval claim. Release compatibility review adds existing live Assistant presentation sources to the product-help evidence map; other capability definitions, guides and surfaces are unchanged. PM-ONB-001: reviewed Step 1 field capture, pause guidance and factual widget receipt; no new settings writer, capability, route or deployment claim. Retained-source Knowledge port: the eight historical commits are adapted to the current admission pipeline; raw-source snapshots, exact corrections, serialized review and mixed authorship are included behind a disabled release flag. This supersedes the earlier retained-source redesign exclusion. No production migration or deployment is claimed. PR5 integration retains the restored public Assistant launcher and its surface evidence alongside the Knowledge port. PM-ONB-004 author review: mailbox source association now includes the historical-import entry points and provider window queries. Historical import requires explicit choice and worker approval. Other capability semantics and public commercial claims are unchanged; shared inventory/source signature changes were reviewed without broadening those claims. PM-ONB-003: reviewed the server-owned wizard descriptor, explicit-click readiness and deterministic navigation responses. Knowledge admission and manual form submission remain guarded. Shared source signatures change without changing commercial claims or permissions. PM-ONB-005: reviewed structured capture, exact per-clause attribution, all source locations and disclosed crawl limits. The 19 other capability definitions and authored guides are unchanged; source-bound signatures include the shared evidence map and maintained reference. Their existing per-surface dispositions still apply. Knowledge and mailbox shared-route dispositions record their specific review; no provider, permission, commercial or execution change. PM-ONB-006/007: reviewed the pending review workspace, exact repeated-passage pairs, nonmutating preview, explicit lifecycle and version reconciliation, retained Assistant context and citation-only proposals with separate draft apply/final admission. Existing source flag remains disabled. Shared inventory/Concierge metadata changes do not alter other capability gates or commercial claims. PM-ONB-002 context slice: recorded Goals reach drafting and owner Assistant prompts as intent, with no new control, writer, permission or enforcement claim. Settings and grounding state that distinction. Shared evidence signature changes do not broaden commercial or action claims.      Agent answer-grounding review: single-pass contexts now receive every compact core guide. Money guidance covers existing online/manual quote acceptance; Knowledge guidance covers draft admission, attribution, expiry and manual fallback. Public instructions separate unknown support from absence and chat access from product capability. Reviewed the exact before/after platform-help render: only product JSON guide coverage and content/definition versions changed; caller permissions, schema, tenant context and actions are unchanged. No production deployment or universal model-quality claim. Internal Help investigation: reviewed bounded document/code/account tools, authenticated tenant binding, fail-closed member/settings access, setup-side-effect suppression and per-call usage aggregation. The exact platform-help render differs only in the product.help guide and its two article copies, plus definition/content versions; all other guide text, permissions, caller data and schema are unchanged. The agnostic lexical debt diff is empty. Public routes acquire no tools and commercial values are unchanged. General-purpose workspace files, migrations and provider credentials are not added. No deployment claim.   Landing presentation review: removed the sample inbox figure and caption, reclaimed its grid column, and hid assistant transcript/composer scrollbar chrome while retaining overflow scrolling. No feature, permission, plan or commercial-copy change.  Founder outreach egress repair: the shared review checker now binds internal operator tooling to separate source/test/operations evidence. Public capabilities, guides, settings and commercial surfaces are unchanged; their signatures refresh solely for the shared checker change. The founder job is not added to the product catalogue. PR16 author evidence review: mapped the new tenant-scoped read-only Knowledge guide and browser controller, its synthetic decision/permission/race tests and its architecture contract. Reviewed the actual guide/route/widget diff: it prepares local choices and delegates corrections without changing final admission, feature enablement, sending permissions or public commercial promises. Knowledge and product-help surface dispositions below describe those effects. Only the Knowledge evidence-map row changes; every other capability row and authored guide is byte-for-byte unchanged. All signatures include the shared inventory source and product reference, so the other 18 receipts are rebound to those reviewed shared-source changes without altering their surface dispositions. No human approval, production release or live model quality is claimed. PR16 real-caller snapshot review: replayed old and new inventory against the complete Help input for all three business fixtures. The exact before/after model-input comparison differs only in definition_version and derived content_version; guide text, articles, caller context, tools, permissions and schema are identical. Lexical debt differences are identical. Updated only the platform-help render fingerprint after that comparison; no assertion, source guard or debt waiver changed. PR16 CI replay follow-up: moved the Knowledge browser startup registration outside the extracted onboarding-turn replay boundary; no runtime permission or writer change. Greeting keeps pending-versus-saved clarity while replacing the old audit-directed instruction with actual-note guidance. Updated the greeting assertion to that requested wording. Knowledge UI review: numbered editable notes replace the visible source-unit inventory; source choices remain hidden and depend on the companion note guide. Busy shine and onboarding brand reuse are presentation changes. No live testing, deployment or automatic approval is claimed. Header and notification correction: reuse the coloured glass still in both banners, and apply the existing angled shine to all matching Assistant footer notices. Wording, active-work markers, source decisions, readiness and action permissions are unchanged. Reduced motion and forced colours remain static. PWA glass-icon presentation: installable evidence now includes the existing manifest and public/app shells. The manifest changes only icon URLs; the shell changes only Apple touch icons. All 19 other capability definitions and all authored guides remain unchanged. Their source signatures are rebound to the reviewed shared inventory association, preserving existing surface dispositions. The Help snapshot metadata changes only definition_version and derived content_version. No tests, CI, deployment or installed-device validation was performed for this addition, at the user request. Knowledge review recovery: source suggestions consider all notes without a retained-note fallback; explicit undo restores unresolved decisions. Local form/source context is distinct from stored bodies, redundant citations and empty changes are no-ops, and Apply binds current batch/snapshot with visible blocked states. Final admission, exact source checks and release flags remain unchanged. PR19 integration with merged PR18: preserved the main branch glass icon, PWA source association, notice presentation and their reviewed records; preserved the recovery branch Knowledge source/undo/apply changes and surface dispositions. Only the shared author-review record conflicted. The Knowledge signature now binds to the combined source tree. No additional runtime edits or test/CI execution are claimed for this metadata resolution. Run 5 Knowledge recovery review: provider credit exhaustion now returns an actionable service response and one read-only current-note refresh; owner exclusion reasons preserve the matching original text despite typographic quote conversion; passages already in a note become no-ops so other valid source corrections remain reviewable. No provider purchase, account change, migration, live retest or deployment is claimed. Run 6 Knowledge author review, stacked on PR22: complete cited source statements remain in pending drafts; advisory question display overflow no longer rejects verified corrections; website reads disable real continuation controls. Reviewed the inherited PR22 edit action, silent Keep/Leave choices, collapsed note cards and unified manual entry. No admission, permission, deployment or live-retest claim. PR24 scheduling author review: booking availability now uses the compact bordered row treatment consistent with the Diary calendar, and its controls explain that calendar rules are managed below. Confirmed explicit booking-off completes setup while booking remains unavailable; switching booking off preserves the business timezone. Reviewed booking policy, setup handoff, rendered scheduling form and focused regressions. No public entitlement, booking permission, deployment or live validation change is claimed. The source review maps these setup sources to scheduling outside the versioned product catalogue, so evidence bookkeeping does not alter product-help content. Other capability definitions, guides and surface behavior are unchanged. Diary ownership review (2026-10-19): reviewed the scheduling/People settings relocation, booking-mode setup-card ownership and legacy assistant-card compatibility. Diary owns booking mode; Booking Requirements remains responsible for customer intake fields and collection rules; job assignment is configured in People settings. People save routes retain role, tenant, permission and enum validation. Email-only Diary access exposes the mode-only surface and grants no scheduling entitlement. Existing reminder fields and six allowed lead times are reused. Practitioner name/capacity are not presented as working controls because no enforcement consumer was verified. Focused offline and disposable PostgreSQL checks cover these paths; no production deployment or live assistant quality is claimed. Concierge live shortcut: the only runtime changes add a fixed /concierge/live redirect to /app/concierge#talk and account for that redirect in the page inventory. Existing handlers, capability surfaces, permissions, commercial claims and microphone preferences are unchanged. Shared source receipts reviewed on that basis. Concierge installation review: /concierge/live now renders the existing Concierge with subscription and entitlement checks. Only that page selects the separate Concierge identity/start URL; normal manifest and other page metadata are unchanged. Existing voice launch preferences and microphone permissions still apply. Reviewed shared route/inventory source changes for all capability signatures: no other business behavior, pricing or permission claim changes. iPhone installation and Action Button verification remain pending on-device. Concierge presentation review: the shared page/mobile panel uses 95% maximum bubbles, side-aligned roles, compact tool activity, and a centred transparent Waiting shortcut. New mobile actions reveal Open now automatically; active text uses bright shine, completed text retains muted mode colours, and reduced motion is static. Source associations and their hashes are tracked outside the serialized product catalogue. Existing setup source associations are also bound by the same source-file accounting. Capability definitions and authored help content are unchanged; shared evidence signatures are rebound to the reviewed maintenance mapping. Background task tool streaming is not implemented or claimed. No deployment or live tenant validation is claimed. Mobile voice-side UI correction: fixed the Settings control with a standard, visible gear icon at the safe top-left; removed the Context button, review overlay and red progress meter while retaining the model conversation context limit; added all four iOS safe-area insets and allowed taps in transparent overlay space to reach the voice background while panel controls remain interactive. Reviewed the shared Concierge UI note and focused sidebar, control, context-boundary and voice regressions. No route, permission, business outcome or provider behavior changed; no on-device verification or deployment is claimed. Horizontal routing author review (2026-10-20): shared environment configuration adds a default-off operation/authority policy and empty allowlists; general/booking defaults, entitlements, public content, permission checks and confirmation rules retain their previous behavior. Reviewed the new source associations outside the serialized capability catalogue. The email composer and tone preview use the candidate only for trusted opt-ins; the shared reminder opts in only for complete, direct, draft-only facts. CRM fingerprints bind field review to meaning and candidate results are suggestion-only. Billing retains shared receipts and unknown-cost status, with returned-model metering. No deployment, paid evaluation, live-quality, production-setting or promotion claim. Other capability surface dispositions remain valid because only shared disabled configuration and evidence mapping changed for those capabilities. Integration review: retained public particle-B presentation and merged PR37 disabled candidate-routing defaults and operation scopes; shared source signatures bind the combined tree. No deployment or live-model validation claimed. Integration review: retained both the branch outcome and merged PR37 disabled candidate-routing defaults and operation scopes; shared source signatures bind the combined tree. No deployment or live-model validation claimed. PR35 integration review: retained merged dated bounded Concierge memory and native-history restoration alongside public particle-B presentation and disabled candidate routing. Only shared evidence receipts conflicted; signatures bind the combined source tree. Context collection/comparison review: saved owner hints rank bounded same-site HTML discovery; quotes distinguish repetition from possible fact differences, and citation URLs display once. No new settings writer, admission authority, feature gate or commercial claim. Other capabilities retain their existing dispositions; signatures include the shared evidence-map addition. Combined release review: retained the tab-icon presentation and Knowledge review journey. Evidence signatures bind both changes; no additional capability, permissions or commercial claims. Guided setup navigation: mapped the existing shared Diary navigation template to scheduling evidence after renaming its related-record link. Shared inventory signatures refreshed; all other capability definitions and commercial claims remain unchanged. Onboarding shell continuity: later setup pages reuse the Knowledge header, seven-position progress and card; display-only progress follows saved reviews. Native settings writers, permissions and public capability claims are unchanged. Covered by tests/test_onboarding_app_shell.py and tests/test_guided_setup_browser.py; no live deployment claim. Other capability signatures refresh for the shared template-helper registration only; their existing per-surface dispositions remain applicable. Single guided onboarding entry: page and Assistant Start/Resume share one action, legacy grouped shortcuts lead to the guide, and page tour outlines are removed. Native saves, permission checks, focus and proposal indicators remain unchanged. Local native browser coverage exercises both entry points and resume; no live deployment claim. Diary onboarding review: contextual help appears beside the Diary settings heading and the calendar description omits the redundant Diary link during setup. Diary service review: service fields carry their own labels, optional booking rules expand per service, and the proposal group confirms its reviewed lines below their individual controls. Summary cards review: saved services show their duration and price before expansion. Removal is reversible until the existing scheduling form is saved. The guided setup reference names the presentation pattern. Guided composer review: Next shares the send position when the message is empty. Existing guide actions and typed-message submission keep their own handlers. Resolved guide proposals advance beyond the reviewed controls. The booking-mode decision shows the effective saved mode and opens its native control. Next explains outstanding choices on activation and advances after their review. Section progress follows individual decisions and preserves existing answers when crossing sections. Voice onboarding keeps the manual form separate from the guided dock and requires explicit review before applying suggested field values. Recovery journey review: empty record types now share the native picker acceptance policy; field validation, stable identity, settings limits and explicit acceptance remain. A server-rendered Setup loading shell covers first paint and failure. Recovered history, answers and scoped owner turns suppress a fresh automatic draft; operation receipts remain the only save-confirmation authority. No sending, booking/payment authority, entitlement or public commercial claim changes. Local synthetic evidence only; the preserved production tenant is untouched. Final settings handoff review: the server persists the completed guide Knowledge destination in its operation receipt instead of ending a stale settings checkpoint at Home. Knowledge remains incomplete; failed saves and exact-operation replay retain existing checks. No configuration, sending, booking or payment authority changes. Verified with synthetic local SQL/HTTP and native handoff tests; no live tenant or deployment claim. Progress timing review: polling defers while the native progress save/navigation is pending, including reads begun before the save. Its response owns advancement; no extra suggestions or autosaves start during the held response. Exact operation replay and revision checks remain. No configuration, sending, booking or payment authority changes. Verified with synthetic local SQL/HTTP and native handoff tests; no live tenant or deployment claim. Field suggestion source binding: the private durable result helper is assigned to product.help. The serialized catalogue, capability availability, public/commercial claims and other runtime surfaces are unchanged. Field-options reuse: validated options, including successful empty results, persist by tenant/scoped question/relevant input. Unique claims prevent concurrent duplicate generation; failures stay unavailable. No question completion or settings acceptance is implied. Existing revision checks and original operation receipts remain. An additive service-only migration is required; live tenant untouched. Local SQL/HTTP and native reload/navigation/select/edit/save checks are the evidence. Draft readiness review: shared concierge_routes turn completion now labels explicit typed drafting requests with no staged card as text only. The scoped diff changes no commercial values, permission, execution, booking or other capability behavior. All20 source signatures change because this route is an existing shared evidence dependency; original surface dispositions retained. Owner Assistant presentation and documentation were reviewed against offline completion/native replay evidence.",
   "capabilities": {
     "email": {
-      "signature": "233391efd7ce78098f0ac0db32bcc287803fb29e8d4cb9815261c25a9feeaa8f",
+      "signature": "38f5411772bbdfe92875243eb5239a29fb0adc6e4bd10bda42d46bc51ab6427a",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -199,7 +199,7 @@
       }
     },
     "knowledge": {
-      "signature": "5dbb994c365aec755677728c9025de24a522dd9d83e2ae8e4c5ecccb251d63c1",
+      "signature": "cf70c3c80bd4cbd11ca93a3875a9d0a7c82ee82fef77ed9d94b887eb5db44038",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -319,7 +319,7 @@
       }
     },
     "scheduling": {
-      "signature": "a427160266de42da126bdf6655d1dcb0f2635dfc25da2aaf7260dfd99775a70c",
+      "signature": "0af9c22ecada1080a5c891ed786c6546ac9c5fec71485b23117e6ab19a3f48f0",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -483,7 +483,7 @@
       }
     },
     "calendar": {
-      "signature": "28f326d65534fc240336518de94ea9a41b3d259f211d707770ce84e02f0fe51d",
+      "signature": "946a8ead248f7393c9566080e67ee65ed1e68ed2eef293791e0a377abbe30a9e",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -601,7 +601,7 @@
       }
     },
     "crm": {
-      "signature": "1f406dd28eb3a504b4fda26d2463a5a3dc270da5c9e5dd3eb8347f44200bcdb0",
+      "signature": "03144ab5ef63fa1b16504d0d867788f420fa1bd5608827818d1e6626861594fc",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -760,7 +760,7 @@
       }
     },
     "subjects": {
-      "signature": "170ea5e890319724b316b1921b2f89c2309e16faea60e9875dcf09ddba01574b",
+      "signature": "81fb63cadbebdeb640a6f1d46453b092ed3fb42dc4ed949818372eacddface8a",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -875,7 +875,7 @@
       }
     },
     "packages": {
-      "signature": "28c15c4347b061a6b4fdf295b71bda62a4247b70ef1b3604796998f238e7c0d1",
+      "signature": "d30c9787688220da7e469da0ad00066b23f102c3a6aaf712146f883ea4116dc2",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1016,7 +1016,7 @@
       }
     },
     "progress": {
-      "signature": "79004b3ab1d85b51f5667e1308fac33e1bcaf309863199aee0ebb9bfb4422d19",
+      "signature": "38a4ce9b3343d02895313b5592a4d373bf1c867bfc950ac4fc9c0618a1408ee7",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1157,7 +1157,7 @@
       }
     },
     "money": {
-      "signature": "a77e0f38aa5406197d06a39689c30fdd1b65ba22aa91dfb039f4227b1c0a79cb",
+      "signature": "9d8819d7573567386909a1b0d3f8c07cb13093987056dbfb912d102f3147eee8",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1292,7 +1292,7 @@
       }
     },
     "people": {
-      "signature": "14a82d18b1727b70aa94ca8d05aaf33d870362576ae853262a5d911d4826a582",
+      "signature": "425c45848ddc07059bfd467b49cb4c172899919232a4737c34dea92b30f8dde4",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1425,7 +1425,7 @@
       }
     },
     "portal": {
-      "signature": "2cdd5118bd7a9ed182a26b5f75818f9c1f92bbe4b24ee4600d222f2fcb25f142",
+      "signature": "f3a429ae2c193bb7d4330ddfcd7222cf5280f798186c408389c975602b3a0d61",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1544,7 +1544,7 @@
       }
     },
     "mailboxes": {
-      "signature": "edda982e0040252ad9f90f435350fedb216f65025a3f14b8a65450756d403915",
+      "signature": "fa3355e1e7d049300a51048369e1a5677c847c7b28f447d652aff0769a6f9d51",
       "surfaces": {
         "/help": {
           "disposition": "generated",
@@ -1722,7 +1722,7 @@
       }
     },
     "owner.assistant": {
-      "signature": "7c7ebbd5de8d3f48cfa628e1d49e39046331dacaf281bb5859f85ea30c9ca7e9",
+      "signature": "bd3e93bbefd5709b22ccd7d85847a89cf6029572c1f5390a34a1ce8d094485dd",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -2001,7 +2001,7 @@
       }
     },
     "product.help": {
-      "signature": "92cf91345d57882342394e6ccb69e0335a15f4c2c174b9e51013452a778bc015",
+      "signature": "b900d6847db272bf87dc1a69676d85b731dd4da538794fc129683231f09fed1e",
       "surfaces": {
         "/help": {
           "disposition": "reviewed_unchanged",
@@ -2553,7 +2553,7 @@
       }
     },
     "billing": {
-      "signature": "bbfc28ea9886481252987d6fee9cff0b4a3bf3aa3be1870f2fb3303ecf5c7f40",
+      "signature": "36ed599bf9d368578515b85a52ce394e9f31147724d1f1122e3a567f4cc8434a",
       "surfaces": {
         "/": {
           "disposition": "updated",
@@ -3373,7 +3373,7 @@
       }
     },
     "installable": {
-      "signature": "4af9c97a13ba72ee4f852cffef3349aebcab4c2cbcacf4df6b1ac726f15585cb",
+      "signature": "e3f73f35c9346ecee1ce9f8d19c33d0a7fb9ed4acf901bb350bb1b567e3ec394",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -3539,7 +3539,7 @@
       }
     },
     "extensions": {
-      "signature": "0afd2562449e81ec78edad7c1b46630ea64cb26dd6899831836057edd49590c6",
+      "signature": "9312f0e22d608b6675e48d953d8979454680080354b4ac4bfbaed9c65db30797",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -3660,7 +3660,7 @@
       }
     },
     "automation.scheduled": {
-      "signature": "66aa3bd9aba0179d9a6222514c5f32e4671a7048634c0f7071e900cee33f7bf2",
+      "signature": "0f441e7160b6512227b819bf872591167684f479a469555deb0d49cbe0199dbe",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3757,7 +3757,7 @@
       }
     },
     "outreach": {
-      "signature": "494943966b460263960d9872da04ac3b46b4b49e82b3d387f7f0ed0d3014b973",
+      "signature": "c698b9961dc2324fb1cfc4fb4f4be8c2efb2a61cd756b7cdfe19bcf373041d92",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3854,7 +3854,7 @@
       }
     },
     "knowledge.review": {
-      "signature": "5343af13a35458bb2847238b5385ded424318525425eea7d0741a427bfb41308",
+      "signature": "4ac5f6756948f413d19d259028d36a152cafd98c7f781e082b164dd2361dd79d",
       "surfaces": {
         "/pages": {
           "disposition": "reviewed_unchanged",
