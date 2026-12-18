@@ -1,6 +1,6 @@
 'use strict';
 
-const { assessCI, WORKFLOWS } = require('./pr_review.cjs');
+const { WORKFLOWS } = require('./pr_review.cjs');
 const sha = /^[0-9a-f]{40}$/;
 
 // Read only GitHub metadata. Never download or execute a PR artifact on main.
@@ -24,13 +24,22 @@ async function verifiedMerge({ github, context, tree }) {
   const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
     ...repo, workflow_id: 'offline-tests.yml', event: 'pull_request', head_sha: pr.head.sha, per_page: 100,
   });
-  const { run } = assessCI(pr, runs, [], spec.job);
-  if (!run || run.status !== 'completed' || run.conclusion !== 'success' || run.path !== spec.path) return null;
+  // GitHub can clear run.pull_requests when a PR closes. Choose the latest run
+  // for the head before checking its recorded PR number and test merge below.
+  const [run] = runs.sort((a, b) => b.id - a.id);
+  if (!run || run.event !== 'pull_request' || run.path !== spec.path ||
+      run.head_sha !== pr.head.sha || run.head_repository?.id !== payload.repository.id ||
+      run.status !== 'completed' || run.conclusion !== 'success') return null;
+  if (run.pull_requests?.length && (run.pull_requests.length !== 1 ||
+      run.pull_requests[0].number !== pr.number || run.pull_requests[0].base.sha !== payload.before ||
+      run.pull_requests[0].base.ref !== 'main')) return null;
   const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
     ...repo, run_id: run.id, filter: 'latest', per_page: 100,
   });
-  if (!assessCI(pr, runs, jobs, spec.job).ok) return null;
-  const job = jobs.find(j => j.name === spec.job && j.run_id === run.id);
+  const matching = jobs.filter(j => j.name === spec.job && j.run_id === run.id);
+  if (matching.length !== 1) return null;
+  const [job] = matching;
+  if (job.status !== 'completed' || job.conclusion !== 'success') return null;
   const passed = job.steps.filter(s => s.status === 'completed' && s.conclusion === 'success');
   const required = ['Product evidence, content and affected-surface coverage', 'Always run the agnostic guard',
     'Database tests must execute without skips', 'Build production styles for native layout tests', 'Full offline suite'];
@@ -38,9 +47,11 @@ async function verifiedMerge({ github, context, tree }) {
 
   // The pull_request checkout is GitHub's test merge, not the feature branch.
   // Its commit ID can differ from a squash merge even with identical contents.
-  const markers = passed.filter(s => /^Tested merge [0-9a-f]{40}$/.test(s.name));
+  const markers = passed.filter(s => s.name.startsWith('Tested merge '));
   if (markers.length !== 1) return null;
-  const tested = markers[0].name.slice('Tested merge '.length);
+  const receipt = /^Tested merge ([0-9a-f]{40}) for PR ([0-9]+)$/.exec(markers[0].name);
+  if (!receipt || receipt[2] !== String(pr.number)) return null;
+  const tested = receipt[1];
   const { data: commit } = await github.rest.git.getCommit({ ...repo, commit_sha: tested });
   if (commit.sha !== tested || commit.parents.length !== 2 ||
       commit.parents[0].sha !== payload.before || commit.parents[1].sha !== pr.head.sha ||

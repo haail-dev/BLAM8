@@ -91,7 +91,7 @@ def test_ci_runs_full_checks_on_every_pr_and_every_unverified_push():
     assert conditions == ["if: github.event_name == 'push'", *([full] * 9),
                           "if: github.event_name == 'pull_request'"]
     assert "require('./scripts/ci/verified_merge.cjs')" in workflow
-    assert workflow.index("Full offline suite") < workflow.index("Tested merge ${{ github.sha }}")
+    assert workflow.index("Full offline suite") < workflow.index("Tested merge ${{ github.sha }} for PR ${{ github.event.number }}")
     for forbidden in ("paths:", "paths-ignore:", "continue-on-error", "AGNOSTIC_GUARD"):
         assert forbidden not in workflow
 
