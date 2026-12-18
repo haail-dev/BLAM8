@@ -134,3 +134,74 @@ test('API failures propagate instead of reporting missing checks as success', as
   const result = await inspect({ github, repo: {}, number: 2 });
   assert.ok(result.checks.every(c => !c.ok));
 });
+
+const { verify } = require('../../scripts/ci/verified_merge.cjs');
+
+function mergeEvidence() {
+  const before = 'a'.repeat(40), head = 'b'.repeat(40), tested = 'c'.repeat(40);
+  const after = 'd'.repeat(40), tree = 'e'.repeat(40), repo = { id: 123 };
+  const merged = { number: 2, merged_at: '2026-12-18T12:00:00Z', merge_commit_sha: after,
+    base: { ref: 'main', sha: before, repo }, head: { sha: head, repo } };
+  const context = { eventName: 'push', ref: 'refs/heads/main', sha: after,
+    payload: { before, after, forced: false, deleted: false, created: false, repository: repo } };
+  const run = ciRun({ head_sha: head, path: '.github/workflows/offline-tests.yml',
+    pull_requests: [{ number: 2, base: { ref: 'main', sha: before } }] });
+  const steps = ['Product evidence, content and affected-surface coverage', 'Always run the agnostic guard',
+    'Database tests must execute without skips', 'Build production styles for native layout tests',
+    'Full offline suite', 'Tested merge ' + tested].map(name => ({ name, status: 'completed', conclusion: 'success' }));
+  const job = { ...jobs[0], name: 'Platform tests and agnostic guard', steps };
+  const commit = { sha: tested, tree: { sha: tree }, parents: [{ sha: before }, { sha: head }] };
+  const fixture = { tree, context, prs: [merged], runs: [run], job, commit, outputs: [] };
+  fixture.github = {
+    rest: {
+      repos: { listPullRequestsAssociatedWithCommit: async () => ({ data: fixture.prs }) },
+      actions: { listWorkflowRuns: 'runs', listJobsForWorkflowRun: 'jobs' },
+      git: { getCommit: async ({ commit_sha }) => ({ data: commit_sha === tested ? commit : null }) },
+    },
+    paginate: async (api, params) => {
+      if (api === 'runs' && params.head_sha === head && params.workflow_id === 'offline-tests.yml'
+          && params.event === 'pull_request') return fixture.runs;
+      if (api === 'jobs' && params.filter === 'latest' && params.run_id === run.id) return [job];
+      throw Error('Unexpected query');
+    },
+  };
+  fixture.core = { info() {}, warning() {}, setOutput: (...args) => fixture.outputs.push(args) };
+  return fixture;
+}
+
+test('reuse a successful PR checkout when the squash commit has the identical tree', async () => {
+  const f = mergeEvidence();
+  await verify(f);
+  assert.deepEqual(f.outputs, [['reuse', 'true']]);
+});
+
+for (const [reason, change] of Object.entries({
+  'PR event': f => { f.context.eventName = 'pull_request'; },
+  'other branch': f => { f.context.ref = 'refs/heads/other'; },
+  'force push': f => { f.context.payload.forced = true; },
+  'direct push': f => { f.prs = []; },
+  'ambiguous association': f => f.prs.push(f.prs[0]),
+  'unmerged PR': f => { f.prs[0].merged_at = null; },
+  'different merge commit': f => { f.prs[0].merge_commit_sha = f.tree; },
+  fork: f => { f.prs[0].head.repo = { id: 888 }; },
+  'moved main': f => { f.context.payload.before = f.tree; },
+  'different workflow': f => { f.runs[0].path = 'other.yml'; },
+  'newer failed run': f => f.runs.push({ ...f.runs[0], id: 11, conclusion: 'failure' }),
+  'stale run': f => { f.runs[0].pull_requests[0].base.sha = f.tree; },
+  'wrong job': f => { f.job.name = 'unrelated'; },
+  'skipped suite': f => { f.job.steps[4].conclusion = 'skipped'; },
+  'missing database check': f => f.job.steps.splice(2, 1),
+  'missing receipt': f => f.job.steps.pop(),
+  'ambiguous receipt': f => f.job.steps.push(f.job.steps.at(-1)),
+  'changed tree': f => { f.commit.tree.sha = 'f'.repeat(40); },
+  'wrong head': f => { f.commit.parents[1].sha = f.tree; },
+  'wrong base': f => { f.commit.parents[0].sha = f.tree; },
+  'API unavailable': f => { f.github.paginate = async () => { throw Error('Unavailable'); }; },
+})) {
+  test('full checks when verification fails: ' + reason, async () => {
+    const f = mergeEvidence();
+    change(f);
+    await verify(f);
+    assert.deepEqual(f.outputs, []);
+  });
+}

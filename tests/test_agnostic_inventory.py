@@ -62,10 +62,8 @@ def test_verified_register_rows_and_pinned_test_guards_are_preserved(request):
     assert set(evidence["common_evals"]) == {"E1", "E2", "E4", "E5", "E8"}
 
 
-def test_ci_has_an_unconditional_guard_and_full_offline_run():
+def test_ci_runs_full_checks_on_every_pr_and_every_unverified_push():
     workflow = (ROOT / ".github/workflows/offline-tests.yml").read_text(encoding="utf-8")
-    # Runs for every PR push and every merge to main. Push is limited to main only
-    # so a PR push isn't tested twice; the no-filter bans below still apply.
     assert "pull_request:" in workflow
     assert "push:\n    branches: [main]" in workflow
     guard_command = next(line for line in workflow.splitlines()
@@ -86,7 +84,15 @@ def test_ci_has_an_unconditional_guard_and_full_offline_run():
     for module in ("booking_capacity_database", "offer_deadlines_database", "booking_guarantees_rollback",
                    "no_defaults_rollback", "offer_merge"):
         assert f"tests/test_{module}.py" in workflow
-    for forbidden in ("paths:", "paths-ignore:", "if:", "continue-on-error", "AGNOSTIC_GUARD"):
+    # Only the proof step and final PR receipt differ by event. No condition
+    # on a test can suppress a PR or treat an absent proof as a match.
+    full = "if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'"
+    conditions = [line.strip() for line in workflow.splitlines() if "if:" in line]
+    assert conditions == ["if: github.event_name == 'push'", *([full] * 9),
+                          "if: github.event_name == 'pull_request'"]
+    assert "require('./scripts/ci/verified_merge.cjs')" in workflow
+    assert workflow.index("Full offline suite") < workflow.index("Tested merge ${{ github.sha }}")
+    for forbidden in ("paths:", "paths-ignore:", "continue-on-error", "AGNOSTIC_GUARD"):
         assert forbidden not in workflow
 
 

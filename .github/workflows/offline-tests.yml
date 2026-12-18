@@ -1,12 +1,13 @@
 name: Platform tests and agnostic guard
-# One run per PR push (pull_request) plus one when a merge lands on main (push).
-# Pushing a branch with an open PR used to trigger both: the same suite twice.
+# Every PR runs in full. Only a verified identical merge may reuse that result.
 on:
   push:
     branches: [main]
   pull_request:
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   # Only replace obsolete PR checks; let each main run finish.
@@ -20,7 +21,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Identify the checked-out tree
+        id: revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - name: Verify the merged PR result
+        if: github.event_name == 'push'
+        id: proof
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const { verify } = require('./scripts/ci/verified_merge.cjs');
+            await verify({ github, context, core, tree: '${{ steps.revision.outputs.tree }}' });
       - uses: actions/setup-python@v5
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         with:
           python-version: '3.12'
           cache: pip
@@ -28,12 +44,17 @@ jobs:
             requirements.txt
             requirements-dev.txt
             pyproject.toml
-      - run: python -m pip install -r requirements-dev.txt
+      - name: Install Python dependencies
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
+        run: python -m pip install -r requirements-dev.txt
       - name: Product evidence, content and affected-surface coverage
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: python scripts/ci/check_product_change.py --base "${{ github.event.pull_request.base.sha || github.event.before }}"
       - name: Always run the agnostic guard
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: python tests/run_offline.py tests/test_agnostic_context.py tests/test_agnostic_surfaces.py tests/test_agnostic_outcomes.py tests/test_agnostic_inventory.py -q --tb=short --basetemp=.cache/pytest-guard
       - name: Install and expose disposable PostgreSQL binaries
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: |
           # ubuntu-latest ships PostgreSQL; use its binaries (installing
           # postgresql-server-dev-all clashes with the runner's PGDG packages).
@@ -48,6 +69,7 @@ jobs:
           echo "$pg_bin" >> "$GITHUB_PATH"
           echo "OUTREACH_TEST_POSTGRES_BIN=$pg_bin" >> "$GITHUB_ENV"
       - name: Database tests must execute without skips
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: |
           python tests/run_offline.py tests/test_knowledge_source_database.py tests/test_knowledge_review_database.py tests/test_booking_capacity_database.py tests/test_stock_settlement_database.py tests/test_offer_deadlines_database.py tests/test_booking_guarantees_rollback.py tests/test_no_defaults_rollback.py tests/test_offer_merge.py tests/test_concierge_live_allowance_database.py tests/test_concierge_work_search_database.py tests/test_telephone_database.py tests/test_telephone_inbound_database.py tests/test_telephone_objectives_database.py tests/test_telephone_human_handover_database.py -q -rs --tb=short --basetemp=.cache/pytest-db --junitxml=.cache/database-tests.xml
           python - <<'PY'
@@ -57,15 +79,21 @@ jobs:
           assert not report.findall(".//skipped"), "Database tests skipped; PostgreSQL proof is missing"
           PY
       - uses: actions/setup-node@v4
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Build production styles for native layout tests
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: |
           npm ci --ignore-scripts
           npm run build:css
       # Includes tests/speech (fake models, no downloads). No separate repeat needed.
       # Prioritise changed tests and stop on the first PR failure. Main collects all failures.
       - name: Full offline suite
+        if: github.event_name != 'push' || steps.proof.outputs.reuse != 'true'
         run: python tests/run_offline.py tests -q --tb=short --disable-warnings --basetemp=.cache/pytest-full ${{ github.event_name == 'pull_request' && '-x -p tests.pr_test_order' || '' }}
+      - name: Tested merge ${{ github.sha }}
+        if: github.event_name == 'pull_request'
+        run: echo "Full PR suite passed on $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
