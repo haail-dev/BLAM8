@@ -118,6 +118,12 @@ def stage(tid, client, action):
     if not enabled():
         raise ActionError("Scheduled checks are switched off.")
     kind = action.get("scope")
+    if kind == "booking_requirements":
+        from app import concierge_responsibilities
+        try:
+            return concierge_responsibilities.stage(tid, client, action)
+        except InvalidCheck as exc:
+            raise ActionError(str(exc)) from exc
     booking_id = action.get("booking_id") if kind == "booking_status" else None
     try:
         title = describe(tid, kind, action.get("title"), booking_id, client)
@@ -135,6 +141,11 @@ def schedule(tid, uid, proposal, value):
     access(tid, uid)
     payload = proposal["payload"]
     kind = payload["kind"]
+    if kind == "booking_requirements":
+        from app import concierge_responsibilities as work
+        plan = work.confirm_plan(tid, uid, proposal, value)
+        saved = work.register(tid, uid, plan, proposal["id"])
+        return {"summary": work.message(saved, "Monitoring requirements. See What I’m looking after.")}
     booking_id = payload.get("booking_id") if kind == "booking_status" else None
     title = describe(tid, kind, payload["title"].removeprefix("Reminder: "), booking_id)
     if title != payload["title"]:

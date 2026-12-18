@@ -167,6 +167,9 @@ async def run() -> dict:
                 if start is None or not (win_start <= start < win_end):
                     continue
                 try:
+                    from app import concierge_responsibilities as responsibilities
+                    if responsibilities.enabled() and not responsibilities.reserve(tenant_id, b["id"], "reminder"):
+                        continue
                     outcome = await _remind_one(
                         tenant_id, cfg, auto, stage, cycle["ask_confirm"], b)
                 except Exception:

@@ -493,3 +493,14 @@ A manual draft, duplicate delivery or Concierge rewrite cannot commit a move or
 cancellation. Portal permissions remain independent. See tests/test_booking_automation.py
 and tests/test_scheduling_pipeline.py. Apply 20261218_diary_automation.sql before
 release. Rolling back the migration discards the three opt-ins.
+
+### Optional booking responsibilities
+
+An explicit single-booking confirmation or a standing opt-in permits monitoring
+confirmed bookings. Follow-up permission is independent of routine replies and
+booking actions. A successful email leaves the watch open until the requirements
+are satisfied or the work is escalated. A changed conversation blocks stale
+approval. Interrupted sends require reconciliation. See
+[release and verification](operations/booking-responsibilities.md) and
+tests/test_responsibilities_database.py, tests/test_responsibilities.py and
+tests/test_responsibilities_routes.py. Both rollout switches default off.
