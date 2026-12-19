@@ -8,6 +8,10 @@ removes that decision. Save stays disabled until each note has a decision
 and the visible overlaps have been resolved. The explanation beside Save
 updates as decisions change. Server validation still checks the final wording
 and saved evidence. A rejected save shows its message beside the button.
+Rapid manual taps in one review update the form immediately. While a check runs,
+later choices share the next check using the confirmed draft version. Late
+responses leave a newly opened note alone. A conflict or unrelated edit stops
+the sequence without replaying decisions. Final Save is still explicit.
 Covered by `tests/test_knowledge_inline_editor_browser.py`.
 
 ## Website review after setup (19 December 2026)
