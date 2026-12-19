@@ -1334,13 +1334,20 @@ async def _finalise_portal_booking(session: PortalSession, row: dict,
     """The self-serve confirm tail every flavour shares: flip the hold to
     confirmed, push the calendar event, and fan out the visibility rows
     (agent log, CRM timeline, trace, owner push, live inbox)."""
-    if row.get("status") != "confirmed":
-        db.set_booking_status(row["id"], "confirmed", session.tenant_id)
-        if session.direct_profile:
-            persisted = db.get_booking(row["id"], session.tenant_id) or {}
-            if persisted.get("status") != "confirmed":
-                return {"error": "verification_unavailable"}
-        row["status"] = "confirmed"
+    # Even a successful update may have matched no rows. Check the
+    # tenant-scoped record before announcing success or syncing a calendar.
+    try:
+        if row.get("status") != "confirmed":
+            db.set_booking_status(row["id"], "confirmed", session.tenant_id)
+        persisted = db.get_booking(row["id"], session.tenant_id) or {}
+    except Exception:
+        log.warning("portal booking: confirmation could not be verified", exc_info=True)
+        return {"error": "verification_unavailable"}
+    if persisted.get("status") != "confirmed" or any(
+            persisted.get(k) != row[k] for k in ("id", "booking_ref", "booking_date", "window", "contact")
+            if k in row):
+        return {"error": "verification_unavailable"}
+    row["status"] = "confirmed"
     session.bookings_made.append(row["id"])
     try:   # a waiter who books the class leaves the list (src/app/courses.py)
         from app import courses as _courses
