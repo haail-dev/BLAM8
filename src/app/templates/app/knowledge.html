@@ -57,6 +57,17 @@
 </div>
 {% endif %}
   {% if website %}
+  <style>
+    [data-scan-spinner]:not([hidden]) {
+      display: inline-block; vertical-align: -3px; margin-right: 5px;
+      width: 17px; height: 17px; border-radius: 50%;
+      border: 2px solid currentColor; border-right-color: transparent;
+      animation: nav-spin .85s linear infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-scan-spinner]:not([hidden]) { animation: none; }
+    }
+  </style>
   <section id="website-reader" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
     {% if website.unavailable %}
     <p role="status" class="text-sm text-slate-600">Website reviews are unavailable. Reload to check your drafts.</p>
@@ -77,8 +88,11 @@
       <input id="website-address" name="url" inputmode="url" autocomplete="url" required maxlength="2048"
              class="w-full rounded-lg border border-slate-300 bg-white text-navy p-3 text-base"
              placeholder="www.example.com" value="{{ website.url }}" data-previous="{{ website.previous.site if website.previous else '' }}">
-      <button type="submit" class="w-full rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{{ 'Check for changes' if website.previous else 'Read my website' }}</button>
-      <p role="status" hidden class="text-sm text-slate-600">Reading your website and preparing drafts…</p>
+      <button type="submit" data-busy class="w-full rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white">
+        <span data-scan-spinner aria-hidden="true" hidden></span>
+        <span data-scan-label>{{ 'Check for changes' if website.previous else 'Read my website' }}</span>
+      </button>
+      <p role="status" aria-live="polite" hidden class="text-sm text-slate-500"></p>
     </form>
     {% endif %}
   </section>
@@ -217,25 +231,72 @@
   // never carries the whole knowledge base just in case someone edits one line.
   (function () {
     var reader = document.querySelector("[data-website-reader]");
-    if (reader) {
+    if (reader && window.fetch && window.AbortController) {
       var address = reader.elements.url;
       var submit = reader.querySelector("button");
+      var label = submit.querySelector("[data-scan-label]");
+      var spinner = submit.querySelector("[data-scan-spinner]");
       var progress = reader.querySelector("[role=status]");
-      function resetReader() {
-        address.readOnly = false;
-        submit.disabled = false;
-        submit.textContent = address.dataset.previous && address.value.trim() === address.dataset.previous
+      var checking = false;
+
+      function idleLabel() {
+        label.textContent = address.dataset.previous && address.value.trim() === address.dataset.previous
           ? "Check for changes" : "Read my website";
-        progress.hidden = true;
       }
-      address.addEventListener("input", resetReader);
-      window.addEventListener("pageshow", resetReader);
-      reader.addEventListener("submit", function (event) {
+      function checkDrafts(message) {
+        checking = true;
+        submit.disabled = false;
+        submit.removeAttribute("aria-busy");
+        spinner.hidden = true;
+        label.textContent = "Check for drafts";
+        progress.hidden = false;
+        progress.textContent = message;
+      }
+      address.addEventListener("input", idleLabel);
+      window.addEventListener("pageshow", function (event) {
+        if (event.persisted && submit.disabled) {
+          checkDrafts("Check Knowledge for drafts before starting another scan.");
+        }
+      });
+      reader.addEventListener("submit", async function (event) {
         if (event.defaultPrevented) return;
-        if (submit.disabled) { event.preventDefault(); return; }
+        event.preventDefault();
+        if (submit.disabled) return;
+        if (checking) {
+          // A fresh GET checks for pending drafts. Never replay a possibly completed POST.
+          window.location.assign("/app/knowledge?check=website#website-reader");
+          return;
+        }
         address.readOnly = true;
         submit.disabled = true;
+        submit.setAttribute("aria-busy", "true");
+        spinner.hidden = false;
+        label.textContent = "Reading your website…";
         progress.hidden = false;
+        progress.textContent = "This can take a minute or two. Your drafts will appear here when ready.";
+        var controller = new AbortController();
+        var timeout = setTimeout(function () { controller.abort(); }, 150000);
+        try {
+          var response = await fetch(reader.action, {
+            method: "POST", body: new FormData(reader), headers: { Accept: "application/json" },
+            signal: controller.signal, redirect: "error"
+          });
+          if (!response.ok) {
+            checkDrafts(response.status === 403
+              ? "Reload Knowledge to check your session and permissions."
+              : "We couldn’t confirm the scan. Check for drafts before trying again.");
+            return;
+          }
+          var result = await response.json();
+          if (!result.location) throw new Error("Missing scan result");
+          var target = new URL(result.location, window.location.origin);
+          if (target.origin !== window.location.origin) throw new Error("Invalid scan destination");
+          window.location.assign(target.href);
+        } catch (error) {
+          checkDrafts("We couldn’t confirm the result. Your scan may still finish. Check for drafts before trying again.");
+        } finally {
+          clearTimeout(timeout);
+        }
       });
     }
     document.querySelectorAll("[data-kb-edit]").forEach(function (btn) {

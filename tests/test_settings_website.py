@@ -177,3 +177,59 @@ def test_discard_rejects_stale_version_without_losing_review(client, reader, rev
     response = client.post(link, data={"operation": "discard", "version": "stale"})
     assert response.status_code == 409 and "Reload before discarding" in response.text
     assert review_store.rows[0]["state"] == "pending"
+
+
+def test_fetch_gets_one_review_destination_and_no_automatic_repost(client, reader, review_store):
+    headers = {"Accept": "application/json"}
+    response = client.post(READ, data={"url": ROOT}, headers=headers, follow_redirects=False)
+    row, = review_store.rows
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {"location": "/onboarding/knowledge/review/" + row["id"]}
+    assert client.post(READ, data={"url": ROOT}, headers=headers).json() == {"location": PAGE + "#website-reader"}
+    assert "Review 1 draft" in client.get(PAGE + "?check=website").text
+    assert reader == [("t1", ROOT)]
+
+
+def test_scan_busy_and_interrupted_in_browser(client, reader, tmp_path):
+    """Exercise the actual rendered control with a delayed, interrupted POST."""
+    import subprocess
+    from tests.test_knowledge_guidance_browser import chromium_binary
+
+    html = client.get(PAGE).text
+    card = html.index('<section id="website-reader"')
+    script = html.index('var reader = document.querySelector("[data-website-reader]")')
+    page = tmp_path / "scan.html"
+    page.write_text(
+        '<!doctype html><meta charset="utf-8"><body>'
+        + html[html.rindex("<style>", 0, card):html.index("</section>", card) + len("</section>")]
+        + html[html.rindex("<script>", 0, script):html.index("</script>", script) + len("</script>")]
+        + """
+        <script>
+          const form = document.querySelector('[data-website-reader]');
+          const field = form.elements.url, button = form.querySelector('button');
+          const ring = form.querySelector('[data-scan-spinner]');
+          const status = form.querySelector('[role=status]');
+          let calls = 0, drop;
+          window.fetch = (url, options) => new Promise((resolve, reject) => {
+            if (options.method === 'POST' && options.headers.Accept === 'application/json'
+                && options.body.get('url') === field.value && options.body.has('csrf_token')) calls++;
+            drop = reject;
+          });
+          button.click();
+          form.requestSubmit();
+          const busy = calls === 1 && button.disabled && field.readOnly && !ring.hidden
+            && button.getAttribute('aria-busy') === 'true' && !status.hidden
+            && button.innerText.includes('Reading your website');
+          drop(new TypeError('Connection closed'));
+          setTimeout(() => {
+            if (busy && calls === 1 && ring.hidden && !button.disabled
+                && button.innerText.includes('Check for drafts') && !status.hidden
+                && !button.hasAttribute('aria-busy')) document.body.dataset.scan = 'recovered';
+          }, 10);
+        </script>""", encoding="utf-8")
+    result = subprocess.run([
+        chromium_binary(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        "--disable-background-networking", "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND",
+        "--user-data-dir=" + str(tmp_path / "profile"), "--virtual-time-budget=1000", "--dump-dom", page.as_uri()
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    assert result.returncode == 0 and 'data-scan="recovered"' in result.stdout, result.stderr[-900:]

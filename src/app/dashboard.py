@@ -9116,7 +9116,12 @@ async def knowledge_website(request: Request, url: str = Form(...), ctx: TenantC
     """Read linked pages for company-wide review without advancing setup."""
     from app import onboarding
     require_page(ctx, "knowledge")
-    return await onboarding.read_website(request, url, ctx, from_settings=True)
+    response = await onboarding.read_website(request, url, ctx, from_settings=True)
+    # A fetch must not follow the redirect and render a whole review twice.
+    # Ordinary form submissions still receive the original 303.
+    if request.headers.get("accept") == "application/json" and response.status_code == 303:
+        return JSONResponse({"location": response.headers["location"]}, headers={"Cache-Control": "no-store"})
+    return response
 
 
 @router.post("/knowledge/url", dependencies=[Depends(require_csrf)])

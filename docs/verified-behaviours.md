@@ -9,6 +9,11 @@ Opening Settings does not start a crawl. Follow the draft link to inspect
 sources, resolve overlaps and decide what to save. A pending batch can be
 reopened later. A failed read leaves existing sources alone.
 
+On supported browsers the website button shows a spinner during the request
+and blocks a second submission. If confirmation is lost, **Check for drafts**
+opens Knowledge with a fresh read. It never repeats the scan. A connection
+failure does not establish whether the server completed the scan.
+
 **Check for changes** compares the captured text of the pages read with the
 last saved website capture. Only matching, complete page sets skip a new
 review. A partial capture cannot establish that a website is unchanged.
