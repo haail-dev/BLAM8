@@ -31,6 +31,7 @@ places for fuller historical context.
 Use `python tests/run_offline.py ...` for tests. Database changes should include a
 rollback and disposable-database verification where the migration permits rollback.
 Deployment and live data changes are separate from local source development.
+Both [release matrices](tests/matrices/README.md) are mandatory before tagging or deploying. A passing offline job alone cannot authorise a release.
 
 ## What CI does here
 

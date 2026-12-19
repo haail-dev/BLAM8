@@ -1,0 +1,70 @@
+{
+  "resource_types": [
+    {
+      "name": "Two-seat table",
+      "rate": null,
+      "count": 4,
+      "skills": [],
+      "rate_unit": "booking"
+    },
+    {
+      "name": "Four-seat table",
+      "rate": null,
+      "count": 2,
+      "skills": [],
+      "rate_unit": "booking"
+    }
+  ],
+  "service_types": [
+    {
+      "name": "Two-seat table",
+      "price": null,
+      "buffer": null,
+      "minutes": 90,
+      "resource": "Two-seat table"
+    },
+    {
+      "name": "Four-seat table",
+      "price": null,
+      "buffer": null,
+      "minutes": 90,
+      "resource": "Four-seat table"
+    }
+  ],
+  "party_size": {
+    "allow_larger": false,
+    "enabled": true,
+    "max_people": 4,
+    "unit_limits": {
+      "Two-seat table": 2,
+      "Four-seat table": 4
+    }
+  },
+  "slot_minutes": 15,
+  "min_notice_hours": 0,
+  "horizon_days": 28,
+  "intake_fields": [
+    {
+      "label": "Customer name",
+      "required": true
+    },
+    {
+      "label": "Party size",
+      "required": true
+    }
+  ],
+  "open_time": "17:00",
+  "close_time": "22:00",
+  "working_days": "wed,thu,fri,sat,sun",
+  "capacity_per_window": 6,
+  "buffer_minutes": 15,
+  "auto_book": false,
+  "auto_cancel": false,
+  "auto_reschedule": false,
+  "intake_configured_at": "2026-12-01T00:00:00Z",
+  "courses": {
+    "hold_while_gathering": false,
+    "other_dates": "off"
+  },
+  "booking_revision": 5
+}

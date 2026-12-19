@@ -1,0 +1,20 @@
+{
+  "fixtures": "a07859663282c1b1589a33892b707f0ae8121017055fcf2eec4648a39c38100e",
+  "replies": {
+    "Restaurant": "04011bbc86134b41520c908cea84205dc82faf9d020954f4e985c79c9ec5a636",
+    "Room stays": "625512a35ee67583c3bee1bafed2cf0af5f9d7615c46817c3baf6811d7fca306",
+    "Kennels": "73d7b80a94aa661f89408ccffd39a797b69e61c5ff3e9c68301897f1023db8ec",
+    "Group lessons": "f28d44371fc4b34bc2873449cfc6ea35d5df06e2e77878a9f6738347a18253f1",
+    "Hair appointments": "a199187f18576a4647cfe726b4eefc8cf453070b1bbaab880f1b72bf6064676d",
+    "Plumbing": "be1907ff86d6ce8c203a28a8b919fdb712d15f99c092c2b2f5c59ef8128cb338",
+    "Property management": "d4cdf0c50f176ee6a9f80a0f6ea044f0c788c92a8d26dd8f6ca6aa49c024b9c3",
+    "Wedding photography": "db0d53b8bb1199d55390cd7efe69726598b022674e31a5d234ad33af4b0ce482",
+    "Wedding venue": "54bf3f07a8a4205046ff5af06ac98f2c4d4ee3f73f566ef1c8bfc7785e22760a",
+    "Driving lessons": "b79c2ad3780bd0ab9df7fdde1b06084b0e7ca627b5c96e6c8dc1d36c0f8f0269",
+    "Equipment hire": "1b22880dae7a484aa1c92b85365c8085b9b156a41259a6fea30568d57d9228cd",
+    "Garage / MOT": "30833efc494b9bb8590e33b735b56b90a9ab65938c9b1af0eb8cd77d5c693b9a"
+  },
+  "required": [
+    "Restaurant"
+  ]
+}

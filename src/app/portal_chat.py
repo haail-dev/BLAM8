@@ -233,6 +233,9 @@ def build_portal_prompt(*, business_name: str, today: str = "",
         "You cannot see the owner's inbox, other customers, or internal "
         "records — only the knowledge base, the diary's availability, and "
         "the identified customer's own bookings.\n"
+        "Answer each part of the customer's question directly, including any "
+        "conditions. Say which parts need confirmation. Never report how well "
+        "you answered or describe your use of tools.\n"
         "4. HONESTY. Never invent a price, a policy, an opening hour or an "
         "available slot. If you don't know, say so and offer "
         "escalate_to_business — their message goes straight to the business, "
@@ -397,6 +400,15 @@ def _parse_portal(text: str) -> str:
         return text.strip()
 
 
+_PROCESS_REPORT = re.compile(
+    r"\b(?:I (?:have |already )?(?:correctly |successfully )?answered (?:using |the (?:customer|guest|user)'?s? )|"
+    r"(?:the (?:customer|guest|user) (?:asked|requested|wanted)|I (?:used|called|queried))"
+    r".{0,250}?\b(?:tool calls?|tools|knowledge base|search_knowledge_base)\b|"
+    r"(?:without (?:using|calling)|no) (?:any )?(?:\w+ ){0,4}tools? (?:were |was )?(?:used|called|required|needed))",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
 @llm.with_request_scope   # every tool-loop call in one portal turn shares one request_id
 async def answer_portal(question: str, history: list[dict] | None = None, *,
                         system: str, tools: list[dict], tool_executor,
@@ -416,11 +428,13 @@ async def answer_portal(question: str, history: list[dict] | None = None, *,
     msg = None
     nudged = False
     claim_nudged = False
+    knowledge_read = False
+    rewriting = False
     refusals: list[dict] = []     # tool refusals this turn (error results)
     successes = 0                 # tool results that changed or booked something
     for i in range(PORTAL_TOOL_LOOP_MAX):
         kwargs: dict = {"tools": tools}
-        if i == PORTAL_TOOL_LOOP_MAX - 1:
+        if rewriting or i == PORTAL_TOOL_LOOP_MAX - 1:
             kwargs["tool_choice"] = {"type": "none"}   # budget spent — answer now
         msg = await llm.create(
             client=client(),
@@ -436,12 +450,30 @@ async def answer_portal(question: str, history: list[dict] | None = None, *,
         )
         metering.add(totals, msg.usage)
         tool_uses = [b for b in msg.content if getattr(b, "type", None) == "tool_use"]
-        if msg.stop_reason != "tool_use" or not tool_uses:
+        if rewriting or msg.stop_reason != "tool_use" or not tool_uses:
             # An answer that only PROMISES to act ("Let me check…") is not an
             # answer: once per turn, send it back with the instruction to act
             # now. Skipped on the last iteration (tools are off there anyway).
             reply_text = "".join(b.text for b in msg.content
                                  if getattr(b, "type", None) == "text")
+            parsed = _parse_portal(reply_text)
+            # A guest can receive an internal account of a successful lookup
+            # instead of its answer. Reuse the evidence once, without actions.
+            if knowledge_read and (not parsed or _PROCESS_REPORT.search(parsed)
+                                   or (rewriting and (tool_uses or announces_an_action(parsed)
+                                                      or (not successes and claims_a_change(parsed))))):
+                if rewriting or i == PORTAL_TOOL_LOOP_MAX - 1:
+                    return ("I couldn't put together a reliable answer. Please contact "
+                            "the business to confirm the details.", totals, msg.model)
+                rewriting = True
+                if reply_text.strip():
+                    messages.append({"role": "assistant", "content": msg.content})
+                messages.append({"role": "user", "content": (
+                    "[system] Write the answer directly to the customer. Use the results "
+                    "above to answer every part of their original question. Include "
+                    "qualifications and say what you could not verify. Do not describe "
+                    "your process, take actions or claim anything you did not do.")})
+                continue
             if (not nudged and i < PORTAL_TOOL_LOOP_MAX - 1 and tools
                     and announces_an_action(_parse_portal(reply_text))):
                 nudged = True
@@ -491,6 +523,8 @@ async def answer_portal(question: str, history: list[dict] | None = None, *,
                 except Exception:
                     pass   # a status-ping failure must never break the turn
             if isinstance(out, dict):
+                if tu.name == "search_knowledge_base" and out.get("entries") and not out.get("error"):
+                    knowledge_read = True
                 if out.get("error"):
                     refusals.append({"tool": tu.name, "error": out.get("error"),
                                      "booking_ref": out.get("booking_ref"),

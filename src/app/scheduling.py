@@ -3335,7 +3335,7 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                   groups: list | None = None, existing_bookings: list | None = None,
                   grounding=None, owner_directed: bool = False, expected_offer_id: str | None = None,
                   booking_profile: booking_policy.BookingProfile | None = None, availability_client=None,
-                  portal_reservation: dict | None = None):
+                  portal_reservation: dict | None = None, email_party_size: int | None = None):
     """The tool executor for one email: (name, args) -> JSON-able dict.
 
     `portal_reservation` is an owned row supplied by the verified direct portal,
@@ -6099,6 +6099,11 @@ def make_executor(tenant_id: str, contact: str | None = None, thread_id: str | N
                 return dict(error="party_setup", held=False, owner_review=True)
             if svc_active:
                 args, options, error = _party_request(config, args)
+                if (email_party_size is not None and "unit_limits" in (config.get("party_size") or {})
+                        and (not email_party_size or (not error and args["party_size"] != email_party_size))):
+                    return dict(error="missing_info", missing=["Party size"], held=False,
+                                message="Ask the customer to confirm the total number of people. "
+                                        "Do not guess, offer times or claim a reservation.")
                 if error:
                     return error
                 if options:

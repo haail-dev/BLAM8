@@ -54,6 +54,7 @@ SOURCE_CAPABILITIES = {
     'src/app/static/settings.css': 'product.help',
     'src/app/static/settings_directory.js': 'product.help',
     'src/app/portal_data.py': 'portal',
+    'src/app/portal_chat.py': 'portal',
     'src/app/portal_self_service.py': 'portal',
     'src/app/static/portal_self_service.js': 'portal',
     'src/app/static/portal_self_service.css': 'portal',
