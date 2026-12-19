@@ -49,6 +49,8 @@ SOURCE_CAPABILITIES = {
     'src/app/templates/app/_settings_icons.html': 'product.help',
     'src/app/templates/app/_automation.html': 'scheduling',
     'src/app/static/workspace.css': 'product.help',
+    'src/app/static/workspace.js': 'scheduling',
+    'src/app/booking_confirm.py': 'scheduling',
     'src/app/static/settings.css': 'product.help',
     'src/app/static/settings_directory.js': 'product.help',
     'src/app/portal_data.py': 'portal',

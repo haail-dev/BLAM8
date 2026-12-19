@@ -1576,6 +1576,9 @@ async def draft_for_email(
         scheduling_gap = bool(result.scheduling_requested and tools is None)
         permission, booking_review = booking_automation.decision(
             result, sched_state, email, flags, booking_cfg)
+        approval = agent.approval_rule(email, draft, cfg) if draft else None
+        if approval:
+            permission, booking_review = None, f"your rule: {approval}"
         # Inbox-at-a-glance state/outcome (agent.py rule 6). The model self-reports the
         # state, but the ground-truth signals computed OUTSIDE it win: an escalation keyword
         # match or a booking asked-for with no diary module both mean a human must act

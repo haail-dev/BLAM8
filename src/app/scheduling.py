@@ -1248,7 +1248,7 @@ def manual_series_by_weekday(cfg_row: dict | None, first, repeat: str, occurrenc
     return out
 
 
-def _party_request(cfg, args):
+def _party_request(cfg, args, *, existing=False):
     """Validate before any intake fallback can reserve capacity. A group uses one unit."""
     party = diary_config.clean_party_size(cfg.get("party_size"))
     automatic = "unit_limits" in party
@@ -1275,7 +1275,9 @@ def _party_request(cfg, args):
     if automatic:
         limits = party["unit_limits"]
         limit = min(limit or 100000, max(limits.values()))
-        options = [s for s in options if limits[s["resource"]] >= size]
+        # Reading a previous allocation must not remove cancellation rights.
+        options = ([s for s in options if limits[s["resource"]] >= size] if existing
+                   else diary_config.party_services(cfg, size))
     if limit and size > limit:
         return args, [], dict(error="party_too_large", max_people=limit, held=False, owner_review=True,
                               message=f"Up to {limit} people per booking. Refer to the owner. Do not split or promise a place.")

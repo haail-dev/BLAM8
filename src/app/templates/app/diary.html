@@ -236,7 +236,7 @@
     </form>
   </section>
   {% endif %}
-  <div id="addform" class="{% if not add_prefill or series_preview %}hidden {% endif %}bg-white rounded-xl border border-slate-200"{% if add_prefill %} data-prefilled{% endif %}>
+  <div id="addform" {% if unit_form %}data-party-form {% endif %}class="{% if not add_prefill or series_preview %}hidden {% endif %}bg-white rounded-xl border border-slate-200"{% if add_prefill %} data-prefilled{% endif %}>
     <div class="flex items-center justify-between px-5 pt-4">
       <p class="text-sm font-semibold text-navy">Add by hand</p>
       <button type="button" data-addform-close aria-label="Close"
@@ -325,6 +325,19 @@
         </div>
       </div>
       {% endif %}
+      {% elif unit_form %}
+      <input type="date" name="booking_date" id="booking_date" aria-label="Booking date" required
+             {% if add_prefill %}value="{{ add_prefill.date }}"{% endif %}>
+      <div class="party-pair">
+        <label>Party size <span>(1–{{ party_limit }})</span>
+          <input type="hidden" name="req_label" value="Party size">
+          <input name="req_value" type="number" id="party-count" required inputmode="numeric" min="1" max="{{ party_limit }}">
+        </label>
+        <label>Start time
+          <input type="time" name="window" id="svc_time" required step="900" min="{{ open_time }}" max="{{ close_time }}">
+        </label>
+      </div>
+      <div data-party-feedback role="status" hidden></div>
       {% elif is_service %}
       {# Services diaries (Kris 2026-09-03): pick the service, then the shape its
          timing kind asks for — an exact time, a morning/afternoon, or the day.
@@ -409,8 +422,8 @@
       </div>
       {% endif %}
       <div class="sm:col-span-2">
-        <label class="block text-sm font-medium text-navy mb-1" for="summary_field">What's the job?</label>
-        <input id="summary_field" name="summary" type="text" required placeholder="Scoping call — Acme Ltd"{% if add_prefill and add_prefill.summary %} value="{{ add_prefill.summary }}"{% endif %}
+        <label class="block text-sm font-medium text-navy mb-1" for="summary_field">{{ "Booking name" if unit_form else "What's the job?" }}</label>
+        <input id="summary_field" name="summary" type="text" required placeholder="{{ 'Name' if unit_form else 'Scoping call — Acme Ltd' }}"{% if add_prefill and add_prefill.summary %} value="{{ add_prefill.summary }}"{% endif %}
                class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm">
       </div>
       <div class="sm:col-span-2">
@@ -431,7 +444,7 @@
          Nothing is enforced here: it's the owner's diary, blanks simply drop. #}
       {% if req_fields %}
       <details class="sm:col-span-2 rounded-lg border border-slate-200 bg-slate-50/60">
-        <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-semibold text-brand">+ Requirements <span class="text-slate-400 font-normal text-xs">— what the agent asks every customer</span></summary>
+        <summary class="cursor-pointer select-none px-4 py-2.5 text-sm font-semibold text-brand">{% if unit_form %}+ Other requirements{% else %}+ Requirements <span class="text-slate-400 font-normal text-xs">— what the agent asks every customer</span>{% endif %}</summary>
         <div class="px-4 pb-4 pt-1 grid sm:grid-cols-2 gap-4">
           {% for f in req_fields %}
           <div>
@@ -446,8 +459,8 @@
       </details>
       {% endif %}
       <div class="sm:col-span-2 flex items-center gap-3">
-        <button type="submit" class="rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition">Add booking</button>
-        <span class="text-xs text-slate-400">Added by you, so it goes in as confirmed.</span>
+        <button type="submit" class="{% if unit_form %}action-primary{% else %}rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition{% endif %}">Add booking</button>
+        <span class="text-xs text-slate-400">{{ 'Confirms immediately' if unit_form else 'Added by you, so it goes in as confirmed.' }}</span>
       </div>
     </form>
   </div>
@@ -706,6 +719,7 @@
         var arr = document.getElementById('arrival'), dep = document.getElementById('departure');
         if (arr && !dt) { arr.value = el.dataset.addday + 'T09:00'; }
         if (dep && !dt) { dep.value = el.dataset.addday + 'T17:00'; }
+        if (addform && addform.hasAttribute('data-party-form')) return;
         if (addform) { addform.classList.remove('hidden'); addform.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       });
     });

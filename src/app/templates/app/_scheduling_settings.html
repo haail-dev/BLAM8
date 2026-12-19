@@ -832,6 +832,28 @@
             <details class="group/row border-t border-slate-200">
       {{ sface('Party size', ('Up to ' ~ party_size.max_people ~ ' at once' if party_size.max_people else 'On') if party_size.enabled else 'Off') }}
       <div class="px-5 pb-5 pt-1 space-y-4">
+        {% if party_bands %}
+        <div class="party-update">
+          <label class="automation-toggle">Book by party size
+            <input type="checkbox" name="party_enabled" value="1" role="switch" checked>
+          </label>
+          <label class="maxline">Max people per booking
+            <input id="party_max_people" name="party_max_people" type="number" min="1" max="100000" value="{{ party_size.max_people or '' }}">
+          </label>
+          <input type="hidden" name="allocation_present" value="1">
+          <label class="automation-toggle">Allow a larger size if needed
+            <input type="checkbox" name="allow_larger" value="1" role="switch" {% if party_size.get('allow_larger', true) %}checked{% endif %}>
+          </label>
+          <p class="panel-text" data-flexible>Use the next available size if the smallest suitable size is full.</p>
+          <p class="panel-text" data-strict>If the smallest suitable size is full, offer another time instead.</p>
+          <div class="sizing">
+            {% for count, names in party_bands %}
+            <div><span>{{ count }} {{ 'person' if count == '1' else 'people' }}</span><b>{{ names }}</b></div>
+            {% endfor %}
+          </div>
+          <div data-save-row><button type="submit" class="action-primary">Save changes</button></div>
+        </div>
+        {% else %}
 <div>
           <label class="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" name="party_enabled" value="1" {{ 'checked' if party_size.enabled }} class="mt-0.5 accent-blue-600 h-4 w-4 flex-none">
@@ -845,6 +867,7 @@
             <input id="party_max_people" name="party_max_people" type="number" min="1" max="100000" value="{{ party_size.max_people or '' }}" placeholder="—" class="w-full rounded-lg border-slate-300 border px-3 py-2 text-sm">
           </div>
         </div>
+        {% endif %}
       </div>
     </details>
 

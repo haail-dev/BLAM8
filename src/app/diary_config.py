@@ -255,6 +255,8 @@ def clean_party_size(d) -> dict:
     result = {"enabled": enabled, "max_people": _int(d.get("max_people"), 1, 100000, 0) or None}
     if "unit_limits" in d:
         result["unit_limits"] = d["unit_limits"] if isinstance(d["unit_limits"], dict) else {}
+        if "allow_larger" in d:
+            result["allow_larger"] = d["allow_larger"] is True
     return result
 
 
@@ -266,7 +268,7 @@ def people_count(value):
     return None
 
 
-def party_services(cfg, size=1):
+def party_services(cfg, size=None):
     """One interchangeable catalogue, ordered by smallest fit then configured order.
 
     An empty result means no safe placement. Never infer capacity from display names.
@@ -287,8 +289,34 @@ def party_services(cfg, size=1):
         return {k: v for k, v in option.items() if k not in ("name", "resource")}
     if any(terms(o) != terms(options[0]) for o in options):
         return []
-    return sorted((o for o in options if limits[o["resource"]] >= size),
-                  key=lambda o: limits[o["resource"]])
+    # With no size the caller is checking the whole catalogue (including diary ownership).
+    ranked = sorted(options, key=lambda o: limits[o["resource"]])
+    if size is None:
+        return ranked
+    eligible = [o for o in ranked if limits[o["resource"]] >= size]
+    if eligible and not party.get("allow_larger", True):
+        smallest = limits[eligible[0]["resource"]]
+        return [o for o in eligible if limits[o["resource"]] == smallest]
+    return eligible
+
+
+def party_bands(cfg):
+    """Display the configured names. Multiple pools of one size remain interchangeable."""
+    options = party_services(cfg)
+    if not options:
+        return []
+    party = clean_party_size(cfg["party_size"])
+    grouped = {}
+    for option in options:
+        name = option["resource"]
+        grouped.setdefault(party["unit_limits"][name], []).append(name)
+    first, rows = 1, []
+    for size, names in grouped.items():
+        last = min(size, party["max_people"] or size)
+        if last >= first:
+            rows.append((str(first) if first == last else f"{first}–{last}", ", ".join(names)))
+        first = size + 1
+    return rows
 
 
 def party_size_enabled(d) -> bool:
@@ -308,7 +336,9 @@ def render_party_size_for_prompt(d) -> str:
         return (f"Ask for party size before checking times. Pass party_size for checks, offers "
                 f"and holds. One resource is allocated automatically for up to {maximum} people. "
                 "Refer larger parties or requests to combine resources to the owner. "
-                "Never split the request or promise a specific resource.")
+                "Never split the request or promise a specific resource."
+                + (" If the smallest suitable size is full, offer another time from availability. "
+                   "Never substitute a larger size." if not c.get("allow_larger", True) else ""))
     return ("Party size — every booking is for a NUMBER OF PEOPLE" + extra + ". Always capture "
             "how many people and pass it as `party_size`; capacity is counted in people, so a "
             "large party may not fit even when smaller ones would.")
