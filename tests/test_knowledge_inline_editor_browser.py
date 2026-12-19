@@ -22,6 +22,7 @@ def test_inline_edit_keeps_one_copy_and_other_review_decisions(tmp_path, width, 
     env = Environment(loader=FileSystemLoader(ROOT/'src/app/templates'), autoescape=True)
     body = env.get_template('_knowledge_review.html').render(review=view, request={}, csrf_token=lambda _: 'offline')
     controller = (ROOT/'src/app/static/knowledge_onboarding_review.js').read_text(encoding='utf-8')
+    controller += '\n' + (ROOT/'src/app/static/knowledge_guidance.js').read_text(encoding='utf-8')
     css = (ROOT/'src/app/static/tw.css').read_text(encoding='utf-8')
     script = r'''
     (async()=>{
@@ -45,6 +46,45 @@ def test_inline_edit_keeps_one_copy_and_other_review_decisions(tmp_path, width, 
     window.fetch=async()=>{requests++;throw Error('Unexpected request');};
     save.click();form.requestSubmit(save);await new Promise(r=>setTimeout(r,0));
     check(!requests && !location.hash && !tool.disabled,'incomplete Save stays on the page without a request');
+    // Hold the real guide transport open while the owner moves ahead.
+    const second=form.querySelector('[data-draft="two"]'),secondMark=second.querySelector('[data-note-reviewed]');
+    const sent=[],receipts=[],replies=[];
+    window.blam8KnowledgeReviewChanged=(data,choice)=>receipts.push(choice.label);
+    window.fetch=(url,options)=>new Promise(resolve=>{
+      check(url.endsWith('/guide'),'only checkpoint requests');
+      sent.push(JSON.parse(options.body).form);
+      replies.push(resolve);
+    });
+    const settle=()=>new Promise(r=>setTimeout(r,0));
+    async function respond(version,ok=true){
+      const resolve=replies.shift();
+      if(!resolve){failures.push('missing checkpoint');return;}
+      resolve({ok,json:async()=>({batch_id:form.dataset.knowledgeReview,focus:{kind:'note',id:'two'},
+        checkpoint:{version,reviewed:{}},patches:{},detail:'Review changed.'})});
+      await settle();
+    }
+    check(getComputedStyle(mark).touchAction==='manipulation' && mark.offsetHeight>=44,'touch target');
+    mark.click();
+    second.querySelector('summary').click();await settle();
+    secondMark.click();secondMark.click();
+    check(secondMark.textContent==='✓ Reviewed' && sent.length===1 && save.disabled,'rapid tap accepted once while busy');
+    section.querySelector('summary').click();await settle();
+    await respond('v2');
+    check(sent.length===2 && sent[1].version==='v2' && sent[1].action_two==='keep' && sent[1].action_one==='keep','next check uses confirmed version');
+    check(section.querySelector('details').open && save.disabled,'late response cannot change open note or release Save');
+    await respond('v3');
+    check(section.querySelector('details').open && !save.disabled && receipts.length===2 && sent.length===2,'manual navigation and both confirmed choices survive');
+    section.querySelector('[data-note-later]').click();
+    second.querySelector('[data-note-later]').click();
+    await respond('conflict',false);
+    check(sent.length===3 && form.elements.version.value==='v3' && receipts.length===2 && save.disabled,'no retry or receipt on rejected checkpoint');
+    mark.click();secondMark.click();
+    const original=content.value;
+    content.value+=' changed';content.dispatchEvent(new Event('input',{bubbles:true}));
+    await respond('v4');
+    check(sent.length===4 && receipts.length===2 && !form.elements.action_one.value && save.disabled,'newer edits never approved or retried');
+    content.value=original;content.dispatchEvent(new Event('input',{bubbles:true}));
+    window.fetch=async()=>{throw Error('Unexpected request');};
     decide(form.elements.action_two,'keep');
     check(save.disabled && hint.textContent.includes('last note'),'partial review stays pending');
     decide(form.elements.action_one,'keep');

@@ -15,7 +15,7 @@
     return result;
   }
   function ready() { window.dispatchEvent(new Event('blam8:onboarding-readiness')); }
-  async function ask(question, reviewForm) {
+  async function ask(question, reviewForm, pendingTaps) {
     if(reviewForm){
       if(busy || window.blam8KnowledgeImportBusy || sourceWorking())throw new Error('Please wait for the current review to finish.');
       if(!forms().includes(reviewForm))throw new Error('That review batch is no longer available.');
@@ -42,7 +42,26 @@
       try { data=await response.json(); }
       catch (_) { throw new Error('The review service returned an unreadable response. Your choices remain on the page; ask to show the current note to recover.'); }
       if(!response.ok)throw new Error(typeof data.detail==='string' ? data.detail : 'The review could not be checked. Nothing has been saved.');
-      if(form()!==f || JSON.stringify(values(f))!==signature)throw new Error('The review changed while I was checking. Your edits remain; ask to see the current note.');
+      // Only explicit manual decisions in this same batch may arrive during
+      // a manual checkpoint. Other edits and stale revisions still fail closed.
+      if(pendingTaps && pendingTaps.size && showing && data.checkpoint && data.checkpoint.version &&
+          data.batch_id===key && !Object.keys(data.patches || {}).length && !data.correction_requested){
+        var expected=Object.assign({},base);
+        pendingTaps.forEach(function(tap,id){
+          expected['action_'+id]=tap.action==='keep'?'keep':'';
+          expected['review_later_'+id]=tap.action==='later'?'1':'';
+        });
+        var current=values(f);
+        if(form()===f && Object.keys(current).length===Object.keys(expected).length &&
+            Object.keys(expected).every(function(name){return current[name]===expected[name];})){
+          // Carry the acknowledged revision forward, never the old focus or stamps.
+          f.elements.version.value=data.checkpoint.version;
+          f.dataset.contextVersion=data.checkpoint.version;
+          focus=null;
+          return {batch_id:key};
+        }
+      }
+      if((pendingTaps && pendingTaps.size) || form()!==f || JSON.stringify(values(f))!==signature)throw new Error('The review changed while I was checking. Your edits remain; ask to see the current note.');
       if(data.correction_requested) {
         // Release this read-only turn before the existing source correction tool.
         busy=false; window.blam8KnowledgeImportBusy=false; ready();
@@ -68,6 +87,8 @@
       data.guide_actions=data.actions || [];
       data.guide_save=!!data.save_ready;
       var item=data.focus || {}, noteId=item.kind==='note'||item.kind==='support'?item.id:item.note_id || item.target;
+      // The manual handler advances only if the owner is still on that note.
+      if(pendingTaps)return data;
       if(item.kind==='passage'){var sources=f.querySelector('.kr-source-coverage');if(sources)sources.open=true;}
       var workspace=window.Blam8KnowledgeReview;
       if(workspace && workspace.focusNote && noteId)workspace.focusNote(f,noteId,item.kind==='overlap'?'more':item.kind==='support'||item.kind==='passage'?'source':null);
