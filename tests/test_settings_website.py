@@ -300,3 +300,51 @@ def test_saved_library_browser(client, reader, review_store, monkeypatch, tmp_pa
         "--user-data-dir=" + str(tmp_path / "profile"), "--virtual-time-budget=1000", "--dump-dom", page.as_uri()
     ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert result.returncode == 0 and 'data-library-passed="yes"' in result.stdout, result.stderr[-900:]
+
+
+def test_owner_remit_drives_settings_even_in_the_same_industry(client, reader, review_store, monkeypatch):
+    from app import knowledge_collection, onboarding_routes, onboarding_state
+    cfg = {"industry": "Studio", "goals": "Answer enquiries"}
+    monkeypatch.setattr(db, "get_tenant_config", lambda *a, **kw: cfg)
+    monkeypatch.setattr(onboarding_routes, "require_manager", lambda ctx: None)
+    monkeypatch.setattr(onboarding_state, "save", lambda ctx, before, after: cfg.update(onboarding_state=after))
+    review_store.sources = [{"source": "Unrelated guide", "content": "Our collection dates."},
+                            {"source": "Private title", "content": "Secret", "mailbox_id": "other"}]
+
+    def plan():
+        return knowledge_collection.subject_plan(cfg, review_store.load("t1"))
+
+    def submit(**data):
+        result = client.post("/onboarding/knowledge/scope", data={"from_settings": "1", **data},
+                             follow_redirects=False)
+        assert result.status_code == 303 and result.headers["location"].startswith(PAGE)
+        return result.headers["location"]
+
+    page = client.get(PAGE).text
+    assert "Choose what BLAM8 should answer" in page and "of 8" not in page
+    assert "Private title" not in page and not plan()["items"]
+    assert "msg=" in submit(token=plan()["token"], subjects="Collection times")
+    first = plan()
+    assert "0 of 1 linked" in client.get(PAGE).text
+    assert "msg=" in submit(token=first["token"], subject=first["items"][0]["key"], source=first["notes"][0]["id"])
+    assert "1 of 1 linked" in client.get(PAGE).text
+    review_store.sources[0]["content"] = "Amended wording."
+    assert "0 of 1 linked" in client.get(PAGE).text
+    assert "err=" in submit(token=first["token"], subject=first["items"][0]["key"], source=first["notes"][0]["id"])
+    cfg.update(goals="Manage bookings", onboarding_state={})
+    page = client.get(PAGE).text
+    assert "0 of 2 linked" in page and "Collection times" not in page
+    assert "How is a booking time agreed and confirmed?" in page
+
+
+def test_partial_website_is_distinct_from_topic_links(client, reader, review_store):
+    manifest = MANIFEST + [{"url": ROOT+"next", "status": "page_limit_omitted"},
+                           {"url": ROOT+"busy", "status": "failed"}]
+    row = review_store.stage("t1", [ENTRY], origin="Website: " + ROOT, capture_manifest=manifest)
+    row["state"] = "saved"
+    row["payload"]["entries"][0]["admitted_source"] = "Arrival"
+    review_store.sources = [{"source": "Arrival", "content": ENTRY["content"]}]
+    page = client.get(PAGE).text
+    assert "1 page read in full · 1 unfinished · 1 skipped" in page
+    assert "Continue scan" in page and ROOT+"busy" in page
+    assert "Choose what BLAM8 should answer" in page

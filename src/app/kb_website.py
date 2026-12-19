@@ -239,7 +239,31 @@ def discover_links(base_url: str, html: str, context=None) -> list[str]:
     return [u for _, _, u in sorted(scored)]
 
 
-async def crawl(url: str, *, context=None) -> tuple[str, list[dict]]:
+def _remaining(page):
+    status = page.get('status')
+    return status in {'budget_omitted', 'page_limit_omitted', 'time_limit_omitted'} or (
+        status == 'read' and page.get('omitted_chars', 0) > 0)
+
+
+def scan_summary(manifest):
+    pages = manifest or []
+    complete = sum(p.get('status') == 'read' and not _remaining(p) for p in pages)
+    unfinished = [p for p in pages if _remaining(p)]
+    skipped = [p for p in pages if not _remaining(p) and p.get('status') not in ('read', 'duplicate_redirect')]
+    return {'complete': complete, 'remaining': len(unfinished), 'skipped': len(skipped),
+            'details': [{'url': p['url'], 'reason': 'Partly read' if p.get('retained_chars') else 'Queued'}
+                        for p in unfinished] + [{'url': p['url'], 'reason': {
+                            'not_html': 'Not a web page', 'empty': 'No readable text',
+                            'offsite_redirect': 'Redirected off site', 'oversized': 'Section too large to read'
+                        }.get(p.get('status'), 'Could not read')} for p in skipped]}
+
+
+def _page_key(url):
+    parsed = urlparse(url)
+    return _canonical(parsed.scheme, parsed.netloc, parsed.path)[1]
+
+
+async def crawl(url: str, *, context=None, resume=None) -> tuple[str, list[dict]]:
     """Bounded same-site exploration, reprioritised as each page exposes links.
 
     The budget counts attempts, including failures. Context changes ranking,
@@ -252,12 +276,34 @@ async def crawl(url: str, *, context=None) -> tuple[str, list[dict]]:
     pages = CrawledPages()
     pages.manifest = []
     queue, queued, visited, retained_urls = [(site, 0)], {site}, set(), set()
+    cursors = {}
+    if resume:
+        queue, queued = [], set()
+        for page in resume:
+            address = page['url']
+            parsed = urlparse(address)
+            if (parsed.scheme not in ('http', 'https') or not parsed.hostname
+                    or _host_key(parsed.hostname) != _host_key(urlparse(site).hostname)):
+                continue
+            key = _page_key(address)
+            if key in queued:
+                continue
+            queued.add(key)
+            if _remaining(page):
+                queue.append((address, page.get('depth', 1)))
+                cursors[address] = page
+            else:
+                pages.manifest.append(page)
+                if page.get('status') == 'read':
+                    retained_urls.add(key)
+    else:
+        queued = {_page_key(site)}
     scores = {}
     total = 0
     final_url = site
     deadline = time.monotonic() + CRAWL_TIMEOUT
     async with httpx.AsyncClient(timeout=FETCH_TIMEOUT, follow_redirects=False) as client:
-        while queue and len(visited) < MAX_PAGES and time.monotonic() < deadline:
+        while queue and total < TOTAL_CHARS and len(visited) < MAX_PAGES and time.monotonic() < deadline:
             u, depth = queue.pop(0)
             parsed = urlparse(u)
             key = _canonical(parsed.scheme, parsed.netloc, parsed.path)[1]
@@ -267,7 +313,7 @@ async def crawl(url: str, *, context=None) -> tuple[str, list[dict]]:
             try:
                 async with asyncio.timeout(min(FETCH_TIMEOUT, max(0, deadline-time.monotonic()))):
                     fu, body, ctype = await _fetch_raw(client, u)
-                if depth == 0:
+                if depth == 0 and not resume:
                     final_url = fu
                 if _host_key(urlparse(fu).hostname) != _host_key(urlparse(final_url).hostname):
                     pages.manifest.append({'url': u, 'status': 'offsite_redirect'})
@@ -283,37 +329,48 @@ async def crawl(url: str, *, context=None) -> tuple[str, list[dict]]:
                     pages.manifest.append({'url': u, 'status': 'duplicate_redirect'})
                     continue
                 retained_urls.add(final_key)
+                queued.add(final_key)
                 html = body.decode('utf-8', errors='replace')
                 capture = knowledge_capture.extract(html)
-                retained = knowledge_capture.bounded(capture, min(PAGE_CHARS, max(0, TOTAL_CHARS-total)))
+                limit = min(PAGE_CHARS, TOTAL_CHARS-total)
+                retained = knowledge_capture.segment(capture, limit, cursors.get(u) if u == fu else None)
+                status = 'read' if retained['text'] else 'empty'
+                if capture['text'] and not retained['text']:
+                    status = 'budget_omitted' if limit < PAGE_CHARS else 'oversized'
                 pages.manifest.append({'url': fu, 'requested_url': u, 'depth': depth,
-                    'status': 'read' if retained['text'] else 'budget_omitted' if capture['text'] else 'empty',
+                    'status': status,
                     **{k: retained[k] for k in ('available_chars','retained_chars','omitted_chars','available_hash')}})
                 if retained['text']:
                     pages.append({'url': fu, **retained})
                     total += len(retained['text'])
-                # Include second-level pages, but never perform an unbounded site walk.
-                if depth < 2:
-                    discovered = discover_links(fu, html, context)
-                    for link in discovered:
-                        if link not in queued:
-                            queued.add(link)
-                            queue.append((link, depth+1))
-                    parser = knowledge_collection.Links()
-                    parser.feed(html)
-                    for href, label in parser.items:
-                        try:
-                            parsed = urlparse(urljoin(fu, href))
-                        except ValueError:
-                            continue
-                        link = _canonical(parsed.scheme, parsed.netloc, parsed.path)[0]
-                        scores[link] = max(scores.get(link, 0), knowledge_collection.relevance(link, label, context))
-                    queue.sort(key=lambda item: -scores.get(item[0], 0))
+                # Depth does not decide relevance. Each owner request still has
+                # a fixed attempt, elapsed time and text budget.
+                discovered = discover_links(fu, html, context)
+                for link in discovered:
+                    if _page_key(link) not in queued:
+                        queued.add(_page_key(link))
+                        queue.append((link, depth+1))
+                parser = knowledge_collection.Links()
+                parser.feed(html)
+                for href, label in parser.items:
+                    try:
+                        parsed = urlparse(urljoin(fu, href))
+                    except ValueError:
+                        continue
+                    link = _canonical(parsed.scheme, parsed.netloc, parsed.path)[0]
+                    scores[link] = max(scores.get(link, 0), knowledge_collection.relevance(link, label, context))
+                queue.sort(key=lambda item: -scores.get(item[0], 0))
             except Exception:
                 if depth == 0:
                     raise
                 pages.manifest.append({'url': u, 'status': 'failed'})
-    pages.manifest += [{'url': u, 'status': 'time_limit_omitted' if time.monotonic() >= deadline else 'page_limit_omitted'} for u, _ in queue]
+    for address, depth in queue:
+        pages.manifest.append(cursors.get(address) or {
+            'url': address, 'depth': depth,
+            'status': 'time_limit_omitted' if time.monotonic() >= deadline else 'page_limit_omitted'})
+    if not pages and resume:
+        raise ValueError('No more readable text was found in this batch. Saved notes are unchanged. '
+                         'Try the remaining pages individually or start a fresh scan.')
     if not pages:
         raise ValueError('No readable source text fits the capture limits.')
     return final_url, pages
@@ -340,7 +397,7 @@ async def distill(tenant_id: str, site: str, pages: list[dict], *,
     """One LLM pass over the crawled text → proposed [{label, content}]. An
     unparseable reply is an empty proposal, never an error."""
     system = SYSTEM
-    if (context or {}).get('questions_to_answer'):
+    if (context or {}).get('questions_to_answer') and not context.get('include_other_facts'):
         system = system.replace("Check that every distinct source fact appears",
                                 "Check that every distinct source fact relevant to the requested subjects appears")
         system += (" This is a targeted onboarding import. Propose notes only for the requested subjects "
@@ -421,8 +478,11 @@ async def build(tenant_id: str, url: str, *, business_name: str | None = None,
                 industry: str | None = None, context=None, previous=None) -> dict:
     """Crawl and distill. A complete unchanged reread needs no new proposals.
     Returns {site, pages: [url, …], entries: [{label, content}, …]}."""
-    site, pages = await crawl(url, **({"context": context} if context else {}))
-    if previous and site == previous["site"]:
+    options = {"context": context} if context else {}
+    if previous and normalize_url(url) == previous["site"] and scan_summary(previous.get("manifest"))["remaining"]:
+        options["resume"] = previous["manifest"]
+    site, pages = await crawl(url, **options)
+    if previous and "resume" not in options and site == previous["site"]:
         hashes = page_hashes(getattr(pages, "manifest", []))
         if hashes and hashes == page_hashes(previous["manifest"]):
             return {"site": site, "unchanged": True}

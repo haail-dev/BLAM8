@@ -2,8 +2,27 @@
 
 ## Settings Knowledge library and repeated wording (19 December 2026)
 
-The coverage summary links to missing topics. A previously saved website
-has a direct **Check for changes** action. **Add knowledge** groups website
+Business topics come from enabled work and owner-selected subjects. Owners can
+link current company notes to them. A changed note needs a new link. An
+empty plan invites the owner to choose subjects. The optional category index
+does not grade readiness. Settings scans use the plan to prioritise links
+without excluding other subjects. Onboarding can target unanswered questions.
+
+A scan reports fully read pages, unfinished pages and skipped pages separately.
+After saving a batch, **Continue scan** resumes eligible same-site links and
+long pages, restarting a page when its text changes. A fresh scan is available
+instead. Each request retains the page, time, text and review budgets. A fully
+read page does not guarantee every fact became a saved note. Skipped pages and
+unreadable sections may need manual import. **Check for changes** rereads a
+previously saved site.
+
+Portal searches return complete selected passages including source qualifications.
+Short searches can use distinctive literal matches in a wider scoped candidate
+set. No existing note, vector or booking rule is rewritten. Guarded by
+`tests/test_knowledge_floor.py`, `tests/test_settings_website.py` and
+`tests/test_knowledge_context_capture.py`.
+
+**Add knowledge** groups website
 scans, writing or pasting a note, uploading a file and importing one page.
 Title search and the Website and Manual filters work together. Website
 requires a saved website admission for that source and mailbox. Other

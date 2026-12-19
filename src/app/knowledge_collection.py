@@ -66,7 +66,7 @@ def subject_plan(config, review):
                 if r['state'] == 'saved'
                 for n in r['payload']['entries'] if n.get('admitted_source') and n.get('mailbox_id') is None}
     for source in review.get('sources', []):
-        body = source['content'].partition('\n\nSource evidence:')[0].strip()
+        body = (source.get('content') or '').partition('\n\nSource evidence:')[0].strip()
         if source.get('mailbox_id') is not None or not body:
             continue
         name = source['source']
@@ -94,8 +94,24 @@ def subject_plan(config, review):
                 ready=bool(items) and not clarify and all(i['evidence'] for i in items))
 
 
-def context_for(config, review):
+def context_notes(notes, budget=4800):
+    """Only complete notes fit the setup preview. Search remains independent."""
+    from app.knowledge import searchable_text
+    selected = []
+    for note in notes:
+        text = searchable_text(note.get('text') or '')
+        if text and len(text) <= budget:
+            selected.append({'source': note['source'], 'text': text})
+            budget -= len(text)
+        if len(selected) == 12:
+            break
+    return selected
+
+
+def context_for(config, review, *, from_settings=False):
+    from app.knowledge import searchable_text
     facts = []
+    omitted = 0
     for label, value in [('Business brief', review.get('brief') or config.get('business_brief')),
                          ('Owner goals', config.get('goals'))]:
         if isinstance(value, str) and value.strip():
@@ -103,8 +119,11 @@ def context_for(config, review):
     for note in review.get('sources', []):
         # A business-wide capture must not import another mailbox's private facts.
         if note.get('mailbox_id') is None:
-            facts.append({'label': str(note.get('source', 'Saved note'))[:160],
-                          'content': str(note.get('content', '')).split('\n\nSource evidence:')[0][:2000]})
+            text = searchable_text(note.get('content') or '')
+            if len(text) > 2000:
+                omitted += 1
+                continue
+            facts.append({'label': str(note.get('source', 'Saved note'))[:160], 'content': text})
     questions = []
     from app.knowledge_review import topic_view
     explicit = {q.get('question') for row in review.get('reviews', [])
@@ -116,10 +135,11 @@ def context_for(config, review):
     # Explicit budgets; these hints never claim that omitted context was examined.
     plan = subject_plan(config, review)
     gaps = [i for i in plan['items'] if not i['evidence']]
-    return {'priority_subjects': [i['search'] for i in gaps],
+    return {**({'include_other_facts': True} if from_settings else {}),
+            'priority_subjects': [i['search'] for i in (plan['items'] if from_settings else gaps)],
             'questions_to_answer': {i['key']: i['question'] for i in gaps},
             'saved_context': facts[:12], 'open_questions': list(dict.fromkeys(questions))[:20],
-            'omitted_notes': max(0, len(facts)-12), 'omitted_questions': max(0, len(set(questions))-20)}
+            'omitted_notes': omitted + max(0, len(facts)-12), 'omitted_questions': max(0, len(set(questions))-20)}
 
 
 def terms(text):

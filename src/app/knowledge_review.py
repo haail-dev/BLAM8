@@ -99,7 +99,9 @@ def website_settings(context, default_url=""):
             admitted = {n["admitted_source"] for n in payload["entries"] if n.get("admitted_source")}
             if admitted & sources:
                 previous = {"site": site, "manifest": payload.get("capture_manifest") if admitted <= sources else None}
+    from app.kb_website import scan_summary
     return {"url": previous["site"] if previous else default_url or "",
+            "scan": scan_summary(previous["manifest"]) if previous and previous["manifest"] else None,
             "previous": previous, "pending": pending}
 
 
@@ -533,6 +535,9 @@ def review_view(context, row, form=None):
                 unique.append(match)
         entry['matches'] = unique
         entry['repeat'] = repeated_wording(entry)
+    if row['payload'].get('capture_manifest'):
+        from app.kb_website import scan_summary
+        result['scan'] = scan_summary(row['payload']['capture_manifest'])
     result['signatures'] = {'content': fingerprint(row['payload']['entries'], row['payload'].get('draft_revision')),
                             'evidence': fingerprint(row['payload'].get('source_units'), row['payload'].get('source_snapshot'), row['payload'].get('capture_manifest')),
                             'context': context['version']}

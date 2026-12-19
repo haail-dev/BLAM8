@@ -1,18 +1,8 @@
-"""Knowledge coverage — what the agent can answer, and what it still can't.
+"""Optional keyword index for browsing notes and legacy coverage prompts.
 
-Every e2e run seeded the same eight kinds of note before the agent could
-hold its own: the prices it must never defer, the rules it enforces, the
-process a new customer goes through, the cadence work repeats on, how
-people pay, what it refuses, where it works, and when it's open. The
-knowledge base is a pile of notes; this reads the pile back as that
-checklist, so the owner can see which kinds are covered and the assistant
-can ask for exactly the ones that aren't (Kris 2026-09-04: "get the chat
-prompting for certain infos related to their business type").
-
-Pure and cheap: a keyword read over each source's label and opening text.
-It is a coverage HINT, not a judge — a note that mentions £ counts as
-prices whether or not every price is in it. The recommend card that
-saves notes speaks the same "Label | content" as the settings cards."""
+Only owner-selected work and subjects define business topics. An index hit
+says nothing about whether a question is answerable or a rule enforced.
+"""
 from __future__ import annotations
 
 import re
@@ -100,7 +90,7 @@ def _distinct_hits(pattern: str, hay: str) -> int:
 
 
 def classify(label: str, text: str = "") -> list[str]:
-    """Which kinds one note covers, from its label and opening text.
+    """Which kinds one note covers, from its label and text.
 
     A kind is claimed by its LABEL (one match of the kind's label words) or by
     its TEXT on at least two distinct keyword hits. One stray word used to be
@@ -108,7 +98,8 @@ def classify(label: str, text: str = "") -> list[str]:
     cadence, the strip read 3 of 8, and the interview stopped without ever
     asking about either (run #9, 2026-09-05)."""
     label = label or ""
-    body = (text or "")[:800]
+    from app.knowledge import searchable_text
+    body = searchable_text(text or "")
     out = []
     for k in KINDS:
         if re.search(LABEL_WORDS[k["key"]], label, re.IGNORECASE) \
@@ -163,19 +154,29 @@ def ask_text(missing: list[dict], business_words: str = "", website: bool = Fals
 def prompt_block(cov: dict) -> str:
     """The line for the assistant prompts: what's covered, what isn't, and how
     to write a note. Empty coverage still says what to collect."""
-    lines = ["Knowledge coverage (the kinds of fact the agent needs; write notes ONLY from what "
-             "the customer says — never invent a price, a rule or an hour):"]
-    for k in KINDS:
-        have = cov["by_kind"].get(k["key"]) or []
-        lines.append(f"- {k['label']} — {k['why']}: "
-                     + ("covered (" + ", ".join(have[:3]) + ")" if have else "NOT YET — ask: " + k["ask"]))
-    saved = sorted({lbl for labels in cov["by_kind"].values() for lbl in labels},
-                   key=str.lower)
+    if "plan" in cov:
+        plan = cov["plan"]
+        lines = ["Knowledge coverage follows the work and questions chosen by the owner. "
+                 "A note link is not a verified answer. Never invent a requirement or fact."]
+        if plan["clarify"]:
+            lines.append("Ask what questions the owner wants answered. Do not use an industry checklist.")
+        for item in plan["items"]:
+            lines.append(f"- {item['question']} — {item['evidence'] or 'no linked note yet'}")
+        lines.append("Pending drafts are not saved facts. Ask only about the owner's chosen subjects.")
+        saved = [n["label"] for n in plan["notes"]]
+    else:
+        lines = ["Knowledge coverage (optional note categories, never invent a price, a rule or an hour):"]
+        for k in KINDS:
+            have = cov["by_kind"].get(k["key"]) or []
+            lines.append(f"- {k['label']} — {k['why']}: "
+                         + ("covered (" + ", ".join(have[:3]) + ")" if have else "NOT YET — ask: " + k["ask"]))
+        saved = sorted({lbl for labels in cov["by_kind"].values() for lbl in labels},
+                       key=str.lower)
     if saved:
         lines.append("Notes ALREADY SAVED (never propose these again — a saved note only "
                      "reappears when the customer asks to change it, and then as ONE note "
                      "under the same label): " + "; ".join(saved[:40]))
-    if cov.get("review_topics"):
+    if "plan" not in cov and cov.get("review_topics"):
         lines.append("Review status: keyword coverage above is only saved-note presence, not proof that every detail is answered. Pending drafts are NOT saved facts.")
         for topic in cov["review_topics"]:
             pending = ", ".join(n["label"] for n in topic["pending"][:5])

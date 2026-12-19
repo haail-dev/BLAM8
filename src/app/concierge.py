@@ -1189,13 +1189,18 @@ def _customer_block(tenant: dict | None) -> str:
                          "facts to quote (Knowledge page)")
     texts = setup.get("knowledge_texts")
     if texts:
-        lines.append("Their knowledge notes, in their words (the source for THEIR terms, "
+        lines.append("Their knowledge notes, in their words (selected notes only, check any missing details). Use these for THEIR terms, "
                      "deposits, prices and rules when you recommend a setting — quote the "
-                     "number they wrote, never a generic one):\n"
+                     "number they wrote, never a generic one:\n"
                      + "\n".join(f"    · {t['source']}: {' '.join(str(t.get('text') or '').split())}"
                                  for t in texts if t.get("source")))
     kcov = setup.get("knowledge_coverage")
-    if kcov:
+    if kcov and "subjects" in kcov:
+        lines.append("Owner's Knowledge topics (intent only, never assume any are answered): "
+                     + ", ".join(kcov["subjects"]))
+        if kcov.get("clarify"):
+            lines.append("When discussing Knowledge scope, ask what questions the owner wants answered.")
+    elif kcov:
         lines.append("Knowledge coverage: " + kcov.get("score", "") + " kinds covered"
                      + (" — NOT YET: " + ", ".join(kcov.get("missing") or [])
                         + ". When they want to fill these, interview them (three short questions a "
