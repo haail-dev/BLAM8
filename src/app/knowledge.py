@@ -142,7 +142,9 @@ async def fetch_url(url: str) -> str:
         else:
             raise ValueError("Too many redirects.")
         r.raise_for_status()
-        content = r.content[:MAX_UPLOAD_BYTES]
+        if len(r.content) > MAX_UPLOAD_BYTES:
+            raise ValueError("Page exceeds 5 MB. Nothing was imported. Supply a smaller source.")
+        content = r.content
     ctype = r.headers.get("content-type", "").lower()
     if "text/html" in ctype:
         return _html_to_text(content.decode("utf-8", errors="replace"))
@@ -189,7 +191,9 @@ def chunk_text(text: str, size: int = 1500, overlap: int = 200) -> list[str]:
             buf = f"{buf}\n\n{para}" if buf else para
     if buf:
         chunks.append(buf)
-    return chunks[:MAX_CHUNKS_PER_SOURCE]
+    if len(chunks) > MAX_CHUNKS_PER_SOURCE:
+        raise ValueError("This source is too long to import in full. Split it into smaller files.")
+    return chunks
 
 
 EDITABLE_MAX_CHUNKS = 6   # beyond this it is an imported document, not a note
@@ -232,6 +236,8 @@ async def ingest(tenant_id: str, source: str, text: str, client=None,
     if not chunks:
         raise ValueError("No readable text found to import.")
     vectors, embed_tokens = await embeddings.embed_documents(chunks)
+    if len(vectors) != len(chunks):
+        raise ValueError("Some passages could not be indexed. Nothing was saved.")
     usage.record_voyage(tenant_id, settings.voyage_model, embed_tokens, operation="embed_ingest")
     rows = [
         {"tenant_id": tenant_id, "source": source, "content": ch,
@@ -314,7 +320,9 @@ async def _retrieve_private(tenant_id: str, query: str, k: int | None = None,
             vec, embed_tokens = await embeddings.embed_query(query[:_MAX_QUERY_CHARS])
             usage.record_voyage(tenant_id, settings.voyage_model, embed_tokens, operation="embed_query")
             k_top = k or settings.knowledge_match_count
-            limit = max(k_top, WHOLE_KB_MAX_CHUNKS) if whole_if_small else k_top
+            # Search a wider, still tenant/mailbox-scoped pool than the number
+            # of passages we can return. Do not inflate the small-library test.
+            limit = max(k_top, WHOLE_KB_MAX_CHUNKS if whole_if_small else 48)
             rows_all = db.match_knowledge_chunks(
                 tenant_id, _vec_literal(vec), limit + len(retired), mailbox_id=mailbox_id,
             ) or []
@@ -328,7 +336,9 @@ async def _retrieve_private(tenant_id: str, query: str, k: int | None = None,
             # matches" is now a sentence retrieval can honestly say.
             floor = settings.knowledge_min_similarity
             kept = [r for r in rows if (r.get("similarity") or 0) >= floor]
-            out = kept or _keyword_rescue(query, rows)
+            out = kept or _keyword_rescue(query, rows_all)[:k_top]
+            if len(out) < k_top and len(query) <= 300:
+                out += [r for r in _literal_matches(query, rows_all) if r not in out][:k_top-len(out)]
             if (whole_if_small and len(rows_all) < WHOLE_KB_MAX_CHUNKS
                     and sum(len(r.get("content") or "") for r in rows_all) <= WHOLE_KB_MAX_CHARS):
                 have = {id(r) for r in out}
@@ -354,6 +364,46 @@ def _stems(text: str) -> list[str]:
     return sorted({w[:4] for w in words if len(w) >= 3 and w not in _STOP})
 
 
+def searchable_text(text: str) -> str:
+    """Index the actual wording, not repeated URL lists. Keep originals for evidence."""
+    # Remove only a generated trailing list of URL citations.
+    body, marker, tail = text.rpartition("\n\nSource evidence:\n")
+    if not (marker and body and tail and all(line.startswith(("- https://", "- http://"))
+                                              for line in tail.splitlines())):
+        body = text
+    return re.sub(r"^Source qualification \(https?://[^\n]+?\): ", "", body, flags=re.M)
+
+
+def _literal_matches(query, rows):
+    """Recover precise terms obscured by repeated qualifiers in older vectors.
+
+    Only use whole words in the actual facts. A single match must be
+    distinctive within a meaningful candidate set, not a common shared term.
+    """
+    def words(text):
+        return {w for w in re.findall(r"[^\W\d_]+", text.casefold())
+                if len(w) >= 4 and w not in _STOP}
+    wanted = words(query) - {"have", "need", "would", "could", "should", "will", "when",
+                             "where", "they", "their", "about", "from", "there", "include"}
+    if not wanted:
+        return []
+    hits = []
+    for row in rows:
+        body = searchable_text(row.get("content") or "")
+        # Repeated disclaimers must not outrank the actual subject.
+        if (row.get("content") or "").startswith("Source qualification (") and "\n\n" in body:
+            body = body.split("\n\n", 1)[1]
+        hits.append(wanted & words((row.get("source") or "") + " " + body))
+    counts = {word: sum(word in match for match in hits) for word in wanted}
+    def score(match):
+        rare = [word for word in match if counts[word] == 1]
+        if len(match) >= 2 or (len(rows) >= 8 and any(len(w) >= 7 for w in rare)):
+            return sum(1 / counts[w] for w in sorted(match))
+        return 0
+    ranked = sorted(zip(rows, hits), key=lambda pair: -score(pair[1]))
+    return [row for row, match in ranked if score(match)]
+
+
 def _keyword_rescue(query: str, rows: list[dict]) -> list[dict]:
     """When the floor leaves nothing, keep a nearest-neighbour row whose source
     or content literally carries EVERY content word of the query. Live
@@ -370,7 +420,7 @@ def _keyword_rescue(query: str, rows: list[dict]) -> list[dict]:
         return []
     out = []
     for r in rows:
-        hay = f"{r.get('source') or ''} {r.get('content') or ''}".lower()
+        hay = f"{r.get('source') or ''} {searchable_text(r.get('content') or '')}".lower()
         if all(st in hay for st in stems):
             out.append(r)
     return out

@@ -1,6 +1,6 @@
 <section id="knowledge-review-coverage" class="mb-4 rounded-xl border border-slate-200 bg-white p-4" aria-live="polite">
-  <details class="text-sm"><summary class="cursor-pointer font-semibold text-navy">Explore what your agent knows <span class="float-right ml-2 whitespace-nowrap text-xs font-normal text-slate-500">{{ review_coverage.saved_count }} of {{ review_coverage.topics|length }} topics</span></summary>
-  <p class="mt-2 text-xs text-slate-500" data-saved-coverage>Notes are grouped by topic below; a note can cover more than one topic. Missing facts remain unknown. Pending drafts are not available to the agent.</p>
+  <details class="text-sm"><summary class="cursor-pointer font-semibold text-navy">Browse notes by category <span class="float-right ml-2 whitespace-nowrap text-xs font-normal text-slate-500">Optional index</span></summary>
+  <p class="mt-2 text-xs text-slate-500" data-saved-coverage>These categories help you find notes. They are optional and don’t measure readiness. Missing facts remain unknown. Pending drafts are not available to the agent.</p>
   {% for t in review_coverage.topics %}
   <details class="mt-2 border-t border-slate-100 pt-2" data-topic="{{ t.key }}">
     <summary class="cursor-pointer text-sm font-medium text-navy">{{ t.label }} · {{ t.state | replace('_',' ') }}{% if t.saved %} · {{ t.saved|length }} saved{% endif %}{% if t.pending %} · {{ t.pending|length }} pending{% endif %}</summary>

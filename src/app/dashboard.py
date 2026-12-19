@@ -9055,29 +9055,27 @@ def knowledge_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)
         # wrote, so it stays Remove + re-import. The text itself is fetched only
         # when they open the editor — the list never carries the whole base.
         s["editable"] = s.get("chunks", 0) <= kb.EDITABLE_MAX_CHUNKS
-    # Knowledge via chat (Kris 2026-09-04): the coverage strip and the ask —
-    # best-effort, the page never waits on them.
-    from app import knowledge_coverage
-    config = {}
+    from app import knowledge_collection
+    plan = None
     try:
-        cov = knowledge_coverage.coverage(db.knowledge_source_texts(ctx.tenant_id, client=ctx.client))
-        config = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
-        brief = (config.get("business_brief") or "")[:120]
+        config = db.get_tenant_config(ctx.tenant_id, client=ctx.client)
     except Exception:
-        cov, brief = knowledge_coverage.coverage([]), ""
+        config = None
     website = None
     if kb.is_configured() and not ctx.viewing_as and people.can_do(_me(ctx), "settings", "change"):
         from app import knowledge_review
         try:
             review_context = knowledge_review.load(ctx.tenant_id)
-            website = knowledge_review.website_settings(review_context, config.get("website"))
+            website = knowledge_review.website_settings(review_context, (config or {}).get("website"))
+            if config is not None:
+                plan = knowledge_collection.subject_plan(config, review_context)
             knowledge_review.library_sources(sources, review_context)
         except HTTPException:
             # A review outage must leave the other source controls usable.
             website = {"unavailable": True}
     return templates.TemplateResponse(request, "app/knowledge.html", _ctx(
         "knowledge", ctx, sources=sources, knowledge_versions=knowledge_versions, configured=kb.is_configured(), website=website,
-        coverage=cov, ask_text=knowledge_coverage.ask_text(cov["missing"], brief),
+        subject_plan=plan,
         msg=request.query_params.get("msg"), err=request.query_params.get("err"),
         prefill=request.query_params.get("prefill"),
         # Knowledge hold (Kris 2026-08-31): the gap card's Add-to-Knowledge link

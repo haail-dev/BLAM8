@@ -189,16 +189,13 @@ def _tenant_context(ctx: TenantCtx) -> dict | None:
         except Exception:
             sources = None
         try:
-            from app import knowledge_coverage
-            _texts = db.knowledge_source_texts(ctx.tenant_id, client=ctx.client)
-            _cov = knowledge_coverage.coverage(_texts)
-            kcov = {"score": _cov["score"], "missing": [k["label"] for k in _cov["missing"]]}
-            # The notes' own words, not just their titles: asked what payment
-            # terms to recommend, the assistant said "your notes mention payment
-            # but I can't see the exact terms" (run #9, 2026-09-06) — the owner
-            # had written "within 7 days" and a 50% deposit rule that morning.
-            knowledge_texts = [{"source": t["source"], "text": (t.get("text") or "")[:400]}
-                               for t in _texts[:12]]
+            from app import knowledge_collection
+            # Keep the normal, signed-in company scope. No access to draft
+            # reviews is needed to describe the owner's intended subjects.
+            plan = knowledge_collection.subject_plan(tcfg, {})
+            kcov = {"subjects": [i["question"] for i in plan["items"]], "clarify": plan["clarify"]}
+            knowledge_texts = knowledge_collection.context_notes(
+                db.knowledge_source_texts(ctx.tenant_id, client=ctx.client))
         except Exception:
             kcov = None
             knowledge_texts = None
@@ -601,11 +598,10 @@ async def onboard(body: OnboardRequest, ctx: TenantCtx = Depends(require_tenant)
     journey = onboarding_journey.describe(body.step, connected=connected, saved=saved, guide=guide)
     coverage = None
     if body.step == "knowledge":
-        from app import knowledge_coverage, knowledge_review
+        from app import knowledge_collection, knowledge_review
         try:
             review_context = knowledge_review.load(ctx.tenant_id)
-            coverage = knowledge_coverage.coverage([{"source":s["source"],"text":s["content"]} for s in review_context["sources"] if s.get("mailbox_id") is None])
-            coverage["review_topics"] = knowledge_review.topic_view(review_context)["topics"]
+            coverage = {"plan": knowledge_collection.subject_plan(cfg, review_context)}
             if any(r["state"]=="pending" for r in review_context["reviews"]) or re.search(
                     r"\b(correct|rewrite|replacement|existing (notes|cards)|review.only|source.faithful)\b",question,re.I):
                 grounded=knowledge_review.grounded_reply(review_context)

@@ -65,3 +65,35 @@ def test_the_floor_is_calibrated_conservatively():
     # 0.45 splits the live data: relevant hits ran 0.46-0.78, booking noise
     # topped out at 0.45. Raising it risks starving drafts of real facts.
     assert settings.knowledge_min_similarity == 0.45
+
+
+def test_late_answer_survives_repeated_attribution_and_portal_search(monkeypatch):
+    from types import SimpleNamespace
+    from app import portal_data
+    prefix = ('Source qualification (https://example.test/' + 'x'*810 + '): Subject to confirmation.\n\n')
+    text = prefix + 'Return the calibration form at least 72 hours ahead.\n\nSource evidence:\n- https://example.test/prices'
+    decoy = prefix + 'Different information.'
+    rows = [dict(source=f'Other {i}', content=decoy, similarity=.2) for i in range(12)]
+    rows.append(dict(source='Forms', content=text, similarity=.19))
+    _wire(monkeypatch, rows)
+    scopes = []
+
+    def match(tenant, vec, limit, mailbox_id):
+        scopes.append((tenant, mailbox_id))
+        return rows[:limit]
+
+    monkeypatch.setattr(knowledge.db, 'match_knowledge_chunks', match)
+    monkeypatch.setattr(portal_data, '_trace', lambda *a, **kw: None)
+    results = asyncio.run(portal_data._search_knowledge_base(SimpleNamespace(tenant_id='t1'),
+                                                            {'query': 'calibration notice needed'}))
+    assert results['entries'] == [{'source': 'Forms', 'content': text}]
+    assert knowledge.searchable_text(text) == 'Subject to confirmation.\n\nReturn the calibration form at least 72 hours ahead.'
+    assert not asyncio.run(knowledge.retrieve('t1', 'prices', mailbox_id='box1'))
+    assert scopes == [('t1', None), ('t1', 'box1')]
+
+
+def test_too_many_chunks_fail_before_embedding(monkeypatch):
+    import pytest
+    monkeypatch.setattr(knowledge, 'MAX_CHUNKS_PER_SOURCE', 1)
+    with pytest.raises(ValueError, match='Split'):
+        asyncio.run(knowledge.ingest('t1', 'A', 'word ' * 700))

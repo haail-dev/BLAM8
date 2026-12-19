@@ -129,7 +129,7 @@ def test_30_a_cleaning_company_gets_the_domestic_rounds_recipe_not_a_plumbers():
 def test_24b_the_help_agent_reads_the_owners_notes_not_just_their_titles():
     """Live after the P3 batch: asked for payment terms, the assistant said "your
     notes mention payment but I can't see the exact terms" — it had only the
-    source names. The customer block now carries each note's opening text."""
+    source names. The customer block carries complete selected notes."""
     block = concierge._customer_block({"name": "B", "setup": {
         "knowledge_texts": [{"source": "Payment", "text": "Monthly invoice on the 1st.\nPay within 7 days. "
                                                           "Deep cleans over 150 take a 50% deposit."}]}})
@@ -137,4 +137,8 @@ def test_24b_the_help_agent_reads_the_owners_notes_not_just_their_titles():
     assert "· Payment: Monthly invoice on the 1st. Pay within 7 days. Deep cleans over 150 take a 50% deposit." in block
     assert "quote the number they wrote" in block
     src = (ROOT / "src/app" / "concierge_routes.py").read_text(encoding="utf-8")
-    assert '"knowledge_texts": knowledge_texts,' in src and '[:400]' in src
+    assert '"knowledge_texts": knowledge_texts,' in src and 'knowledge_collection.context_notes(' in src
+    from app.knowledge_collection import context_notes
+    note = {"source": "Conditions", "text": "x" * 950 + " Apply only after approval."}
+    assert context_notes([note]) == [note]
+    assert context_notes([note], budget=400) == []

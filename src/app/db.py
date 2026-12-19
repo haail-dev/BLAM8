@@ -11783,16 +11783,18 @@ def notification_exists_today(tenant_id: str, kind: str, *, tag: str,
 
 
 def knowledge_source_texts(tenant_id: str, client: Client | None = None) -> list[dict]:
-    """[{source, text}] — the FIRST chunk of every company-wide source, for the
-    coverage read (src/app/knowledge_coverage.py). Best-effort: [] on failure."""
+    """Whole company notes for bounded setup hints. Never expose part of a note."""
     try:
         res = ((client or db()).table("knowledge_chunks").select("source,content,created_at")
                .eq("tenant_id", tenant_id).is_("mailbox_id", "null")
-               .order("created_at").limit(400).execute())
-        seen: dict[str, str] = {}
-        for r in res.data or []:
-            seen.setdefault(r["source"], (r.get("content") or "")[:800])
-        return [{"source": k, "text": v} for k, v in seen.items()]
+               .order("source").order("created_at").order("source_chunk_index").order("id").limit(401).execute())
+        rows = res.data or []
+        partial = rows[400]["source"] if len(rows) > 400 else None
+        seen = {}
+        for r in rows[:400]:
+            if r["source"] != partial:
+                seen.setdefault(r["source"], []).append(r.get("content") or "")
+        return [{"source": k, "text": "\n\n".join(v)} for k, v in seen.items()]
     except Exception:
         return []
 

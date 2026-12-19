@@ -50,25 +50,56 @@
   </div>
   {% endif %}
 
-  {% if coverage %}
-  <details class="card">
+  {% if subject_plan %}
+  {% set topics = subject_plan['items'] %}
+  {% set linked = topics|selectattr('evidence')|list %}
+  {% macro scope_fields() %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <input type="hidden" name="token" value="{{ subject_plan.token }}">
+    <input type="hidden" name="from_settings" value="1">
+  {% endmacro %}
+  <details class="card" id="business-topics">
     <summary>
-      <h2>What BLAM8 can answer</h2>
+      <h2>Your business topics</h2>
+      {% if topics %}
       <span class="meter" aria-hidden="true">
-        {% for k in coverage.covered %}<i class="covered"></i>{% endfor %}
-        {% for k in coverage.missing %}<i></i>{% endfor %}
+        {% for item in linked %}<i class="covered"></i>{% endfor %}
+        {% for item in topics if not item.evidence %}<i></i>{% endfor %}
       </span>
-      <span class="side"><span class="mut">{{ coverage.score }} topics covered</span>
-        <span class="link">{% if coverage.missing %}Review {{ coverage.missing|length }} gap{{ 's' if coverage.missing|length != 1 }}{% else %}View topics{% endif %} {{ icon('arrow') }}</span>
+      {% endif %}
+      <span class="side"><span class="mut">{% if topics %}{{ linked|length }} of {{ topics|length }} linked to notes{% else %}Choose what BLAM8 should answer{% endif %}</span>
+        <span class="link">Manage topics {{ icon('arrow') }}</span>
       </span>
     </summary>
-    <div class="space-y-2 mt-3">
-      {% if coverage.missing %}
-        <p>BLAM8 will ask for help with these topics.</p>
-        {% for k in coverage.missing %}<p class="mut">{{ k.label }}</p>{% endfor %}
-        {% if ask_text %}<button type="button" class="link" data-concierge-ask="{{ ask_text }}">Ask me about the gaps {{ icon('arrow') }}</button>{% endif %}
-      {% endif %}
-      {% if coverage.covered %}<h3>Covered</h3>{% for k in coverage.covered %}<p class="mut">{{ k.label }}</p>{% endfor %}{% endif %}
+    <div class="space-y-3 mt-3">
+      <p class="mut">These come from your setup and the questions you choose. A link shows which note supports a topic. It doesn’t verify an answer.</p>
+      {% for item in topics %}
+      <div class="break-words">
+        <h3>{{ item.question }}</h3>
+        {% if item.evidence %}<p class="mut">Linked to {{ item.evidence }}</p>{% else %}<p class="mut">No note linked yet</p>{% endif %}
+        {% if subject_plan.notes %}
+        <details><summary class="link">{{ 'Change link' if item.evidence else 'Link a saved note' }}</summary>
+          <form method="post" action="/onboarding/knowledge/scope" class="space-y-2">
+            {{ scope_fields() }}
+            <input type="hidden" name="subject" value="{{ item.key }}">
+            <select required name="source" aria-label="Note for {{ item.question }}" class="w-full text-base">
+              <option value="">Choose a business note</option>
+              {% for note in subject_plan.notes %}<option value="{{ note.id }}">{{ note.label }}</option>{% endfor %}
+            </select>
+            <button class="link" type="submit">Save link</button>
+          </form>
+        </details>
+        {% endif %}
+      </div>
+      {% endfor %}
+      <details {% if subject_plan.clarify %}open{% endif %}><summary class="link">What else should BLAM8 answer?</summary>
+        <form method="post" action="/onboarding/knowledge/scope" class="space-y-2">
+          {{ scope_fields() }}
+          <label for="owner-topics">Your own topics, one per line</label>
+          <textarea name="subjects" id="owner-topics" rows="3" class="w-full text-base">{{ subject_plan.subjects|join('\n') }}</textarea>
+          <button class="link" type="submit">Save topics</button>
+        </form>
+      </details>
     </div>
   </details>
   {% endif %}
@@ -107,19 +138,23 @@
       </div>
     </div>
     {% endif %}
+    {% with scan=website.scan %}{% include '_knowledge_scan.html' %}{% endwith %}
     <div data-site-fields>
       <h2 class="text-base font-semibold text-navy">Read your website</h2>
       <p class="mt-1 text-sm text-slate-500">BLAM8 reads linked pages and suggests notes. You choose what to save.{% if enterprise and boxes %} Approved notes apply to every mailbox.{% endif %}</p>
     </div>
     <form method="post" action="/app/knowledge/website" class="space-y-3" data-website-reader>
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      {% if website.scan and website.scan.remaining %}
+        <label class="mut"><input type="checkbox" name="restart" value="1"> Start again from the first page</label>
+      {% endif %}
       <div data-site-fields><label class="block text-sm font-medium text-navy" for="website-address">Website address</label>
       <input id="website-address" name="url" inputmode="url" autocomplete="url" required maxlength="2048"
              class="w-full rounded-lg border border-slate-300 bg-white text-navy p-3 text-base"
              placeholder="www.example.com" value="{{ website.url }}" data-previous="{{ website.previous.site if website.previous else '' }}"></div>
       <button type="submit" data-busy class="w-full rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white">
         {{ icon("refresh") }}<span data-scan-spinner aria-hidden="true" hidden></span>
-        <span data-scan-label>{{ 'Check for changes' if website.previous else 'Read my website' }}</span>
+        <span data-scan-label>{{ 'Continue scan' if website.scan and website.scan.remaining else 'Check for changes' if website.previous else 'Read my website' }}</span>
       </button>
       <p role="status" aria-live="polite" hidden class="text-sm text-slate-500"></p>
     </form>
@@ -291,10 +326,13 @@
       var progress = reader.querySelector("[role=status]");
       var checking = false;
 
+      var originalLabel = label.textContent;
+      var restart = reader.querySelector("[name=restart]");
+      if (restart) restart.addEventListener("change", idleLabel);
       function idleLabel() {
         if (checking) return;
         label.textContent = address.dataset.previous && address.value.trim() === address.dataset.previous
-          ? "Check for changes" : "Read my website";
+          ? (restart && restart.checked ? "Start fresh scan" : originalLabel) : "Read my website";
       }
       function checkDrafts(message) {
         checking = true;

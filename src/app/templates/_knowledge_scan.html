@@ -1,0 +1,10 @@
+{% if scan %}
+<div class="mt-2 text-sm break-words" data-scan-summary>
+  <p>{{ scan.complete }} page{{ 's' if scan.complete != 1 }} read in full · {{ scan.remaining }} unfinished · {{ scan.skipped }} skipped</p>
+  {% if scan.details %}
+  <details><summary class="cursor-pointer">See what’s left</summary>
+    {% for page in scan.details %}<p>{{ page.reason }} · {{ page.url }}</p>{% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% endif %}

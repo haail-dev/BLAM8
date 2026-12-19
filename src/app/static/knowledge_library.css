@@ -75,3 +75,15 @@
   .km .headrow h2{font-size:17px}
   .km .tap{padding:0 10px;font-size:13px}
 }
+
+.km #business-topics details > summary,.km [data-scan-summary] summary{display:flex;align-items:center;min-height:44px;touch-action:manipulation;color:var(--blue)}
+.km #business-topics details > summary::after,.km [data-scan-summary] summary::after{content:"+";margin-left:auto}
+.km #business-topics details[open] > summary::after,.km [data-scan-summary] details[open] summary::after{content:"−"}
+.km #business-topics .break-words{padding-top:10px;border-top:1px solid var(--line)}
+.km #business-topics .link{width:100%}
+.km #business-topics :is(select,textarea){background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:10px;min-height:44px}
+.km #business-topics button.link{justify-content:center;background:#2151da;color:white;border-radius:9px}
+.km .compact:has([data-scan-summary]){display:block}
+.km [data-scan-summary]{color:var(--mut);font-size:13px}
+.km .compact:has([data-scan-summary]) form{border-top:1px solid var(--line);margin-top:6px;padding-left:0}
+.km label:has([name=restart]){display:flex;align-items:center;gap:8px;min-height:44px}

@@ -808,26 +808,31 @@ async def knowledge_scope(request: Request, token: str = Form(..., max_length=12
     cfg = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
     before = onboarding_contract.read_state(cfg.get('onboarding_state'))
     plan = knowledge_collection.subject_plan(cfg, knowledge_review.load(ctx.tenant_id))
+    form = await request.form()
+    redirect = _kb_redirect
+    if form.get('from_settings') == '1':
+        from app.dashboard import _kb_redirect as redirect
     if token != plan['token']:
-        return _kb_redirect(err='Setup changed. Review the current subjects before applying your choice.')
+        return redirect(err='Setup changed. Review the current subjects before applying your choice.')
     after = deepcopy(before)
     scope = after.setdefault('knowledge_scope', {})
-    form = await request.form()
     if form.get('use_setup_subjects') == '1' and plan['items'] and plan['clarify']:
         scope['use_setup_subjects'] = True
     elif 'subjects' in form:
         subjects = list(dict.fromkeys(s.strip() for s in str(form['subjects']).splitlines() if s.strip()))
         if len(subjects) > 20 or any(len(s) > 200 for s in subjects):
-            return _kb_redirect(err='Use up to 20 subjects, each within 200 characters.')
+            return redirect(err='Use up to 20 subjects, each within 200 characters.')
         scope['subjects'] = subjects
         scope.pop('use_setup_subjects', None)
     else:
         key, source = form.get('subject'), form.get('source')
         if key not in {i['key'] for i in plan['items']} or source not in {n['id'] for n in plan['notes']}:
-            return _kb_redirect(err='Choose a current subject and a saved business note.')
+            return redirect(err='Choose a current subject and a saved business note.')
         scope.setdefault('evidence', {})[key] = source
     onboarding_state.save(ctx, before, after)
-    return _kb_redirect()
+    if form.get('from_settings') == '1':
+        return redirect(msg="Business topics updated. Saved notes are unchanged.")
+    return redirect()
 
 
 @router.post("/knowledge/setup-note", dependencies=[Depends(require_csrf)])
@@ -1142,10 +1147,11 @@ async def read_website(request, url, ctx, *, from_settings):
         state = knowledge_review.website_settings(context)
         if state["pending"]:
             return RedirectResponse("/app/knowledge#website-reader", status_code=303)
-        previous = state["previous"]
+        if (await request.form()).get("restart") != "1":
+            previous = state["previous"]
     t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
     collection_context = knowledge_collection.context_for(
-        db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}, context)
+        db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}, context, from_settings=from_settings)
     try:
         result = await kb_website.build(ctx.tenant_id, url,
                                         business_name=t.get("name"), industry=t.get("industry"), context=collection_context,

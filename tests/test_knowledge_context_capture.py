@@ -186,3 +186,68 @@ def test_comparison_sources_rank_quoted_support_and_keep_full_audit_collapsed():
     template=Path('src/app/templates/_knowledge_review.html').read_text(encoding='utf-8')
     assert 'm.source_labels[:2]' in template and 'm.source_labels[2:]' in template
     assert '<summary class="cursor-pointer text-brand">All ' in template
+
+
+def test_manual_continuation_preserves_late_facts_and_same_site(monkeypatch):
+    calls = []
+    root = 'https://example.test/'
+    source = {root: '<p>First.</p><a href="/b">B</a>',
+              root+'b': '<p>Second.</p><a href="/c">C</a>',
+              root+'c': '<p>Third.</p><a href="/d">D</a>',
+              root+'d': '<p>Fourth.</p><p>Fifth.</p><p>Final fact.</p>'}
+
+    async def fetch(client, url):
+        calls.append(url)
+        return url, source[url].encode(), 'text/html'
+
+    async def distill(tenant, site, pages, **kwargs):
+        return [{'label': 'Evidence', 'content': p['text']} for p in pages]
+
+    monkeypatch.setattr(web, '_fetch_raw', fetch)
+    monkeypatch.setattr(web, 'distill', distill)
+    monkeypatch.setattr(web, 'MAX_PAGES', 2)
+    monkeypatch.setattr(web, 'PAGE_CHARS', 15)
+    first = asyncio.run(web.build('test', root))
+    manifest = first['capture_manifest']
+    assert web.scan_summary(manifest)['remaining'] == 1
+    manifest.append({'url': 'https://other.test/untrusted', 'status': 'page_limit_omitted'})
+    second = asyncio.run(web.build('test', root, previous={'site': root, 'manifest': manifest}))
+    manifest = second['capture_manifest']
+    assert 'Fourth.' in str(second['entries']) and 'Final fact.' not in str(second['entries'])
+    assert web.scan_summary(manifest)['remaining'] == 1
+    third = asyncio.run(web.build('test', root, previous={'site': root, 'manifest': manifest}))
+    assert third['entries'][0]['content'] == 'Final fact.'
+    assert web.scan_summary(third['capture_manifest']) == dict(complete=4, remaining=0, skipped=0, details=[])
+    assert calls == [root, root+'b', root+'c', root+'d', root+'d']
+
+
+def test_segment_restarts_changed_pages_and_never_cuts_a_decimal():
+    from app.knowledge_capture import extract, segment
+    page = extract('<p>First. Fee 12.50. Last.</p>')
+    first = segment(page, len('First. Fee 12.'))
+    assert first['text'] == 'First.'
+    more = segment(page, 14, first)
+    assert more['text'] == 'Fee 12.50.'
+    assert all(more['text'][b['start']:b['end']] == b['text'] for b in more['blocks'])
+    updated = segment(extract('<p>Changed. Fee 12.50. Last.</p>'), 14, first)
+    assert updated['text'] == 'Changed.'
+
+
+def test_settings_preserves_owner_priorities_even_when_already_linked():
+    from app.knowledge_review import fingerprint
+    question = 'Firing schedule'
+    facts = {'sources': [{'source': 'Dates', 'content': 'Monthly.'}], 'reviews': [], 'brief': ''}
+    scope = {'subjects': [question], 'evidence': {fingerprint(question.casefold()): fingerprint('Dates', 'Monthly.')}}
+    config = {'onboarding_state': {'knowledge_scope': scope}}
+    hints = collection.context_for(config, facts, from_settings=True)
+    assert hints['priority_subjects'] == [question] and hints['include_other_facts']
+    assert collection.context_for(config, facts)['priority_subjects'] == []
+
+
+def test_planned_prompt_does_not_turn_category_index_into_owner_questions():
+    from app import knowledge_coverage
+    cfg = {'onboarding_state': {'knowledge_scope': {'subjects': ['Materials accepted']}}}
+    plan = collection.subject_plan(cfg, {'sources': [{'source': 'Catalogue', 'content': 'Illustrations.'}]})
+    prompt = knowledge_coverage.prompt_block({'plan': plan})
+    assert 'Materials accepted' in prompt and 'Catalogue' in prompt
+    assert all(item['ask'] not in prompt for item in knowledge_coverage.KINDS)
