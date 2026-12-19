@@ -1,5 +1,23 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Party size and owner review (19 December 2026)
+
+For interchangeable units, Diary settings lets the owner turn off **Allow a larger
+size if needed**. An absent setting keeps the existing fallback. With the switch
+off, only units in the smallest suitable size qualify, including other pools of
+the same size. If these are full, choose another start. A previously confirmed
+booking remains cancellable under the business's existing cancellation policy.
+Timed manual bookings ask for the number up front and recheck a selected time.
+
+A website statement or free-text instruction does not configure capacity.
+Escalation checks cover configured terms and selected word and joining variants.
+An explicit instruction such as “Ask the manager before joining rooms” can
+hold a draft even when the model omits its review flag. This is a bounded
+language check. It cannot enforce every paraphrase.
+
+Offline coverage in `tests/test_party_rules.py`, `tests/test_diary_settings_save.py`
+and `tests/test_inbound_depth.py` uses isolated bookings and simulated mail.
+
 ## Personal brief on Today (18 December 2026)
 
 Every plan includes **Your brief** for active members who can open Today.

@@ -1082,13 +1082,42 @@ def build_system_prompt(cfg: dict, knowledge: str | None = None, subject: str | 
     return "\n\n".join(sections)
 
 
+def _join_topic(topic: str, text: str) -> bool:
+    """Bounded action + object variants. The object always comes from this business."""
+    match = re.fullmatch(r"(?:join(?:ing)?|combin(?:e|ing)|merg(?:e|ing)|link(?:ing)?)\s+(\w+)", topic)
+    if not match:
+        return False
+    noun = re.escape(match[1].removesuffix("s")) + r"s?\b"
+    return bool(re.search(
+        r"\b(?:join(?:ing|ed|s)?|combin(?:e[ds]?|ing)|merg(?:e[ds]?|ing)|link(?:ing|ed|s)?)"
+        r"(?:\s+\w+){0,3}\s+" + noun + r"|\b" + noun + r"\s+together\b", text))
+
+
+def approval_rule(email: dict, draft: str, cfg: dict) -> str | None:
+    """Independent veto for explicit approval-before instructions, even if the
+    draft omits its owner flag. Matching never authorises a send or an action."""
+    for field in ("do_list", "never_do", "custom_instructions"):
+        for line in str(cfg.get(field) or "").lower().splitlines():
+            match = re.search(
+                r"\b(?:ask|check|consult|approval|permission|confirm)\b[^.!?]*?\bbefore\s+"
+                r"([^.!?;]+)", line)
+            if not match:
+                continue
+            action = match[1].strip()
+            for text in (email.get("subject"), strip_quoted(email.get("body") or ""), draft):
+                text = (text or "").lower()
+                if action and (action in text or _join_topic(action, text)):
+                    return line.strip()[:180]
+    return None
+
+
 def escalation_match(email: dict, cfg: dict) -> str | None:
     """Return the first escalation keyword found in the email, if any (spec §7)."""
     raw = cfg.get("escalation") or ""
     keywords = [k.strip().lower() for k in raw.replace("\n", ",").split(",") if k.strip()]
     haystack = f"{email.get('subject', '')} {email.get('body', '')}".lower()
     for kw in keywords:
-        if kw in haystack:
+        if kw in haystack or _join_topic(kw, haystack):
             return kw
     # Variants (full-auto test 2026-09-26: "complaint" missed "complaining"):
     # a single word also matches its stem — the word less a plural/verb ending
@@ -1096,6 +1125,8 @@ def escalation_match(email: dict, cfg: dict) -> str | None:
     for kw in keywords:
         if " " in kw or len(kw) < 6:
             continue
+        if kw.endswith("y") and re.search(r"\b" + re.escape(kw[:-1]) + r"(?:ies|ic)\b", haystack):
+            return kw
         stem = re.sub(r"(?:ing|ed|es|s|t)$", "", kw)
         if len(stem) >= 5 and re.search(r"\b" + re.escape(stem), haystack):
             return kw

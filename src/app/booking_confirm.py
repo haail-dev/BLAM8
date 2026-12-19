@@ -14,6 +14,22 @@ from app.dates import pretty_date
 log = logging.getLogger(__name__)
 
 
+def allocation_changed(tenant_id: str, booking: dict, *, client=None) -> bool:
+    """Recheck a held unit against today's policy before promising it."""
+    if not booking.get("resource_type") or "Party size" not in (booking.get("details") or {}):
+        return False
+    from app import scheduling
+    cfg = db.get_scheduling_config(tenant_id, client=client) or {}
+    if not cfg:
+        return True
+    if "unit_limits" not in (cfg.get("party_size") or {}):
+        return False
+    _, eligible, error = scheduling._party_request(cfg, {"details": booking["details"]})
+    return bool(error) or not any(
+        s["resource"] == booking["resource_type"] and s["name"] == booking["details"].get("Service")
+        for s in eligible)
+
+
 async def confirm(tenant_id: str, booking_id: str, *, client=None,
                   via: str = "by hand in the diary") -> dict:
     """Confirm one booking. Returns {"ok": True, "booking": <row as it was>} or
@@ -24,6 +40,8 @@ async def confirm(tenant_id: str, booking_id: str, *, client=None,
     booking = db.get_booking(booking_id, tenant_id, client=client)
     if not booking:
         return {"ok": False, "reason": "missing"}
+    if allocation_changed(tenant_id, booking, client=client):
+        return {"ok": False, "reason": "full", "booking": booking}
     try:
         db.set_booking_status(booking_id, "confirmed", tenant_id, client=client)
     except Exception as exc:

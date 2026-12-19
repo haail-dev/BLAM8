@@ -168,3 +168,21 @@ body[data-workspace="requirements"] #app-heading {
 [data-theme="light"] #settings-directory a:hover,
 [data-theme="light"] .diary-preferences #booking-automation:hover { background: #f1f6ff; }
 [data-theme="light"] #automation details[open] > form { padding-top: .75rem; }
+
+.party-update .automation-toggle { font-weight: 700; font-size: 15px; }
+.party-update .maxline, .party-update .sizing > div {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.party-update .maxline { border-bottom: 1px solid var(--edge); padding-bottom: 13px; font-size: 14px; }
+.party-update input[type=number] {
+  background: var(--paper); border: 1px solid var(--edge); border-radius: 10px;
+  color: var(--ink); height: 42px; font-size: 16px; width: 5rem; text-align: center;
+}
+.party-update .panel-text { font-size: 14px; line-height: 1.35; color: var(--quiet); margin: 0 0 10px; }
+.party-update:has([name=allow_larger]:checked) [data-strict],
+.party-update:has([name=allow_larger]:not(:checked)) [data-flexible] { display: none; }
+.party-update .sizing {
+  border-radius: 12px; background: var(--feature); padding: 8px 13px; font-size: 14px;
+  line-height: 1.75; overflow-wrap: anywhere;
+}
+.party-update .action-primary { margin-top: 15px; font-size: 14px; border-radius: 10px; padding: 11px 16px; }

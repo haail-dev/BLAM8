@@ -52,6 +52,96 @@
     };
   }
 
+  const party = one("[data-party-form]");
+  const quick = one("[data-quick-book]");
+  function editParty(day) {
+    const panel = document.getElementById("panel-" + day);
+    if (!panel?.querySelector("[data-addday]")) {
+      party.classList.add("hidden");
+      if (quick) quick.hidden = false;
+      return;
+    }
+    panel.before(party);
+    panel.classList.add("hidden");
+    const field = one("#booking_date", party);
+    field.value = day;
+    field.hidden = true;
+    one("p", party).textContent = new Date(day + "T12:00:00").toLocaleDateString("en-GB", {
+      weekday: "long", day: "numeric", month: "long",
+    });
+    party.classList.remove("hidden");
+    if (quick) quick.hidden = true;
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+  if (party) {
+    const form = one("form", party);
+    const submit = one('button[type="submit"]', form);
+    const feedback = one("[data-party-feedback]", form);
+    let pending = false;
+    let uncertain = false;
+    function reset() {
+      if (pending || uncertain) return;
+      feedback.replaceChildren();
+      feedback.hidden = true;
+      submit.disabled = false;
+    }
+    for (const field of all("#party-count, #svc_time, #booking_date", form))
+      field.addEventListener("input", reset);
+    for (const b of all("[data-addday]"))
+      b.addEventListener("click", () => editParty(b.dataset.addday));
+    one("[data-addform-close]", party).addEventListener("click", () => {
+      const panel = document.getElementById("panel-" + one("#booking_date", form).value);
+      panel?.classList.remove("hidden");
+      if (quick) quick.hidden = false;
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (pending || uncertain || submit.disabled) return;
+      const body = new FormData(form);
+      body.set("inline_party", "1");
+      const date = body.get("booking_date");
+      const time = body.get("window");
+      const count = one("#party-count", form).value;
+      pending = submit.disabled = true;
+      feedback.hidden = false;
+      feedback.textContent = "Checking availability…";
+      try {
+        const response = await fetch(form.action, {method: "POST", body, redirect: "error"});
+        const result = await response.json();
+        if (response.ok && result.saved && result.day === date) {
+          location.assign("/app/diary?msg=added&date=" + encodeURIComponent(date));
+          return;
+        }
+        if (![409, 422].includes(response.status)) throw new Error();
+        pending = false;
+        if (date !== one("#booking_date", form).value || time !== one("#svc_time", form).value ||
+            count !== one("#party-count", form).value) return reset();
+        feedback.textContent = typeof result.detail === "string" ? result.detail : "Check your booking details.";
+        if (Array.isArray(result.times)) {
+          feedback.textContent = "No availability for " + count + " at " + time;
+          const choices = document.createElement("div");
+          for (const start of result.times) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = start;
+            button.onclick = () => {
+              one("#svc_time", form).value = start;
+              reset();
+              one("#svc_time", form).focus();
+            };
+            choices.append(button);
+          }
+          if (!result.times.length) choices.textContent = "Choose another time or day.";
+          feedback.append(choices);
+        }
+        feedback.scrollIntoView({block: "nearest"});
+      } catch {
+        uncertain = true;
+        feedback.textContent = "Couldn’t verify the booking. Reload the diary and check before trying again.";
+      }
+    });
+  }
+
   const controls = one(".diary-controls");
   if (!controls || one('[data-tour-page="diary"]')) return;
   // Use the rendered days, including their existing limits, forms and permissions.
@@ -65,7 +155,6 @@
   if (!selected) return;
   let compact = !location.search.includes("booking=") && !one("#lockin");
   const mode = one("[data-calendar-mode]");
-  const quick = one("[data-quick-book]");
   controls.hidden = false;
   one("[data-calendar-today]").disabled = !today;
   const heading = one("[data-current-month]");
@@ -99,6 +188,8 @@
     }
     if (heading) heading.textContent = compact ? week.dataset.calendarWeek : initial;
     if (quick) quick.disabled = !panelFor(day)?.querySelector("[data-addday]");
+    if (party && !party.classList.contains("hidden") && !party.hasAttribute("data-prefilled"))
+      editParty(day.dataset.day);
   }
   all("[data-week-step]").forEach(
     (b) =>

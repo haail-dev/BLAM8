@@ -758,3 +758,39 @@ body[data-workspace] #app-bar {
 #convo-list .convo-row > div.flex > p {
   max-width: 100%;
 }
+
+
+/* The selected day owns the party form. Retain the workspace theme in native fields. */
+[data-party-form] {
+  border: 1px solid var(--edge);
+  background: var(--pane);
+  color: var(--ink);
+  border-radius: 18px;
+}
+[data-party-form] > div:first-of-type { padding: 15px 17px 1px; }
+[data-party-form] p { font-size: 16px; letter-spacing: -.02em; }
+[data-party-form] [data-addform-close] { font-size: 23px; }
+[data-party-form] form { display: flex; flex-direction: column; gap: 11px; padding: 11px 17px 16px; }
+[data-party-form] input:not([type=hidden]) {
+  background: var(--paper); border: 1px solid var(--edge); height: 42px; border-radius: 10px;
+  font-size: 16px; color: var(--ink); padding: 6px 11px; width: 100%; min-width: 0;
+}
+.party-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.party-pair label { font-size: 14px; }
+.party-pair input { margin-top: 4px; }
+.party-pair span { color: var(--quiet); }
+[data-party-form] details { border: 0; background: none; }
+[data-party-form] summary { list-style: none; padding: 2px 0; }
+[data-party-form] .action-primary { font-size: 14px; border-radius: 10px; padding: 11px 16px; white-space: nowrap; }
+[data-party-form] button:disabled { opacity: .5; }
+[data-party-feedback] {
+  background: color-mix(in srgb,#edb657 8%,var(--pane)); padding: 10px 12px;
+  border-radius: 12px; font-size: 14px; font-weight: bold; color: #ffce80;
+  border: 1px solid color-mix(in srgb,#edb657 32%,var(--edge));
+}
+[data-theme=light] [data-party-feedback] { color: #855409; }
+[data-party-feedback] div { display: flex; gap: 9px; margin-top: 8px; }
+[data-party-feedback] button {
+  padding: 9px 0; flex: 1; background: var(--pane); border: 1px solid var(--edge);
+  color: var(--link); border-radius: 9px;
+}

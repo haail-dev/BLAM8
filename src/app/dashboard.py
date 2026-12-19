@@ -30,7 +30,7 @@ from urllib.parse import quote_plus
 from app import booking_policy, catchup, setup_forms, knowledge_forms
 
 from app import (
-    diary_config,agent, billing, calendar_sync, compliance, crm, crm_extract, crm_fields,
+    agent, billing, calendar_sync, compliance, crm, crm_extract, crm_fields,
                  crm_intel, crm_visibility, db, debrief, deck, diary_config, driver, events, events_os,
                  health,
                  inbox_labels,
@@ -1596,6 +1596,12 @@ async def send_approved(ctx: TenantCtx, log_id: str, draft_reply: str, *,
         reason, _ = check(ctx.tenant_id, entry.get("from_address"), draft_reply, ctx.client)
         if reason:
             raise HTTPException(status_code=409, detail=reason)
+    if entry.get("category") == "booking_pending" or entry.get("thread_state") == "booked":
+        from app import booking_confirm
+        for row in db.bookings_for_log(log_id, ctx.tenant_id, client=ctx.client):
+            if row.get("status") in ("proposed", "offered") and booking_confirm.allocation_changed(
+                    ctx.tenant_id, row, client=ctx.client):
+                raise HTTPException(409, "Party size rules have changed. Review the booking before sending.")
     sw.mark("read_draft")
     if not draft_reply.strip():
         # A failed draft queues with an empty body — approving it must never send
@@ -1627,6 +1633,11 @@ async def send_approved(ctx: TenantCtx, log_id: str, draft_reply: str, *,
     if auto:
         from app import disclosure
         _auto_cfg = db.effective_config(ctx.tenant_id, entry.get("mailbox_id"), client=ctx.client)
+        inbound = {"subject": entry.get("subject") or "",
+                   "body": agent.strip_quoted(entry.get("body_in") or "")}
+        if (agent.escalation_match(inbound, _auto_cfg)
+                or agent.approval_rule(inbound, draft_reply, _auto_cfg)):
+            raise HTTPException(409, "Your rules require review before sending this draft.")
     # What leaves the building: the approved text, plus the AI footer when
     # nobody read it first. The stored draft stays clean either way.
     def _outbound(text: str, channel: str = "email") -> str:
@@ -2012,6 +2023,11 @@ def diary_view(request: Request, msg: str = "",
             f["label"].casefold() == "party size" for f in req_fields):
         req_fields = [*req_fields, {"label": "Party size", "required": True}]
     svc_types = services.clean_service_types(sched_cfg.get("service_types"))
+    party = diary_config.clean_party_size(sched_cfg.get("party_size"))
+    unit_form = bool(diary_config.party_services(sched_cfg) and services.timing(svc_types[0]) == "time"
+                     and not diary_config.clean_recurring(sched_cfg.get("recurring"))["enabled"])
+    if unit_form:
+        req_fields = [f for f in req_fields if f["label"].strip().casefold() != "party size"]
     # A prefilled Add (Kris 2026-09-21): a promise's door arrives here with
     # ?add=1 and the customer, the subject, the days and the repeat in the query;
     # the form opens filled in, ready to submit. Times default to the diary's
@@ -2130,6 +2146,8 @@ def diary_view(request: Request, msg: str = "",
              open_time=str((sched_cfg or {}).get("open_time") or "")[:5],
              close_time=str((sched_cfg or {}).get("close_time") or "")[:5],
              window_options=data["window_options"], req_fields=req_fields,
+             unit_form=unit_form,
+             party_limit=min(party["max_people"] or 100000, max(party["unit_limits"].values())) if unit_form else None,
              **_diary_calendar(ctx, t)))
 
 
@@ -2277,7 +2295,7 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
                     service: str = Form(""), subjects_text: str = Form(""),
                     repeat: str = Form(""), occurrences: str = Form(""),
                     req_label: list[str] = Form([]), req_value: list[str] = Form([]),
-                    makeup_for: str = Form(""),
+                    makeup_for: str = Form(""), inline_party: str = Form(""),
                     weekdays: list[str] = Form([]), promise_id: str = Form(""),
                     dates: list[str] = Form([]), series_from: str = Form(""), series_to: str = Form(""),
                     ctx: TenantCtx = Depends(require_onboarded)):
@@ -2300,6 +2318,11 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
     blocked = readiness("booking_readiness", {})
     if blocked.get("error"):
         raise HTTPException(status_code=409, detail=blocked)
+    inline = inline_party == "1"
+    choices = diary_config.party_services(sched_cfg or {}) if inline else []
+    if inline and (not choices or repeat or dates or services.timing(choices[0]) != "time"
+                   or diary_config.clean_recurring(sched_cfg.get("recurring"))["enabled"]):
+        raise HTTPException(409, "Diary settings changed. Reload the diary before booking.")
     # The landing panel's ticked dates (2026-09-21): an explicit list, one
     # series per weekday, placed instead of a repeat/occurrences rule.
     try:
@@ -2375,10 +2398,21 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
         _runs = [(str(uuid.uuid4()) if len(s) > 1 else None, s) for s in _multi] or [(None, [day])]
         rows, err = [], None
         for rec_id, d in ((rid, dd) for rid, ss in _runs for dd in ss):
-            r, err = scheduling.manual_service_add(
-                ctx.tenant_id, d, service.strip(), window, summary.strip() or "Booking",
-                details=details or None, contact=(contact.strip() or None), client=ctx.client,
-                **({"recurrence_id": rec_id} if rec_id else {}))
+            try:
+                r, err = scheduling.manual_service_add(
+                    ctx.tenant_id, d, service.strip(), window, summary.strip() or "Booking",
+                    details=details or None, contact=(contact.strip() or None), client=ctx.client,
+                    **({"recurrence_id": rec_id} if rec_id else {}))
+            except Exception as exc:
+                from app.booking_errors import capacity_conflict
+                if not inline or not capacity_conflict(exc):
+                    raise
+                r, err = None, "full"
+            if inline and err in ("unknown_service", "bad_window"):
+                raise HTTPException(422, "Choose a valid start time.")
+            if inline and (err == "full" or (not r and not err)):
+                times = await run_in_threadpool(_party_alternatives, ctx, sched_cfg, d, window, details)
+                return JSONResponse({"detail": "That time is unavailable.", "times": times}, status_code=409)
             if err in ("missing_info", "invalid_party_size", "party_too_large", "party_setup"):
                 raise HTTPException(status_code=422, detail="Check the party size and the limits for this booking.")
             if err in ("unknown_service", "bad_window"):
@@ -2472,7 +2506,28 @@ async def diary_add(booking_date: str = Form(""), window: str = Form("day"), sum
                 log.warning("manual make-up record failed", exc_info=True)
         _land = f"&date={row['booking_date']}" if row and row.get("booking_date") else ""
         return RedirectResponse("/app/diary?msg=" + ("added" if row else "full") + _land, status_code=303)
+    if inline and row and not makeup_for:
+        return JSONResponse({"saved": True, "day": row["booking_date"]})
     return await run_in_threadpool(_blocking)
+
+
+def _party_alternatives(ctx, cfg, day, window, details):
+    """Suggest only starts verified for this party, using the owner's scoped reader."""
+    try:
+        check, _ = scheduling.make_executor(
+            ctx.tenant_id, source="manual", service_types=cfg["service_types"],
+            booking_profile=booking_policy.compile_profile(cfg, tenant_id=ctx.tenant_id),
+            availability_client=ctx.client)
+        out = check("check_availability", dict(date_from=day.isoformat(), date_to=day.isoformat(),
+                                                party_size=details.get("Party size")))
+        def minutes(t):
+            h, m = t.split(":")
+            return int(h) * 60 + int(m)
+        times = {slot["window"] for slot in out.get("available", []) if slot["window"] != window}
+        return sorted(sorted(times, key=lambda t: (abs(minutes(t) - minutes(window)), t))[:3])
+    except Exception:
+        log.warning("Could not check alternative starts", exc_info=True)
+        return []
 
 
 def _job_day_notes(ctx: TenantCtx, b: dict) -> list[dict]:
@@ -4448,6 +4503,7 @@ def _depth_ctx(cfg: dict | None) -> dict:
         "stay_pricing": diary_config.clean_stay_pricing(cfg.get("stay_pricing")),
         "day_hours": diary_config.clean_day_hours(cfg.get("day_hours")),
         "party_size": diary_config.clean_party_size(cfg.get("party_size")),
+        "party_bands": diary_config.party_bands(cfg),
         "recurring": diary_config.clean_recurring(cfg.get("recurring")),
         "delivery": diary_config.clean_delivery(cfg.get("delivery")),
         # Cancellations & credits (src/app/wallet.py): how a package credit is spent.
@@ -4714,6 +4770,11 @@ async def save_scheduling_settings(
                         bool(name.strip()) for name in resource_name):
                     raise HTTPException(status_code=422, detail="Set people per unit for every resource type.")
                 party["unit_limits"] = limits
+                old_party = _cur.get("party_size") or {}
+                if posted.get("allocation_present") == "1":
+                    party["allow_larger"] = posted.get("allow_larger") == "1"
+                elif "allow_larger" in old_party:
+                    party["allow_larger"] = old_party["allow_larger"] is True
             elif not resource_people and "unit_limits" in (_cur.get("party_size") or {}):
                 # A stale or partial form must not silently disable allocation.
                 depth["party_size"] = party = _cur["party_size"]

@@ -374,7 +374,7 @@ def _manageable(session, cfg, setup, token, ids):
                 or row.get("recurrence_id") or row.get("engineer_id") or not row.get("details")):
             continue
         details = row["details"]
-        parsed, options, error = scheduling._party_request(schedule, {"details": details})
+        parsed, options, error = scheduling._party_request(schedule, {"details": details}, existing=True)
         if error or not any(o["resource"] == row["resource_type"] and o["name"] == details.get("Service")
                             and not o.get("price") and slotgrid.blocks_for_minutes(o["minutes"]) == row["length_blocks"]
                             for o in options):

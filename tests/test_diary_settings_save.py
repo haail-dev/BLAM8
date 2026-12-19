@@ -226,6 +226,12 @@ def test_people_per_resource_save_and_reject_partial_settings(saved):
                                          "unit_limits": {"East": 2, "West": 4}}
 
 
+    for checked in (False, True):
+        calls.clear()
+        assert submit(allocation_present="1", allow_larger="1" if checked else "").status_code == 303
+        assert _depth(calls)["party_size"]["allow_larger"] is checked
+
+
 def test_independent_permissions_save_only_diary_flags(saved):
     client, calls = saved
     response = client.post("/app/diary/settings/automation", data={
