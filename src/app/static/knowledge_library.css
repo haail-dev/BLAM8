@@ -1,0 +1,77 @@
+/* Settings Knowledge. Keep controls local to this page, including the modal sheet. */
+.km {
+  --ink:rgb(var(--c-tx-navy)); --mut:rgb(var(--c-tx-slate-500));
+  --line:rgb(var(--c-bd-slate-200)); --panel:rgb(var(--c-bg-white));
+  --blue:#224fcc; --tint:#eef4ff; --pen:#6344bb; --violet:#f2eeff; --danger:#b91c36;
+  color:var(--ink); font-size:14px; line-height:1.45; overflow-wrap:anywhere;
+}
+[data-theme="dark"] .km {
+  --ink:#f6f8ff; --mut:#a9bcd7; --line:#29364e; --panel:#101929; --blue:#92c5ff;
+  --tint:#1c3051; --pen:#c2baff; --violet:#292747; --danger:#f4a7ac;
+}
+.km [hidden],.km .compact [data-site-fields],.km .site:not(.compact) [data-site-summary]{display:none}
+.km svg{width:19px;height:19px;stroke-width:1.8;flex:none}
+.km :is(.side,.row,.tap,.ico,.listitem,.field,.x){display:flex;align-items:center}
+.km .side{justify-content:space-between;gap:6px;flex-wrap:wrap}
+.km .row{gap:9px}
+.km h2{font-size:19px;font-weight:700;letter-spacing:-.45px}
+.km h3,.km .card h2,.km strong{font-size:15px;font-weight:700;letter-spacing:-.16px}
+.km .mut{display:block;color:var(--mut);font-size:13px}
+.km .link,.km .compact button{color:var(--blue);font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:4px}
+.km .link svg,.km .compact button svg{width:16px;height:16px;stroke-width:2}
+.km :is(.card,.list,.site){border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.km .card,.km .site{padding:15px 16px;margin-bottom:11px}
+.km .card{background:linear-gradient(115deg,var(--tint),var(--panel))}
+.km summary{list-style:none;cursor:pointer}
+.km summary::-webkit-details-marker{display:none}
+.km .meter{display:flex;gap:5px;margin:11px 0 9px}
+.km .meter i{height:6px;border-radius:3px;flex:1;background:var(--line)}
+.km .meter .covered{background:#10b981}
+.km .compact{padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:7px}
+.km .compact h3{font-size:14px}
+.km .compact .mut{font-size:12px}
+.km .compact form,.km .compact button{margin:0}
+.km .compact button{white-space:nowrap;background:none;padding:0}
+.km .compact:has([role=status]:not([hidden])){display:block}
+.km .site button[aria-busy] svg{display:none}
+.km .ico,.km .x{width:34px;height:34px;justify-content:center;border-radius:10px;background:var(--tint);color:var(--blue);flex:none}
+.km .ico.pen{background:var(--violet);color:var(--pen)}
+.km .ico.web{color:#75dfc4;background:#143339}
+.km .headrow{margin:20px 0 12px}
+.km .tap{border-radius:9px;background:#2151da;justify-content:center;gap:6px;font-weight:700;padding:0 14px;color:white}
+.km button{min-height:44px;touch-action:manipulation}
+.km button:disabled{opacity:.65}
+.km .count{color:var(--mut);font-size:14px;font-weight:400;margin-left:3px}
+.km .field{gap:9px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 13px;color:var(--mut)}
+.km .field input{background:transparent;border:0;color:var(--ink);width:100%;min-width:0;height:44px;padding:0}
+.km :is(input,textarea,select){font-size:16px;max-width:100%}
+.km .tabs{display:flex;margin-top:6px;border-bottom:1px solid var(--line)}
+.km .tabs button{color:var(--mut);font-size:13px;flex:1}
+.km .tabs [aria-pressed=true]{color:var(--blue);box-shadow:0 2px var(--blue);font-weight:700}
+.km [data-results]{margin:12px 0}
+.km .listitem{padding:11px 13px;gap:11px;min-height:65px;text-align:left;width:100%}
+.km .listitem+.listitem,.km [data-kb-row]+details{border-top:1px solid var(--line)}
+.km .listitem .mut{font-size:12.5px;margin-top:1px}
+.km .chev{margin-left:auto;color:var(--mut);flex:none}
+.km [open] .chev{transform:rotate(90deg)}
+.km [data-kb-row][open]{background:color-mix(in srgb,var(--tint) 48%,var(--panel))}
+.km .edittext{font-size:14px;line-height:1.6;padding:0 16px 6px 58px}
+.km [data-preview]{white-space:pre-wrap;max-height:45vh;overflow:auto}
+.km [data-kb-form]{padding:0 14px 14px}
+.km .edittext .row{gap:22px;margin-top:5px}
+.km .edittext button{font-size:14px;gap:6px}
+.km .danger{color:var(--danger)}
+.km dialog{color:var(--ink);width:min(100%,540px);max-width:none;max-height:90dvh;margin:auto auto 0;background:var(--panel);border:1px solid var(--line);padding:10px 18px max(24px,env(safe-area-inset-bottom));border-radius:22px 22px 0 0;overscroll-behavior:contain}
+.km dialog::backdrop{background:rgba(3,7,17,.66);backdrop-filter:blur(2px)}
+.km .grip{background:var(--mut);width:42px;height:4px;margin:0 auto 6px;border-radius:3px}
+.km .x{width:44px;border-radius:50%}
+.km dialog .list{margin-top:12px}
+.km dialog .listitem{min-height:77px;padding:13px}
+.km dialog .ico{width:39px;height:39px}
+@media(min-width:640px){.km dialog{margin:auto;border-radius:18px}.km .grip{display:none}}
+@media(max-width:424px){
+  .km .compact{display:block;padding-bottom:3px}
+  .km .compact form{border-top:1px solid var(--line);margin-top:6px;padding-left:43px}
+  .km .headrow h2{font-size:17px}
+  .km .tap{padding:0 10px;font-size:13px}
+}

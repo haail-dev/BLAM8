@@ -233,3 +233,70 @@ def test_scan_busy_and_interrupted_in_browser(client, reader, tmp_path):
         "--user-data-dir=" + str(tmp_path / "profile"), "--virtual-time-budget=1000", "--dump-dom", page.as_uri()
     ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
     assert result.returncode == 0 and 'data-scan="recovered"' in result.stdout, result.stderr[-900:]
+
+
+def test_saved_library_browser(client, reader, review_store, monkeypatch, tmp_path):
+    """Filter the actual saved rows and verify a clean title still edits the correct key."""
+    import subprocess
+    from pathlib import Path
+    from app import dashboard
+    from tests.test_knowledge_guidance_browser import chromium_binary
+
+    key = "Arrival · 12345678"
+    review_store.rows.append(dict(state="saved", payload=dict(
+        origin="Website: " + ROOT, entries=[dict(id="12345678-abcd", label="Arrival", admitted_source=key)])))
+    review_store.sources = [dict(source=name, mailbox_id=None, chunks=1, version="a"*32)
+                            for name in (key, "Hours")]
+    monkeypatch.setattr(dashboard.knowledge_forms, "read", lambda ctx: review_store.sources)
+    html = client.get(PAGE).text
+    start = html.index('<div class="max-w-3xl mx-auto px-4 py-4 km"')
+    end = html.index('<script defer src="/static/knowledge_library.js', start)
+    script = Path("src/app/static/knowledge_library.js").read_text(encoding="utf-8")
+    page = tmp_path / "library.html"
+    page.write_text('<!doctype html><meta charset="utf-8"><body>' + html[start:end] + """
+        <script>
+        let calls = 0;
+        window.fetch = async url => {
+          const source = new URL(url, 'https://example.invalid').searchParams.get('source');
+          calls++;
+          return {ok:true, json:async () => ({source, content:'<em>Minutes</em>', knowledge_versions:[]})};
+        };
+        </script><script>""" + script + """</script>
+        <script>
+        const get = selector => document.querySelector(selector);
+        const visible = () => document.querySelectorAll('[data-kb-row]:not([hidden])').length;
+        function check(ok) { if (!ok) throw Error('Failed library check'); }
+        check(!calls && visible() === 2 && get('[data-title]').textContent === 'Arrival');
+        get('[data-add]').click();
+        for (const mode of ['file','paste','url','website']) {
+          get('[data-open="'+mode+'"]').click();
+          check(get('dialog[open] [data-panel="'+mode+'"]:not([hidden])'));
+          if (mode === 'website') get('#website-address').value = 'https://different.invalid';
+          get('[data-back]').click();
+        }
+        get('[data-close]').click();
+        check(get('#website-address').value === 'https://example.invalid/');
+        const search = get('[data-search] input');
+        search.value = 'ARR'; search.dispatchEvent(new Event('input'));
+        get('[data-filter=Manual]').click();
+        check(!visible());
+        get('[data-filter=Website]').click();
+        check(visible() === 1);
+        get('[data-kb-row] summary').click();
+        setTimeout(() => {
+          check(calls === 1 && get('[data-preview]').textContent === '<em>Minutes</em>');
+          get('[data-kb-edit]').click();
+          const form = get('[data-kb-form]');
+          check(form.elements.label.value === 'Arrival');
+          check(new FormData(form).get('label') === 'Arrival · 12345678');
+          form.elements.label.value = 'Updated';
+          check(new FormData(form).get('label') === 'Updated');
+          document.body.dataset.libraryPassed = 'yes';
+        }, 100);
+        </script>""", encoding="utf-8")
+    result = subprocess.run([
+        chromium_binary(), "--headless=new", "--no-sandbox", "--disable-gpu",
+        "--disable-background-networking", "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND",
+        "--user-data-dir=" + str(tmp_path / "profile"), "--virtual-time-budget=1000", "--dump-dom", page.as_uri()
+    ], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
+    assert result.returncode == 0 and 'data-library-passed="yes"' in result.stdout, result.stderr[-900:]
