@@ -1,0 +1,78 @@
+{
+  "tests.matrices.test_controls": [
+    "test_control[A2]",
+    "test_control[A3]",
+    "test_control[B1]",
+    "test_control[B2]",
+    "test_control[C4]",
+    "test_control[P2]",
+    "test_control[P3]"
+  ],
+  "tests.matrices.test_enquiry": [
+    "test_explicit_size[Friday 8 January, can you hold a time?-0]",
+    "test_explicit_size[Could you do Friday for 7:30?-0]",
+    "test_explicit_size[Do you have availability for 2 hours?-0]",
+    "test_explicit_size[Please change to Saturday 9 January at 18:15 for two.-2]",
+    "test_explicit_size[Group of three at 5pm.-3]",
+    "test_explicit_size[We are four people-4]",
+    "test_explicit_size[2 of us on 1 June-2]",
+    "test_explicit_size[4 guests or 3 guests-0]",
+    "test_explicit_size[for two adults and a child-0]",
+    "test_explicit_size[for 2 or 3-0]",
+    "test_explicit_size[Could I book?\\n\\nOn Wed, 10 Jun 2026, Alex wrote:\\n> for four-0]",
+    "test_thread_evidence",
+    "test_model_cannot_assume_two[When could we come on Friday 8 January?-check_availability]",
+    "test_model_cannot_assume_two[When could we come on Friday 8 January?-hold_booking]",
+    "test_model_cannot_assume_two[When could we come on Friday 8 January?-offer_slots]",
+    "test_model_cannot_assume_two[For three guests.-check_availability]",
+    "test_model_cannot_assume_two[For three guests.-hold_booking]",
+    "test_model_cannot_assume_two[For three guests.-offer_slots]"
+  ],
+  "tests.matrices.test_fresh": [
+    "test_guest_roundtrip[1-solo]",
+    "test_guest_roundtrip[1-parallel]",
+    "test_guest_roundtrip[2-solo]",
+    "test_guest_roundtrip[2-parallel]",
+    "test_guest_roundtrip[3-solo]",
+    "test_guest_roundtrip[3-parallel]",
+    "test_guest_roundtrip[4-solo]",
+    "test_guest_roundtrip[4-parallel]",
+    "test_double_tap[1-solo]",
+    "test_double_tap[1-parallel]",
+    "test_double_tap[2-solo]",
+    "test_double_tap[2-parallel]",
+    "test_double_tap[3-solo]",
+    "test_double_tap[3-parallel]",
+    "test_double_tap[4-solo]",
+    "test_double_tap[4-parallel]",
+    "test_approval[1-solo]",
+    "test_approval[1-parallel]",
+    "test_approval[2-solo]",
+    "test_approval[2-parallel]",
+    "test_approval[3-solo]",
+    "test_approval[3-parallel]",
+    "test_approval[4-solo]",
+    "test_approval[4-parallel]"
+  ],
+  "tests.matrices.test_parallel": [
+    "test_multiple_owners"
+  ],
+  "tests.matrices.test_portal_answer": [
+    "test_repair_without_actions[It costs \\xa314. Please give at least 48 hours' notice.-It costs \\xa314. Please give at least 48 hours' notice.]",
+    "test_repair_without_actions[The customer asked for information. I correctly answered using the knowledge base.-None]",
+    "test_repair_without_actions[-None]",
+    "test_repair_without_actions[I've booked you in.-None]",
+    "test_repair_without_actions[tool-None]"
+  ],
+  "tests.matrices.test_race": [
+    "test_last_place[1]",
+    "test_last_place[12]"
+  ],
+  "tests.matrices.test_seating": [
+    "test_four_small_tables_busy[False-2-Four-seat table]",
+    "test_four_small_tables_busy[True-2-None]",
+    "test_four_small_tables_busy[False-4-Four-seat table]",
+    "test_four_small_tables_busy[True-4-Four-seat table]",
+    "test_saved_policy_matches_couples_rule"
+  ]
+}

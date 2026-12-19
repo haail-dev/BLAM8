@@ -1,4 +1,4 @@
 {
-  "sha256": "9232a64be1f3ca7f389cf572edda8c501efbad8502440400abe92807458d6ea4",
+  "sha256": "9f364e5a5b4d0006397f41e717167e128cb48f5ce29d3701db41d2274227c126",
   "excerpt": "{\"calls\":[{\"messages\":[{\"content\":\"Please list my bookings\",\"role\":\"user\"}],\"operation\":\"portal_chat\",\"output_config\":{\"format\":{\"schema\":{\"additionalProperties"
 }

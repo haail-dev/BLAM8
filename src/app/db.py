@@ -3172,7 +3172,7 @@ def get_conversation(tenant_id: str, contact: str | None, client: Client | None 
     one is given (Phase 5 — a single real email thread), else by contact (sender address)."""
     q = (
         (client or db()).table("email_log")
-        .select("id,from_address,subject,body_in,draft_reply,status,knowledge_gap,scheduling_gap,created_at,"
+        .select("id,thread_id,from_address,subject,body_in,draft_reply,status,knowledge_gap,scheduling_gap,created_at,"
                 "thread_state,request_summary,action_summary,searched_for,booking_details,"
                 "category,category_reason,category_source,source_message_id,"
                 # kind: the decision ghost's proactive-send why; draft_sources:

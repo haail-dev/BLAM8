@@ -249,6 +249,51 @@ def _customer_draft_context(tenant_id, email, existing_bookings, *, channel="ema
     return party, crm_context, shop, credit_refusal
 
 
+_COUNT_WORDS = "zero one two three four five six seven eight nine ten eleven twelve".split()
+_COUNT_TOKEN = r"(\d{1,4}|" + "|".join(_COUNT_WORDS) + r")\b"
+_PEOPLE = re.compile(
+    r"\b(?:party (?:of|size(?: is|:)?|for)|group of|there (?:are|will be)|we are|we're)\s+"
+    + _COUNT_TOKEN + r"|\b" + _COUNT_TOKEN + r"\s+(?:people|persons?|guests?|of us|participants?|pax)\b"
+    r"|\bfor\s+" + _COUNT_TOKEN + r"(?=\s*(?:$|[,.!?;](?!\d)|(?:at|on|please|tomorrow|tonight)\b))",
+    re.I)
+_UNCLEAR_SIZE = re.compile(
+    r"\b(?:more people|fewer people|not sure|unsure|either|maybe|possibly|plus|instead of|"
+    r"rather than|no longer|not for)\b|\b" + _COUNT_TOKEN
+    + r"(?:\s+\w+)?\s*(?:\b(?:or|to|and)\b|[+–])\s*(?:an?\b|" + _COUNT_TOKEN + r")", re.I)
+
+
+def _email_party_size(email, history, thread_id, contact):
+    """Only customer evidence can support an automatic unit allocation.
+
+    Zero means ask. Never use another thread, a quoted reply or a portal
+    transcript as authority to take capacity for this enquiry.
+    """
+    def size(text):
+        if _UNCLEAR_SIZE.search(text):
+            return 0
+        values = {(a or b or c).lower() for a, b, c in _PEOPLE.findall(text)}
+        counts = {int(v) if v.isdecimal() else _COUNT_WORDS.index(v) for v in values}
+        if len(counts) == 1:
+            return counts.pop()
+        if counts or re.search(r"\b(?:how many|number of people|party size|for\s+"
+                               + _COUNT_TOKEN + r")\b", text, re.I):
+            return 0
+        return None
+
+    body = size(agent.strip_quoted(email.get("body") or ""))
+    if body is not None:
+        return body
+    if thread_id and contact:
+        for row in reversed(history or []):
+            if (direction(row) == "inbound" and row.get("id")
+                    and (row.get("from_address") or "").lower() == contact.lower()
+                    and row.get("thread_id") == thread_id):
+                previous = size(agent.strip_quoted(row.get("body_in") or ""))
+                if previous is not None:
+                    return previous
+    return size(email.get("subject") or "") or 0
+
+
 def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None,
                       mailbox_id: str | None, client=None,
                       existing_bookings: list | None = None,
@@ -407,11 +452,15 @@ def _scheduling_setup(tenant_id: str, contact: str | None, thread_id: str | None
                 body=(email or {}).get("body") or "",
                 history=history or [], existing_bookings=existing_bookings or [],
                 today=_dt.now(scheduling.DIARY_TZ).date())
+        email_size = None
         if svc and "unit_limits" in (cfg_row.get("party_size") or {}):
             tools = scheduling.tools_for_party(tools)
+            if email is not None:
+                email_size = _email_party_size(email, history, thread_id, contact)
         tools = diary_booking.with_selector(tools, diary_rules)
         office_exec, office_state = scheduling.make_executor(
             tenant_id, contact=contact, thread_id=thread_id, mailbox_id=mailbox_id,
+            email_party_size=email_size,
             intake_fields=intake_fields, stay=stay, diary_rules=diary_rules,
             service_types=(service_types if (svc or appts) else None),
             groups=dep_groups, existing_bookings=existing_bookings,
