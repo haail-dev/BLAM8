@@ -1113,46 +1113,79 @@ async def knowledge_website(request: Request, url: str = Form(""), ctx: TenantCt
     in-page review UI). Nothing is ingested here — the owner unticks/edits and
     Drafts and questions are stored for review; atomic admission writes facts
     only after evidence and overlap decisions are confirmed."""
-    if settings.knowledge_source_review_enabled:
-        from app.knowledge_source_routes import require_source_review
-        require_source_review(ctx)
+    return await read_website(request, url, ctx, from_settings=False)
+
+
+async def read_website(request, url, ctx, *, from_settings):
+    """Stage a website review. Only a server route can select the return destination."""
+    if from_settings or settings.knowledge_source_review_enabled:
+        from app.knowledge_source_routes import require_source_writer
+        require_source_writer(ctx)
+
+    def error(message, status):
+        if from_settings:
+            from app.dashboard import _kb_redirect
+            return _kb_redirect(err=message)
+        return JSONResponse({"error": message}, status_code=status)
+
     if not kb.is_configured():
-        return JSONResponse({"error": "Knowledge base is off — set VOYAGE_API_KEY to enable it."},
-                            status_code=400)
+        return error("Knowledge base is off — set VOYAGE_API_KEY to enable it.", 400)
     # Daily ceiling (2026-09-02 cost review): the crawl+distill is the single
     # most expensive onboarding action and this route had no guard at all.
     if not fairuse.onboarding_allowed(ctx.tenant_id, "kb_website", client=ctx.client):
-        return JSONResponse({"error": "That's today's website-import allowance used — "
-                                      "it resets at midnight (UK time). You can paste "
-                                      "the key facts as notes below instead."},
-                            status_code=429)
-    t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
+        return error("That's today's website-import allowance used — "
+                     "it resets at midnight (UK time). You can paste the key facts as notes below instead.", 429)
     from app import knowledge_review, knowledge_collection
+    context = knowledge_review.load(ctx.tenant_id)
+    previous = None
+    if from_settings:
+        state = knowledge_review.website_settings(context)
+        if state["pending"]:
+            return RedirectResponse("/app/knowledge#website-reader", status_code=303)
+        previous = state["previous"]
+    t = db.get_tenant(ctx.tenant_id, client=ctx.client) or {}
     collection_context = knowledge_collection.context_for(
-        db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}, knowledge_review.load(ctx.tenant_id))
+        db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}, context)
     try:
         result = await kb_website.build(ctx.tenant_id, url,
-                                        business_name=t.get("name"), industry=t.get("industry"), context=collection_context)
+                                        business_name=t.get("name"), industry=t.get("industry"), context=collection_context,
+                                        **({"previous": previous} if previous else {}))
     except ValueError as e:
-        return JSONResponse({"error": str(e)}, status_code=400)
+        return error(str(e), 400)
     except Exception as e:
         logging.getLogger("blautom8.onboarding").warning(
             "kb_website build failed (tenant %s, url %r): %r", ctx.tenant_id, url, e)
-        return JSONResponse({"error": "Could not read that site — check the address, "
-                                      "or add your facts below instead."}, status_code=502)
+        return error("Could not read that site — check the address, "
+                     "or add your facts below instead.", 502)
+    if from_settings and result.get("unchanged"):
+        from app.dashboard import _kb_redirect
+        return _kb_redirect(msg="No changes found on the pages checked. Your saved notes are unchanged.")
     if result.get('distillation_error'):
-        return JSONResponse({'error':result['distillation_error']},status_code=422)
+        return error(result['distillation_error'], 422)
     if not result["entries"]:
-        return JSONResponse({"error": "Couldn't find usable facts on that site — "
-                                      "upload a file or paste a few notes instead."},
-                            status_code=422)
-    from app import knowledge_review
+        return error("Couldn't find usable facts on that site — "
+                     "upload a file or paste a few notes instead.", 422)
     evidence_pages = result.pop('evidence_pages', None)
     if settings.knowledge_source_review_enabled:
         if evidence_pages is None:
             raise HTTPException(503, 'Source capture could not be confirmed. Nothing was staged.')
-    row = knowledge_review.stage(ctx.tenant_id, result["entries"], origin="Website: " + result["site"], questions=result.get("questions"),source_units=result.get("source_units"), authority_context=knowledge_review.load(ctx.tenant_id), capture_manifest=result.get('capture_manifest'),
+    latest = knowledge_review.load(ctx.tenant_id)
+    options = {}
+    if from_settings:
+        require_source_writer(ctx)
+        if knowledge_review.website_settings(latest)["pending"]:
+            return RedirectResponse("/app/knowledge#website-reader", status_code=303)
+        # Two overlapping submissions for the same revision share one pending batch.
+        from uuid import uuid5, NAMESPACE_URL
+        options = {"return_to": "/app/knowledge",
+                   "review_id": str(uuid5(NAMESPACE_URL, f"website:{ctx.tenant_id}:{latest['version']}"))}
+    row = knowledge_review.stage(
+        ctx.tenant_id, result["entries"], origin="Website: " + result["site"],
+        questions=result.get("questions"), source_units=result.get("source_units"),
+        authority_context=latest, capture_manifest=result.get("capture_manifest"), **options,
         **({'evidence_pages': evidence_pages} if evidence_pages is not None else {}))
+    if from_settings:
+        return RedirectResponse("/onboarding/knowledge/review/" + row["id"], status_code=303)
     fragments = _knowledge_review_fragments(request, ctx)
     return JSONResponse({**result, **fragments, "review_id": row["id"]})
 
@@ -1207,14 +1240,32 @@ def _knowledge_review_row(context, review_id):
     return row
 
 
+def _settings_website(row):
+    payload = row['payload']
+    return payload.get('return_to') == '/app/knowledge' and payload.get('origin', '').startswith('Website: ')
+
+
+def _review_page(ctx, context, view, **extra):
+    from app import knowledge_review
+    values = dict(review=view, review_coverage=knowledge_review.topic_view(context), **extra)
+    if _settings_website(view):
+        from app import dashboard
+        return dashboard._ctx("knowledge", ctx, settings_review=True,
+                              knowledge_source_review_enabled=settings.knowledge_source_review_enabled, **values)
+    return _step_ctx("knowledge", **values)
+
+
 @router.get("/knowledge/review/{review_id}")
 def knowledge_review_get(request: Request, review_id: str, ctx: TenantCtx = Depends(require_tenant)):
     from app import knowledge_review
     context = knowledge_review.load(ctx.tenant_id)
     row = _knowledge_review_row(context,review_id)
     if row["state"] != "pending": return RedirectResponse(row["payload"].get("return_to","/onboarding/knowledge"),status_code=303)
-    return templates.TemplateResponse(request,"knowledge_review.html",_step_ctx('knowledge',review=knowledge_review.review_view(context,row),
-        review_coverage=knowledge_review.topic_view(context)),headers={"Cache-Control":"no-store"})
+    if _settings_website(row):
+        from app.knowledge_source_routes import require_source_writer
+        require_source_writer(ctx)
+    return templates.TemplateResponse(request, "knowledge_review.html",
+        _review_page(ctx, context, knowledge_review.review_view(context, row)), headers={"Cache-Control":"no-store"})
 
 
 @router.post("/knowledge/review/{review_id}",dependencies=[Depends(require_csrf)])
@@ -1228,13 +1279,19 @@ async def knowledge_review_save(request: Request, review_id: str, ctx: TenantCtx
             target=row['payload'].get('return_to','/onboarding/knowledge')
             return JSONResponse({'saved':True,'return_to':target},headers={'Location':target})
         return RedirectResponse(row['payload'].get('return_to','/onboarding/knowledge'),status_code=303)
-    if row['payload'].get('source_snapshot'):
+    if row['payload'].get('source_snapshot') or _settings_website(row):
         from app.knowledge_source_routes import require_source_writer
         require_source_writer(ctx)
     try:
         if form.get("operation") == "discard":
-            result = db.db().rpc("admit_knowledge_review",{"p_tenant":ctx.tenant_id,"p_review":review_id,
-                "p_expected":form.get("version"),"p_payload":row["payload"],"p_notes":[],"p_discard":True}).execute().data
+            try:
+                result = db.db().rpc("admit_knowledge_review", {
+                    "p_tenant": ctx.tenant_id, "p_review": review_id, "p_expected": form.get("version"),
+                    "p_payload": row["payload"], "p_notes": [], "p_discard": True}).execute().data
+            except Exception as exc:
+                if "BLAM8_KNOWLEDGE_REVIEW_STALE" not in str(exc):
+                    raise
+                raise HTTPException(409, "The review changed. Reload before discarding it.") from exc
             if result is not True: raise HTTPException(409,"The review changed. Reload before discarding it.")
         elif form.get("operation") != "preview":
             admitted = await knowledge_review.admit(ctx.tenant_id,row,context,form,reviewer=getattr(ctx,"user_id",None))
@@ -1252,13 +1309,14 @@ async def knowledge_review_save(request: Request, review_id: str, ctx: TenantCtx
             if request.headers.get('accept') == 'application/json':
                 html = templates.env.get_template('_knowledge_review.html').render(request=request,review=view)
                 return JSONResponse({'review_html': html, 'summary': f"Check complete: {view['summary']['overlaps']} possible overlaps; {view['summary']['unresolved']} source statements need a decision. No facts saved.", 'site_state': knowledge_review.website_state(context)})
-            return templates.TemplateResponse(request,"knowledge_review.html",_step_ctx('knowledge',review=view,
-                review_coverage=knowledge_review.topic_view(context), preview_complete=True))
+            return templates.TemplateResponse(request, "knowledge_review.html",
+                _review_page(ctx, context, view, preview_complete=True))
     except HTTPException as exc:
         if request.headers.get('accept') == 'application/json':
             return JSONResponse({'detail':exc.detail},status_code=exc.status_code,headers=exc.headers)
-        return templates.TemplateResponse(request,"knowledge_review.html",_step_ctx('knowledge',review=knowledge_review.review_view(context,row,form),
-            review_coverage=knowledge_review.topic_view(context),error=exc.detail),status_code=exc.status_code)
+        return templates.TemplateResponse(request, "knowledge_review.html",
+            _review_page(ctx, context, knowledge_review.review_view(context, row, form), error=exc.detail),
+            status_code=exc.status_code)
     except Exception:
         raise HTTPException(503,"The decision could not be confirmed. Reload to check before retrying.") from None
     if request.headers.get('accept') == 'application/json':

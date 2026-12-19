@@ -409,11 +409,23 @@ async def distill(tenant_id: str, site: str, pages: list[dict], *,
     return result
 
 
+def page_hashes(manifest):
+    """Compare only complete captures. An omitted page cannot prove no change."""
+    if not manifest or any(p.get("status") != "read" or p.get("omitted_chars")
+                           or not p.get("available_hash") for p in manifest):
+        return {}
+    return {p["url"]: p["available_hash"] for p in manifest}
+
+
 async def build(tenant_id: str, url: str, *, business_name: str | None = None,
-                industry: str | None = None, context=None) -> dict:
-    """The whole flow behind the onboarding endpoint: crawl then distill.
+                industry: str | None = None, context=None, previous=None) -> dict:
+    """Crawl and distill. A complete unchanged reread needs no new proposals.
     Returns {site, pages: [url, …], entries: [{label, content}, …]}."""
     site, pages = await crawl(url, **({"context": context} if context else {}))
+    if previous and site == previous["site"]:
+        hashes = page_hashes(getattr(pages, "manifest", []))
+        if hashes and hashes == page_hashes(previous["manifest"]):
+            return {"site": site, "unchanged": True}
     entries = await distill(tenant_id, site, pages,
                             business_name=business_name, industry=industry, **({"context": context} if context else {}))
     from app.knowledge_fidelity import inventory

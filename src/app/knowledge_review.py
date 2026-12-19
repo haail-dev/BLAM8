@@ -61,6 +61,26 @@ def grounded_reply(context):
     return {"reply":text,"link":{"label":"Review actual pending Knowledge","href":"/onboarding/knowledge/review/"+pending[0]["id"]}}
 
 
+def website_settings(context, default_url=""):
+    """Use only this business's current website sources and resumable reviews."""
+    sources = {s["source"] for s in context["sources"] if s.get("mailbox_id") is None}
+    pending, previous = [], None
+    for row in reversed(context["reviews"]):
+        payload = row["payload"]
+        origin = payload.get("origin", "")
+        if not origin.startswith("Website: "):
+            continue
+        site = origin.removeprefix("Website: ")
+        if row["state"] == "pending":
+            pending.append({"id": row["id"], "site": site, "count": len(payload["entries"])})
+        elif row["state"] == "saved" and previous is None:
+            admitted = {n["admitted_source"] for n in payload["entries"] if n.get("admitted_source")}
+            if admitted & sources:
+                previous = {"site": site, "manifest": payload.get("capture_manifest") if admitted <= sources else None}
+    return {"url": previous["site"] if previous else default_url or "",
+            "previous": previous, "pending": pending}
+
+
 def website_state(context):
     pending = [r for r in context['reviews'] if r['state']=='pending' and r['payload'].get('origin','').startswith('Website')]
     saved_names = {n.get('admitted_source') for r in context['reviews'] if r['state']=='saved'
