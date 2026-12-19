@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "basis": "Settings website scans show progress and guard repeat taps. A failed connection offers a read-only draft check. Ordinary form redirects and review requirements are unchanged. See docs/verified-behaviours.md and tests/test_settings_website.py. No commercial or automatic booking changes.",
+  "basis": "Knowledge review distinguishes pending notes from reviewed decisions. Save readiness and validation feedback are shown at the button. Existing admission checks remain in force. See docs/verified-behaviours.md and tests/test_knowledge_inline_editor_browser.py. No commercial or automation changes.",
   "capabilities": {
     "email": {
       "signature": "bbd6f6d044ca055133871fcd8bb9797d41d875b54d6ff88612abfd5d8cb43ce2",
@@ -319,7 +319,7 @@
       }
     },
     "scheduling": {
-      "signature": "6f268c208338745ad4624289faccf869df67be4dbf1cfcdf18298daca2b46091",
+      "signature": "312124349d44276f9ab42f4592a8b72ee050d48cc248c77fbbb6f2f63677707e",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -601,7 +601,7 @@
       }
     },
     "crm": {
-      "signature": "18a17e66f4bebef52746f8db9cbeea9774eae2e4db20fe2eb5a583f7b3eb4f6e",
+      "signature": "c4647a848cba596f802feb52a661791e018d28ebbcbb6c03b2a09646e937a5be",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -760,7 +760,7 @@
       }
     },
     "subjects": {
-      "signature": "16ca28a198586214e5aef9cf33b52e7068a43d6f36cc926a805c1fbf3487e7aa",
+      "signature": "0ecd443e4f185c41c3518b5a758bdf802192c71acf4468ae7d00af42dec50274",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -875,7 +875,7 @@
       }
     },
     "packages": {
-      "signature": "658fca56d58164ba74e3fb1506a2ebe2779d48fac937f4821dcb748f6fd718b9",
+      "signature": "f05032fb0f275f7c9f3c3ee62c72003e37b8d10bf9b2b908f3c33788388d1395",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1016,7 +1016,7 @@
       }
     },
     "progress": {
-      "signature": "8f7a943bbed2cbe451dff7fdb6fca7ec526039bdeb5b65b5babfc5c9ffffef44",
+      "signature": "682f89d455f887851a78e346b5e07ecccf34d09ed10209dce2962b038038ec10",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1157,7 +1157,7 @@
       }
     },
     "money": {
-      "signature": "093dc984bc5003d3b00c06cc0da6ef96a36d01df9c49671ff695cd69df479366",
+      "signature": "552f07a1e244b835a14a294fc1006964283da9f520c2785a65e9335137ca96be",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1292,7 +1292,7 @@
       }
     },
     "people": {
-      "signature": "1d20d5904124056073ecc7b2653c2ba0bc8ae9f42197b1a7f9d41a21ef83a698",
+      "signature": "b3fed20824b6fcb542bed2a550e3ccfba328d4722534f4b47d7bc92cd4a54868",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1722,7 +1722,7 @@
       }
     },
     "owner.assistant": {
-      "signature": "e46d2f1b8d86d09f0e2bb5657903285d2db35656479ab9a71f8da68a6bba0f11",
+      "signature": "043a037f0a510ba6288efdc52fbac12a25b29cef26e8c20dae1738421b0a62e9",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -3539,7 +3539,7 @@
       }
     },
     "extensions": {
-      "signature": "b096482474a642b283260380ed8742aa0f19647e571d7095481aceafecedf606",
+      "signature": "4939da53b606adef586b478ae00ac678398b40d2f5a4d563bf0237c258234124",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -3660,7 +3660,7 @@
       }
     },
     "automation.scheduled": {
-      "signature": "651d4088c371d0ff95b11060d1bbe0b9ab4a9111ceede133000f24c54ff0b45f",
+      "signature": "de85b32267fbf559e955e0e439492043ff2eb250684905495ed63678c9a286bb",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3757,7 +3757,7 @@
       }
     },
     "outreach": {
-      "signature": "e0673adb349da619ed4689030be3a33e1fdddda0480ffbb20c3280aea0683812",
+      "signature": "2c7235e5d1ee6170488ed19ce9cf2e8b62b93f11bddee1c85f8b2fe775d61b62",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3854,7 +3854,7 @@
       }
     },
     "knowledge.review": {
-      "signature": "1c701f59ebb3895c9acf2b975c8337a23a9b2f231e778313b002824cd6a11b44",
+      "signature": "258263b900c1b2de61f9f38ebcf431cfcdff970aea08d7d38e2e8ba2059d1b3d",
       "surfaces": {
         "/pages": {
           "disposition": "reviewed_unchanged",

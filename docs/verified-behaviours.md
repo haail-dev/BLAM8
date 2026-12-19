@@ -1,5 +1,15 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Knowledge review controls (19 December 2026)
+
+In Settings and onboarding, **Mark as reviewed** turns green and shows a tick
+when a note is marked to keep. Editing its wording or leaving it for later
+removes that decision. Save stays disabled until each note has a decision
+and the visible overlaps have been resolved. The explanation beside Save
+updates as decisions change. Server validation still checks the final wording
+and saved evidence. A rejected save shows its message beside the button.
+Covered by `tests/test_knowledge_inline_editor_browser.py`.
+
 ## Website review after setup (19 December 2026)
 
 In Settings → Knowledge, people with permission to change settings can read
