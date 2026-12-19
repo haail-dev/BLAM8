@@ -124,6 +124,9 @@ class _Proof:
     code: str
     expires: float
     attempts: int = 5
+    processing: bool = False
+    completed: float = 0
+    receipt: dict | None = None
 
 
 # Same single-worker boundary as portal sessions. A restart loses pending proofs.
@@ -131,7 +134,8 @@ _pending: dict[str, _Proof] = {}
 _lock = Lock()
 
 
-def _take(tid, body):
+def _take(tid, body, started):
+    """Only one submission may write. Later retries may read its verified receipt."""
     with _lock:
         proof = _pending.get(body.challenge)
         if not proof or proof.tenant_id != tid:
@@ -139,12 +143,16 @@ def _take(tid, body):
         if proof.expires <= time.monotonic():
             _pending.pop(body.challenge)
             return None
-        proof.attempts -= 1
         if not secrets.compare_digest(proof.code, body.code):
+            proof.attempts -= 1
             if not proof.attempts:
                 _pending.pop(body.challenge)
             return None
-        return _pending.pop(body.challenge)
+        if proof.processing or started < proof.completed:
+            return {"error": "processing"}
+        if not proof.receipt:
+            proof.processing = True
+        return proof
 
 
 def _pilot(tid):
@@ -265,14 +273,49 @@ async def request_code(slug: str, body: Selection, request: Request):
 
 @router.post("/confirm", dependencies=[Depends(rate_limit("portal_booking_confirm", 20, 3600))])
 async def confirm(slug: str, body: Confirmation, request: Request):
-    from app import portal
     from starlette.concurrency import run_in_threadpool
+    started = time.monotonic()
     t, _ = await run_in_threadpool(_business, slug)
     if not _pilot(t["id"]):
         raise HTTPException(404)
-    proof = _take(t["id"], body)
+    proof = _take(t["id"], body, started)
     if not proof:
         return {"error": "code"}
+    if isinstance(proof, dict):
+        return proof
+    if proof.receipt:
+        # Recheck the original row only. A moved or cancelled booking must
+        # never be revived or described by an out-of-date confirmation.
+        receipt = proof.receipt
+        try:
+            row = await run_in_threadpool(db.get_booking, receipt["booking_id"], proof.tenant_id)
+        except Exception:
+            return {"error": "uncertain"}
+        if not row or row.get("contact") != proof.choice.email or not _same_booking(receipt, row):
+            return {"error": "uncertain"}
+        return _confirmation(receipt)
+    try:
+        result = await _book_once(slug, request, proof)
+        if not result.get("booked"):
+            return result
+        with _lock:
+            proof.receipt = result["booking"]
+            proof.completed = time.monotonic()
+        return _confirmation(proof.receipt)
+    finally:
+        with _lock:
+            proof.processing = False
+            if not proof.receipt:
+                _pending.pop(body.challenge, None)
+
+
+def _confirmation(row):
+    return {"booked": True, "date": row["date"], "window": row["window"], "ref": row["booking_ref"]}
+
+
+async def _book_once(slug, request, proof):
+    from app import portal
+    from starlette.concurrency import run_in_threadpool
     choice = proof.choice
     t, cfg, profile, rules, starts = await run_in_threadpool(_check, slug, choice)
     if (proof.tenant_id != t["id"] or proof.revision != (profile.identity, rules)
@@ -295,8 +338,7 @@ async def confirm(slug: str, body: Confirmation, request: Request):
         return {"error": result["error"]}
     if not result.get("booked"):
         return {"error": "changed"}
-    row = result["booking"]
-    return {"booked": True, "date": row["date"], "window": row["window"], "ref": row["booking_ref"]}
+    return result
 
 
 def _same_booking(view, booking):

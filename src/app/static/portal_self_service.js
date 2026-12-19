@@ -17,6 +17,8 @@
     delivery: 'We couldn’t send the code. Please contact the business.',
     limit: 'Please wait before trying again.',
     unavailable: 'This option is unavailable. Please contact the business.',
+    processing: 'Your booking is still being checked. Wait a moment, then submit the same code again.',
+    interrupted: 'Connection interrupted. Submit the same code again before it expires to check this booking. If it has expired, contact the business first.',
     uncertain: 'We couldn’t verify the outcome. Check with the business before booking again.'
   };
   async function post(path, payload) {
@@ -278,7 +280,7 @@
         await run();
       } catch (err) {
         message.textContent = err instanceof TypeError ?
-          (form === review ? messages.uncertain : 'Connection interrupted. Please try again.') : err.message;
+          (form === review ? messages.interrupted : 'Connection interrupted. Please try again.') : err.message;
       } finally {
         lock(false);
       }

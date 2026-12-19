@@ -260,6 +260,8 @@ def test_create_booking_respects_the_budget_and_confirms(monkeypatch):
         lambda tid, day, window, summary, **kw: (
             {"id": "b1", "booking_ref": "BK-1001", "booking_date": str(day),
              "window": window, "status": "proposed", "summary": summary}, None))
+    monkeypatch.setattr(portal_data.db, "get_booking", lambda bid, tid: {"id": bid, "status": calls["status"], "booking_ref": "BK-1001",
+        "booking_date": "2026-08-01", "window": "am"})
     monkeypatch.setattr(portal_data.db, "set_booking_status",
                         lambda bid, status, tid, **k: calls.setdefault("status", status))
     async def _no_push(*a, **k):
@@ -363,6 +365,7 @@ def test_stay_check_and_create_ride_the_email_executor(monkeypatch):
     monkeypatch.setattr(portal_data.scheduling, "make_executor",
                         lambda *a, **k: (fake_execute, state))
     statuses = {}
+    monkeypatch.setattr(portal_data.db, "get_booking", lambda bid, tid: dict(state["bookings"][0], status=statuses[bid]))
     monkeypatch.setattr(portal_data.db, "set_booking_status",
                         lambda bid, status, tid, **k: statuses.setdefault(bid, status))
 
@@ -520,6 +523,7 @@ def test_portal_booking_sends_the_confirmation_email(monkeypatch):
     monkeypatch.setattr(mailbox, "send_mail", fake_send)
     monkeypatch.setattr(portal, "email_footer",
                         lambda tid, cfg, email: "\n\n---\nYour reference: WILL-7K**")
+    monkeypatch.setattr(portal_data.db, "get_booking", lambda bid, tid: dict(row, status="confirmed"))
     monkeypatch.setattr(portal_data.db, "set_booking_status", lambda *a, **k: None)
     monkeypatch.setattr(portal_data.db, "log_agent_event", lambda *a, **k: None)
     monkeypatch.setattr(portal_data.crm, "note_contact_activity", lambda *a, **k: None)
@@ -1507,6 +1511,8 @@ def test_create_booking_writes_the_crm_timeline(monkeypatch):
         lambda tid, day, window, summary, **kw: (
             {"id": "b1", "booking_ref": "BK-1001", "booking_date": str(day),
              "window": window, "status": "proposed", "summary": summary}, None))
+    monkeypatch.setattr(portal_data.db, "get_booking", lambda bid, tid: {"id": bid, "status": "confirmed", "booking_ref": "BK-1001",
+        "booking_date": "2026-08-01", "window": "am"})
     monkeypatch.setattr(portal_data.db, "set_booking_status", lambda *a, **k: None)
     async def _no_cal(*a, **k):
         return None
@@ -1821,3 +1827,81 @@ def test_portal_checks_named_diary_before_confirming_window_booking(monkeypatch)
     out = _run(portal_data.execute(session, 'create_booking', dict(
         booking_date='2030-01-15', window='day', summary='Wedding', booking_diary='Weddings')))
     assert out.get('missing') == ['Venue'] and not session.bookings_made
+
+
+@pytest.mark.parametrize("persisted", [
+    None, {"id": "b1", "status": "proposed"}, {"id": "b1", "status": "cancelled"},
+    {"id": "other", "status": "confirmed"}, "read_error", "write_error"])
+def test_chat_confirms_only_persisted_bookings(monkeypatch, persisted):
+    def read(bid, tid):
+        if persisted == "read_error":
+            raise RuntimeError("unavailable")
+        return persisted
+
+    from unittest.mock import AsyncMock, Mock
+    from app import calendar_sync
+
+    def write(*args):
+        if persisted == "write_error":
+            raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(calendar_sync, "push_bookings", AsyncMock())
+    monkeypatch.setattr(portal_data, "_send_booking_confirmation", AsyncMock())
+    monkeypatch.setattr(portal_data.push, "notify", Mock())
+    monkeypatch.setattr(portal_data.db, "set_booking_status", write)
+    monkeypatch.setattr(portal_data.db, "get_booking", read)
+    session = _session(contact={"id": "c1", "email": "guest@example.invalid"})
+    row = {"id": "b1", "status": "proposed"}
+    out = _run(portal_data._finalise_portal_booking(
+        session, row, "Visit", "Guest", "guest@example.invalid", "2027-01-08"))
+    assert out == {"error": "verification_unavailable"}
+    assert not session.bookings_made and row["status"] == "proposed"
+    calendar_sync.push_bookings.assert_not_awaited()
+    portal_data._send_booking_confirmation.assert_not_awaited()
+    portal_data.push.notify.assert_not_called()
+
+
+@pytest.mark.parametrize("tool", ["create_booking", "create_appointment", "move_booking"])
+@pytest.mark.parametrize("outcomes,expected", [
+    (["slot_full"], "That time is full"), (["full"], "That time is full"),
+    (["service_day_full"], "That time is full"),
+    (["verification_unavailable"], "before trying again"),
+    (["slot_full", "booked"], "Booked (BK-42) for 2027-01-08 pm"),
+    (["booked", "full"], "Booked (BK-42) for 2027-01-08 pm"),
+    (["slot_full", "missing_info"], "full"),
+    (["slot_full", "lookup_failed"], "before trying again"),
+    (["slot_full", "requested"], "still needs approval"),
+])
+def test_chat_reports_the_diary_outcome(client, monkeypatch, tool, outcomes, expected):
+    import json
+    _page_env(monkeypatch)
+    monkeypatch.setattr(portal.db, "crm_contact_by_reference", lambda *a: {
+        "id": "c1", "name": "Guest", "email": "guest@example.invalid", "reference_code": "ACME-7K3M"})
+    monkeypatch.setattr(portal.usage, "record_anthropic", lambda *a, **kw: None)
+
+    saved = []
+    monkeypatch.setattr(portal.db, "insert_portal_messages", lambda tid, email, rows: saved.extend(rows))
+
+    async def answer(*args, on_tool, on_result, **kwargs):
+        for outcome in outcomes:
+            await on_tool(tool, {})
+            await on_result(tool, {outcome: True, "booking": {
+                "booking_ref": "BK-42", "date": "2027-01-08", "window": "pm"}}
+                if outcome in ("booked", "requested") else {"error": outcome})
+        return "Everything is confirmed.", {}, "offline"
+
+    monkeypatch.setattr(portal.portal_chat, "answer_portal", answer)
+    res = client.post("/api/portal/chat", json={
+        "slug": "acme-plumbing", "question": "Book that time", "ref": "ACME-7K3M"})
+    done = json.loads(res.text.strip().splitlines()[-1])
+    assert done["type"] == "done" and expected in done["reply"]
+    assert "Everything is confirmed" not in done["reply"]
+    assert saved[-1] == {"role": "assistant", "content": done["reply"]}
+
+
+def test_refusal_uses_only_diary_alternatives():
+    options = [{"date": "2027-01-08", "window": "14:00"}]
+    reply = portal._booking_reply([{"error": "slot_full"}], options, "Booked for 15:00")
+    assert "14:00" in reply and "15:00" not in reply
+    stay = {"error": "full", "nearest_arrival": "2027-01-08T14:00", "nearest_departure": "2027-01-09T10:00"}
+    assert "2027-01-09T10:00" in portal._booking_reply([stay], [], "Reserved")

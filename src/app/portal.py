@@ -649,6 +649,7 @@ _TOOL_LABELS = {
 # is honest whatever came back.
 _TOOL_FAIL_LABELS = {
     "create_booking": "Couldn't book that",
+    "create_appointment": "Couldn't book that appointment",
     "move_booking": "Couldn't move that booking",
     "escalate_to_business": "Couldn't pass that on",
     "lookup_reference": "That code didn't match",
@@ -669,12 +670,55 @@ _TOOL_SOFT_LABELS = {
 }
 
 
+_BOOKING_ACTIONS = {"create_booking", "create_appointment", "move_booking"}
+_FULL = {"slot_full", "full", "service_day_full"}
+_UNCERTAIN = {"verification_unavailable", "lookup_failed", "could_not_verify"}
+
+
+def _booking_reply(results: list[dict], slots: list[dict], reply: str) -> str:
+    """Report mixed attempts from diary results, never from a guessed success."""
+    errors = {r.get("error") for r in results}
+    if not errors.intersection(_FULL | _UNCERTAIN):
+        return reply
+    lines = []
+    for result in results:
+        booking = result.get("booking") or {}
+        ref = booking.get("booking_ref")
+        suffix = f" ({ref})" if ref else ""
+        if result.get("requested"):
+            lines.append(f"Your change request{suffix} was sent for review. It still needs approval.")
+        elif result.get("booked") or result.get("moved"):
+            action = "Booked" if result.get("booked") else "Moved"
+            when = " ".join(str(booking[k]) for k in ("date", "window") if booking.get(k))
+            lines.append(f"{action}{suffix}" + (f" for {when}" if when else "") + ".")
+    if errors.intersection(_FULL):
+        lines.append("That time is full." if len(results) == 1 else
+                     "At least one requested time was full and couldn't be secured.")
+    if errors.intersection(_UNCERTAIN):
+        lines.append("I couldn’t verify the booking. Please check with the business before trying again.")
+    elif len(lines) == 1:
+        # Only display alternatives from a fresh diary query after the refusal.
+        options = [f"{s['date']} {s['window']}" for s in slots[:2]
+                   if s.get("date") and s.get("window")]
+        if options:
+            lines.append("Other available times include " + " or ".join(options) + ".")
+        else:
+            last = results[-1]
+            if last.get("nearest_arrival") and last.get("nearest_departure"):
+                lines.append(f"The nearest alternative is {last['nearest_arrival']} to {last['nearest_departure']}.")
+            else:
+                lines.append("Would you like me to check another time?")
+    return " ".join(lines)
+
+
 def _settled_label(name: str, out) -> str | None:
     """The pill's honest settled label for one tool RESULT — None keeps the
     call-time label (success, or a read-tool whose neutral label is already
     honest)."""
     if not (isinstance(out, dict) and out.get("error")):
         return None
+    if name in _BOOKING_ACTIONS and out["error"] in _UNCERTAIN:
+        return "Couldn’t verify the booking"
     return _TOOL_SOFT_LABELS.get(out["error"]) or _TOOL_FAIL_LABELS.get(name)
 # Pill click-through detail, PER-TOOL allowlisted. Deliberately tight: identity
 # args (reference codes, emails) must never echo into the page — the identity
@@ -1037,7 +1081,15 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
         await queue.put({"type": "tool", "name": name,
                          "hint": hint, "label": label, "detail": detail})
 
+    booking_outcomes = []
+    alternatives = []
+
     async def _on_result(name: str, out) -> None:
+        if name in _BOOKING_ACTIONS:
+            booking_outcomes.append(out if isinstance(out, dict) else {"error": "lookup_failed"})
+            alternatives.clear()
+        elif name in ("check_availability", "check_appointment_availability") and isinstance(out, dict):
+            alternatives[:] = out.get("slots") or []
         # Honest pills (live e2e 2026-09-03): "Booked you in" settled on a
         # create_booking that returned invalid_window. Once the result is in,
         # an action tool that ERRORED corrects its pill — the page swaps the
@@ -1055,6 +1107,8 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
     async def _executor(name: str, args: dict) -> dict:
         if name in financial_tools:
             return {"error": "handled_by_business"}
+        if name in _BOOKING_ACTIONS and any(r.get("error") in _UNCERTAIN for r in booking_outcomes):
+            return {"error": "verification_unavailable"}
         return await portal_data.execute(session, name, args)
 
     async def _run() -> None:
@@ -1091,6 +1145,7 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
                                        operation=bill_op, module="portal")
                 if owner_handles_money and money_policy.mentions_money(reply):
                     reply = handoff
+            reply = _booking_reply(booking_outcomes, alternatives, reply)
             customer = None
             if session.contact:
                 # Masked view only + an opaque session token — the full
@@ -1122,8 +1177,8 @@ async def portal_chat_endpoint(body: ChatRequest, request: Request) -> Streaming
                        detail={"message": question[:300],
                                "tools_called": tools_called})
             await queue.put({"type": "done",
-                             "reply": "Sorry — I had trouble with that. Could "
-                                      "you try again in a moment?",
+                             "reply": _booking_reply(booking_outcomes, alternatives,
+                                 "Sorry — I had trouble with that. Could you try again in a moment?"),
                              "customer": None, "trail": trail})
         await queue.put(None)
 

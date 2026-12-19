@@ -264,6 +264,8 @@ def test_choose_confirms_existing_row_releases_sibling_and_notifies_once(no_db, 
         sibling["status"] = "cancelled"
         return chosen
     monkeypatch.setattr(portal_data.db, "accept_offered_booking", accept)
+    monkeypatch.setattr(portal_data.db, "get_booking", lambda bid, tid: next(b for b in rows if b["id"] == bid))
+    monkeypatch.setattr(portal_data.db, "bookings_for_contact", lambda *a: rows)
     monkeypatch.setattr(portal_data, "_flavour", lambda s: ("windows", [], [], []))
     monkeypatch.setattr(portal_data, "_dep_groups", lambda s: [])
     monkeypatch.setattr(portal_data, "_waitlist_on", lambda s: False)

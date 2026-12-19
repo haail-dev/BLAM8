@@ -94,7 +94,13 @@ def test_direct_search_code_and_confirmation(guest):
     assert result.json() == {"booked": True, "window": "10:00", "date": g.day, "ref": "BK-1"}
     assert g.rows[0]["resource_type"] == "West" and g.rows[0]["status"] == "confirmed"
     assert g.rows[0]["details"]["Party size"] == "3"
+    assert g.post("confirm", **proof).json() == result.json()
+    assert g.post("confirm", **wrong).json() == {"error": "code"}
+    assert g.post("confirm", **proof, email="other@example.invalid").status_code == 422
+    assert g.client.post("/api/portal/b/confirm", json=proof).status_code == 404
+    direct._pending[proof["challenge"]].expires = 0
     assert g.post("confirm", **proof).json() == {"error": "code"}
+    calendar_sync.push_bookings.assert_awaited_once()
     assert len(g.contacts) == len(g.emails) == len(g.rows) == 1
     crm_intel.resolve_from_action.assert_not_awaited()
 
@@ -357,3 +363,44 @@ def test_review_request_does_not_duplicate_notifications(reservation):
     assert len(set(keys)) == 1
     portal_data.push.notify.assert_called_once()
     assert g.row["window"] == "10:00"
+
+
+@pytest.mark.parametrize("change", [
+    {"status": "cancelled"}, {"window": "12:00"}, {"contact": "other@example.invalid"},
+    {"booking_ref": "BK-2"}, {"booking_date": "2020-01-01"}])
+def test_retry_never_reconfirms_changed_booking(guest, change):
+    proof = guest.request()
+    assert guest.post("confirm", **proof).json()["booked"]
+    guest.rows[0].update(change)
+    assert guest.post("confirm", **proof).json() == {"error": "uncertain"}
+    assert len(guest.contacts) == len(guest.rows) == 1
+    calendar_sync.push_bookings.assert_awaited_once()
+
+
+def test_retry_only_reads_original_result_after_completion(guest, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    entered, release = Event(), Event()
+    original = db.crm_get_or_create_contact
+
+    def pause(*args, **kwargs):
+        entered.set()
+        assert release.wait(10)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(db, "crm_get_or_create_contact", pause)
+    guest.cfg["portal_booking_confirmation"] = True
+    proof = guest.request()
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(guest.post, "confirm", **proof)
+        try:
+            assert entered.wait(10)
+            assert guest.post("confirm", **proof).json() == {"error": "processing"}
+        finally:
+            release.set()
+        receipt = first.result().json()
+    assert receipt["booked"]
+    assert guest.post("confirm", **proof).json() == receipt
+    assert len(guest.contacts) == len(guest.rows) == 1
+    assert len(guest.emails) == 2  # one code and one confirmation
+    calendar_sync.push_bookings.assert_awaited_once()
