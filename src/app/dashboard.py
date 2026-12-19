@@ -9058,13 +9058,23 @@ def knowledge_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)
     # Knowledge via chat (Kris 2026-09-04): the coverage strip and the ask —
     # best-effort, the page never waits on them.
     from app import knowledge_coverage
+    config = {}
     try:
         cov = knowledge_coverage.coverage(db.knowledge_source_texts(ctx.tenant_id, client=ctx.client))
-        brief = ((db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}).get("business_brief") or "")[:120]
+        config = db.get_tenant_config(ctx.tenant_id, client=ctx.client) or {}
+        brief = (config.get("business_brief") or "")[:120]
     except Exception:
         cov, brief = knowledge_coverage.coverage([]), ""
+    website = None
+    if kb.is_configured() and not ctx.viewing_as and people.can_do(_me(ctx), "settings", "change"):
+        from app import knowledge_review
+        try:
+            website = knowledge_review.website_settings(knowledge_review.load(ctx.tenant_id), config.get("website"))
+        except HTTPException:
+            # A review outage must leave the other source controls usable.
+            website = {"unavailable": True}
     return templates.TemplateResponse(request, "app/knowledge.html", _ctx(
-        "knowledge", ctx, sources=sources, knowledge_versions=knowledge_versions, configured=kb.is_configured(),
+        "knowledge", ctx, sources=sources, knowledge_versions=knowledge_versions, configured=kb.is_configured(), website=website,
         coverage=cov, ask_text=knowledge_coverage.ask_text(cov["missing"], brief),
         msg=request.query_params.get("msg"), err=request.query_params.get("err"),
         prefill=request.query_params.get("prefill"),
@@ -9099,6 +9109,14 @@ async def knowledge_upload(file: UploadFile = File(...), mailbox_id: str = Form(
     def _blocking():
         return _kb_redirect(msg=f"Imported {name} ({n} chunk{'' if n == 1 else 's'}).")
     return await run_in_threadpool(_blocking)
+
+
+@router.post("/knowledge/website", dependencies=[Depends(require_csrf)])
+async def knowledge_website(request: Request, url: str = Form(...), ctx: TenantCtx = Depends(require_onboarded)):
+    """Read linked pages for company-wide review without advancing setup."""
+    from app import onboarding
+    require_page(ctx, "knowledge")
+    return await onboarding.read_website(request, url, ctx, from_settings=True)
 
 
 @router.post("/knowledge/url", dependencies=[Depends(require_csrf)])

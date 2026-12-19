@@ -56,6 +56,34 @@
   {% if coverage.missing %}<p class="mt-2 text-xs text-slate-500">Grey ones the agent will have to defer on.{% if ask_text %} <button type="button" data-concierge-ask="{{ ask_text }}" class="text-brand font-medium hover:underline">Ask me for them →</button>{% endif %}</p>{% endif %}
 </div>
 {% endif %}
+  {% if website %}
+  <section id="website-reader" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+    {% if website.unavailable %}
+    <p role="status" class="text-sm text-slate-600">Website reviews are unavailable. Reload to check your drafts.</p>
+    {% elif website.pending %}
+    <h2 class="text-base font-semibold text-navy">Website drafts ready to review</h2>
+    <p class="text-sm text-slate-500">Finish reviewing these drafts before reading another site. Your saved notes are unchanged.</p>
+    {% for batch in website.pending %}
+    <a class="block text-sm font-semibold text-brand break-words" href="/onboarding/knowledge/review/{{ batch.id }}">Review {{ batch.count }} draft{{ '' if batch.count == 1 else 's' }} · {{ batch.site }}</a>
+    {% endfor %}
+    {% else %}
+    <div>
+      <h2 class="text-base font-semibold text-navy">Read your website</h2>
+      <p class="mt-1 text-sm text-slate-500">BLAM8 reads linked pages and suggests notes. You choose what to save.{% if enterprise and boxes %} Approved notes apply to every mailbox.{% endif %}</p>
+    </div>
+    <form method="post" action="/app/knowledge/website" class="space-y-3" data-website-reader>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <label class="block text-sm font-medium text-navy" for="website-address">Website address</label>
+      <input id="website-address" name="url" inputmode="url" autocomplete="url" required maxlength="2048"
+             class="w-full rounded-lg border border-slate-300 bg-white text-navy p-3 text-base"
+             placeholder="www.example.com" value="{{ website.url }}" data-previous="{{ website.previous.site if website.previous else '' }}">
+      <button type="submit" class="w-full rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{{ 'Check for changes' if website.previous else 'Read my website' }}</button>
+      <p role="status" hidden class="text-sm text-slate-600">Reading your website and preparing drafts…</p>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+
   <!-- Existing sources -->
   <section class="bg-white rounded-xl border border-slate-200">
     <div class="px-5 py-4 border-b border-slate-100">
@@ -150,8 +178,8 @@
   <!-- Import from URL -->
   <section class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
     <div>
-      <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Import from a URL</p>
-      <p class="{{ help }}">A web page or a published Google Sheet (File → Share → Publish to web → CSV). Imported once now.</p>
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Import a single page</p>
+      <p class="{{ help }}">Save one web page or published Google Sheet directly to Knowledge. Linked pages are skipped.</p>
     </div>
     <form method="post" action="/app/knowledge/url" class="space-y-3">
       <input type="hidden" name="knowledge_versions" value="{{ knowledge_versions|default([])|tojson|forceescape }}">
@@ -188,6 +216,28 @@
   // Edit a note in place: the text is fetched when the editor opens, so the page
   // never carries the whole knowledge base just in case someone edits one line.
   (function () {
+    var reader = document.querySelector("[data-website-reader]");
+    if (reader) {
+      var address = reader.elements.url;
+      var submit = reader.querySelector("button");
+      var progress = reader.querySelector("[role=status]");
+      function resetReader() {
+        address.readOnly = false;
+        submit.disabled = false;
+        submit.textContent = address.dataset.previous && address.value.trim() === address.dataset.previous
+          ? "Check for changes" : "Read my website";
+        progress.hidden = true;
+      }
+      address.addEventListener("input", resetReader);
+      window.addEventListener("pageshow", resetReader);
+      reader.addEventListener("submit", function (event) {
+        if (event.defaultPrevented) return;
+        if (submit.disabled) { event.preventDefault(); return; }
+        address.readOnly = true;
+        submit.disabled = true;
+        progress.hidden = false;
+      });
+    }
     document.querySelectorAll("[data-kb-edit]").forEach(function (btn) {
       var row = btn.closest("[data-kb-row]");
       var form = row.querySelector("[data-kb-form]");

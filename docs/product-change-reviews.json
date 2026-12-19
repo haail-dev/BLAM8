@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "basis": "Party size review. Diary settings controls larger-unit fallback. Availability, placement, rechecks and portal moves use the business policy. Manual entry and inbox approval behaviour are documented in docs/verified-behaviours.md and exercised by tests/test_party_rules.py. The shared maintenance map adds workspace.js and booking_confirm.py. Other capabilities, access, prices and public claims stay unchanged.",
+  "basis": "Website review in Settings uses the existing bounded reader and admission flow. A complete unchanged capture skips distillation. Saved Knowledge changes only after review. Single-page imports and setup remain available. See docs/verified-behaviours.md and tests/test_settings_website.py. No commercial or automatic booking changes.",
   "capabilities": {
     "email": {
-      "signature": "36b8441da9b96b6fbf07c122e88f894675a73ca17a900dedf206ab6b9c4decd8",
+      "signature": "bbd6f6d044ca055133871fcd8bb9797d41d875b54d6ff88612abfd5d8cb43ce2",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -199,7 +199,7 @@
       }
     },
     "knowledge": {
-      "signature": "b0532b75b971aeeef0e818546ce11cb4b159405062d5aa7f3eae9c43f2a8b295",
+      "signature": "3ebe3485fcfc9916fff00b657fd2f44ea86df16653dab20e5b05ad10ef7f93c0",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -319,7 +319,7 @@
       }
     },
     "scheduling": {
-      "signature": "bffae42326b8bafb0a9bce1520ff18a55e49b44ef7a3d97fefeac914b63d2686",
+      "signature": "e6e0d0fea9b20fb54c6000249d09f3fee6532382150e268346fdfccfd4f007b8",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -483,7 +483,7 @@
       }
     },
     "calendar": {
-      "signature": "31d88d6bf91f4fe3d44e9128f215e9c996712287f67d3bf4c719b7388ffc4b45",
+      "signature": "a8ddd3198c4abc8a13b9a49baea8aa9233f6165ece994199cf9f621a8b70e25b",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -601,7 +601,7 @@
       }
     },
     "crm": {
-      "signature": "d358c9d6d1b952dda008d551510801344f2632c1e56a35a312c87a9a557307af",
+      "signature": "c437e5bf45a59a3a78cc7fe655cbb14fa5f88c9581a80b3a109f1284b1d4190b",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -760,7 +760,7 @@
       }
     },
     "subjects": {
-      "signature": "484657fbe510dcc2c7d25fa5744de4edf448773e14d64a022063f52bcd264b70",
+      "signature": "cbd9fedd70156ef8642b0c39ff12aca80f6d8df9f0971db66a38b14877a429f8",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -875,7 +875,7 @@
       }
     },
     "packages": {
-      "signature": "a092f354c6797dd4babc79016aa1c37eaeb79903971bca9e0889cd297942814f",
+      "signature": "05e5c9b8ce6e690e13185d88001834b61ee065c531894ef5575876ffde5e3e23",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1016,7 +1016,7 @@
       }
     },
     "progress": {
-      "signature": "ed8ad56446ba3b2a0bd91abb092c3c708998c9907f271dbc423b48fcc12a375c",
+      "signature": "1516a6553388448d6c1c0a8e985a1709526c974f892ec38ac097d9f0c359d85c",
       "surfaces": {
         "/": {
           "disposition": "generated",
@@ -1157,7 +1157,7 @@
       }
     },
     "money": {
-      "signature": "60e3e7c148c1c7a800a00922a203edf3cf4fc6798fe0f638396a8b02ba43aad8",
+      "signature": "7348e10cd85949f8641a74a56bf497b0f7ee9201e60055bf91c9f040a9719d2d",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1292,7 +1292,7 @@
       }
     },
     "people": {
-      "signature": "8695d32ec582946e3034a93586b7bfe361d46a7cb046a2cdc0c529eb8d3aafda",
+      "signature": "74187174dd330aa858af826bf73aa69b8440ea1f27da015844fd589d606c263d",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1425,7 +1425,7 @@
       }
     },
     "portal": {
-      "signature": "aa8a14045bb605cac2a9389d8e463137b8e5af55c8ecc7b125ae865526270fb5",
+      "signature": "5a56228c6d3310ab459ba6f9e33ecfb6e5dfac9b918e521a841a60258d54517e",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -1544,7 +1544,7 @@
       }
     },
     "mailboxes": {
-      "signature": "f0da1eadddc57c66adf79a5b761384d2c6305f41f5b84875816774967e3a79d4",
+      "signature": "9e6546f4a3d0c035a3e10686ccc49cc9f6add1395e6fdd346858154a6f93579e",
       "surfaces": {
         "/help": {
           "disposition": "generated",
@@ -1722,7 +1722,7 @@
       }
     },
     "owner.assistant": {
-      "signature": "39703e0a377891f1ffd3ce720dfb16bd2c4562248f64e03377072e7fb8eccd85",
+      "signature": "311cf86df4e60a40f94215623d03cb91b3097795101664861a612c100cbf3aa6",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -2001,7 +2001,7 @@
       }
     },
     "product.help": {
-      "signature": "814fcfd8aa77b5173f30bbdc15dca7890c820f79f308df4612012c86ae99a629",
+      "signature": "faa93b8089eeca37672c4a9dfb6e38c1918d50cb3d405ebd17ad4c34dd46ee4a",
       "surfaces": {
         "/help": {
           "disposition": "reviewed_unchanged",
@@ -2553,7 +2553,7 @@
       }
     },
     "billing": {
-      "signature": "cf0e022df9381bf6c0b9a53cb0a22c03218d25f20ff61378a72ed8642ef82d88",
+      "signature": "09464a087f2968779b9163914543cc52c63ff499eca6f5fa0f33b1779f0ab0d2",
       "surfaces": {
         "/": {
           "disposition": "updated",
@@ -3373,7 +3373,7 @@
       }
     },
     "installable": {
-      "signature": "6dc924f1c186e011288374d965ba6602bf73c3450a002dc68c7bcbdc10fc953e",
+      "signature": "5ea308d4d8b68880996b02b83ce01328067fd4b2cd3eaf3d01a8f9534fec8adb",
       "surfaces": {
         "/capabilities": {
           "disposition": "generated",
@@ -3539,7 +3539,7 @@
       }
     },
     "extensions": {
-      "signature": "374342ed0b1ac91de05ec498211a484603bda11cfb426e922e40d661baa95d67",
+      "signature": "2dfdad0ba48c009ec10534d17f9c86456149c22c346541ee7deea5fed183aa80",
       "surfaces": {
         "/capabilities": {
           "disposition": "updated",
@@ -3660,7 +3660,7 @@
       }
     },
     "automation.scheduled": {
-      "signature": "a98a33a5ffcd06936efc662bfe47bc8d202485e3e53ed2a2c0866dc94e82f229",
+      "signature": "c6b6c3277dd9d17b49242d0782721ad84fa7a414fe3938b18c4f0475c79330d1",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3757,7 +3757,7 @@
       }
     },
     "outreach": {
-      "signature": "9bf23ea9d9289a57c3d059bb0ce46519c60da6400c67931f40342ddcba75e713",
+      "signature": "20efb98de4f2b04e8301b0c3b73fc858abf5d3743cbbd61131f0e1d882cf7fbb",
       "surfaces": {
         "/pages": {
           "disposition": "updated",
@@ -3854,7 +3854,7 @@
       }
     },
     "knowledge.review": {
-      "signature": "f826e12f6097f13b489b21cc4fb06e7741711872676d211a5cc58c940de60879",
+      "signature": "7d5c4c40fa997ed742eb5068bb5fbceca8057fe64d4d04ab66a18c287b6ff184",
       "surfaces": {
         "/pages": {
           "disposition": "reviewed_unchanged",

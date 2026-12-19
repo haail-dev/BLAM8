@@ -1,5 +1,22 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Website review after setup (19 December 2026)
+
+In Settings → Knowledge, people with permission to change settings can read
+a company website. This uses the onboarding reader, its daily allowance and
+the same page and text limits. The reader proposes company-wide notes.
+Opening Settings does not start a crawl. Follow the draft link to inspect
+sources, resolve overlaps and decide what to save. A pending batch can be
+reopened later. A failed read leaves existing sources alone.
+
+**Check for changes** compares the captured text of the pages read with the
+last saved website capture. Only matching, complete page sets skip a new
+review. A partial capture cannot establish that a website is unchanged.
+Changed websites go through draft review again. Missing pages never remove
+notes automatically. Checking a website does not change diary rules, enable
+automatic replies or restart onboarding. **Import a single page** still
+imports one URL directly. See `tests/test_settings_website.py`.
+
 ## Party size and owner review (19 December 2026)
 
 For interchangeable units, Diary settings lets the owner turn off **Allow a larger
