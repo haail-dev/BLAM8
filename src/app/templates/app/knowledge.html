@@ -86,7 +86,7 @@
               <option value="">Choose a business note</option>
               {% for note in subject_plan.notes %}<option value="{{ note.id }}">{{ note.label }}</option>{% endfor %}
             </select>
-            <button class="link" type="submit">Save link</button>
+            <div data-save-row data-save-valid><button class="link" type="submit">Save link</button></div>
           </form>
         </details>
         {% endif %}
@@ -97,7 +97,7 @@
           {{ scope_fields() }}
           <label for="owner-topics">Your own topics, one per line</label>
           <textarea name="subjects" id="owner-topics" rows="3" class="w-full text-base">{{ subject_plan.subjects|join('\n') }}</textarea>
-          <button class="link" type="submit">Save topics</button>
+          <div data-save-row><button class="link" type="submit">Save topics</button></div>
         </form>
       </details>
     </div>
