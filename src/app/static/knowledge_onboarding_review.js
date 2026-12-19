@@ -242,14 +242,29 @@
     noteSections(form).forEach(function(section){var detail=section.querySelector('[data-note-details]');if(detail){detail.open=section.dataset.draft===id;if(detail.open){found=true;if(tool)noteTool(section,tool);}}});
     return found;
   }
+  // Discarded drafts and the two sides of a merge no longer need a keep-both decision.
+  // The server still recomputes matches against the final wording on Save.
+  function needsOverlap(form,section,check){
+    if(check.checked)return false;
+    var action=form.elements['action_'+section.dataset.draft].value;
+    var target=check.dataset && check.dataset.matchTarget;
+    var other=target && form.elements['action_'+target];
+    return action!=='discard' && !action.startsWith('merge_pending:') && action!=='merge_saved:'+target &&
+      !(other && (other.value==='discard' || other.value.startsWith('merge_pending:')));
+  }
   function syncNotes(form){
     if(!form.dataset.reviewEnhanced){noteSections(form).forEach(function(section){if(section.querySelector('[data-note-status]'))noteTool(section,null);});form.dataset.reviewEnhanced='1';}
-    var remaining=form.querySelector('[data-review-remaining]');if(remaining)remaining.textContent=noteSections(form).filter(function(section){return !form.elements['action_'+section.dataset.draft].value;}).length;
+    var sections=noteSections(form);
+    var left=sections.filter(function(section){return !form.elements['action_'+section.dataset.draft].value;}).length;
+    var remaining=form.querySelector('[data-review-remaining]');if(remaining)remaining.textContent=left;
     var label=form.querySelector('[data-review-remaining-label]');if(label && remaining)label.textContent=Number(remaining.textContent)===1?'note remaining':'notes remaining';
     var pendingOverlaps=new Set();
-    noteSections(form).forEach(function(section){
-      if(form.elements['action_'+section.dataset.draft].value!=='discard')section.querySelectorAll('[data-duplicate-candidate] input[type="checkbox"]').forEach(function(c){if(!c.checked)pendingOverlaps.add(c.name);});
-      var overlap=section.querySelector('[data-overlap-status]');if(overlap){var checks=Array.from(section.querySelectorAll('[data-duplicate-candidate] input[type="checkbox"]'));overlap.textContent=checks.length && checks.every(function(c){return c.checked;})?'Overlap reviewed':'Overlap to check';}
+    sections.forEach(function(section){
+      var unresolved=Array.from(section.querySelectorAll('[data-duplicate-candidate] input[type="checkbox"]'))
+        .filter(function(check){return needsOverlap(form,section,check);});
+      unresolved.forEach(function(check){pendingOverlaps.add(check.name);});
+      var overlap=section.querySelector('[data-overlap-status]');
+      if(overlap)overlap.textContent=unresolved.length?'Overlap to check':'Overlap reviewed';
       var id=section.dataset.draft,status=section.querySelector('[data-note-status]');
       if(!status)return;
       var action=form.elements['action_'+id],later=form.elements['review_later_'+id];
@@ -262,10 +277,27 @@
       var title=section.querySelector('[data-note-label-preview]'),heading=form.elements['label_'+id];
       if(title && heading)title.textContent=heading.value;
       if(content)growEditor(content);
-      section.querySelectorAll('[data-note-reviewed],[data-note-later]').forEach(function(button){button.setAttribute('aria-pressed',button.hasAttribute('data-note-reviewed')?String(value==='keep'):String(!value && !!(later && later.value)));});
+      section.querySelectorAll('[data-note-reviewed],[data-note-later]').forEach(function(button){
+        var keep=button.hasAttribute('data-note-reviewed');
+        button.setAttribute('aria-pressed',String(keep ? value==='keep' : !value && !!(later && later.value)));
+        if(keep)button.textContent=value==='keep'?'✓ Reviewed':'Mark as reviewed';
+      });
     });
+    var checking=form.dataset.reviewChecking==='1';
+    var blocked=!!(left || pendingOverlaps.size || checking || form.dataset.reviewClosed==='1');
     var progress=form.querySelector('[data-review-progress]');
-    if(progress)progress.textContent=pendingOverlaps.size ? pendingOverlaps.size+' overlap decision(s) to review before saving.' : remaining && Number(remaining.textContent)===0 ? 'Ready to save. Additional website details will stay unknown.' : 'Review each note, then Save once.';
+    if(progress)progress.textContent=form.dataset.reviewClosed==='1' ? 'This review is closed.' :
+      checking ? 'Checking your decision…' :
+      pendingOverlaps.size ? pendingOverlaps.size+' overlap decision(s) to review before saving.' :
+      left ? 'Review each note, then Save once.' : 'Ready to save. Additional website details will stay unknown.';
+    var save=form.querySelector('[data-save-review]'),hint=form.querySelector('[data-save-hint]');
+    if(save && !save.dataset.sourceWasDisabled)save.disabled=blocked;
+    if(hint)hint.textContent=form.dataset.reviewClosed==='1' ? 'This review is closed.' :
+      checking ? 'Checking your decision… Nothing saved yet.' :
+      left ? 'Nothing saved yet. Review '+(left===1?'the last note':left+' remaining notes')+' to enable Save.' :
+      pendingOverlaps.size ? 'Nothing saved yet. Resolve '+(pendingOverlaps.size===1?'the overlap':pendingOverlaps.size+' overlaps')+' under More options before saving.' :
+      'Ready to save. Your changes are still drafts.';
+    return !blocked;
   }
   document.addEventListener('toggle',function(event){
     var detail=event.target;
@@ -275,7 +307,7 @@
   },true);
   function browseNext(form,section,deferred){
     var matches=Array.from(section.querySelectorAll('[data-duplicate-candidate] input[type="checkbox"]'));
-    if(!deferred && matches.some(function(input){return !input.checked;})){noteTool(section,'more');return;}
+    if(!deferred && matches.some(function(input){return needsOverlap(form,section,input);})){noteTool(section,'more');return;}
     var all=noteSections(form),index=all.indexOf(section);
     var ordered=all.slice(index+1).concat(all.slice(0,index));
     var next=ordered.find(function(candidate){var id=candidate.dataset.draft,later=form.elements['review_later_'+id];return !form.elements['action_'+id].value && !(later && later.value);});
@@ -301,7 +333,7 @@
     if(guide && guide.available(form) && !guide.working()){
       var ownerChoice={batch_id:form.dataset.knowledgeReview,action:deferred?'later':'keep',
         label:form.elements['label_'+id].value};
-      button.disabled=true;
+      button.disabled=true;form.dataset.reviewChecking='1';syncNotes(form);
       try{
         var data=await guide.ask('Show the current note',form);
         if(window.blam8KnowledgeReviewChanged)window.blam8KnowledgeReviewChanged(data,ownerChoice);
@@ -314,7 +346,7 @@
         }else if(next)focusNote(form,next,focus.kind==='overlap'?'more':focus.kind==='support'||focus.kind==='passage'?'source':null);
         if(!deferred && focus.kind!=='note' && focus.kind!=='ready')notice(form,'Note reviewed to keep. '+(focus.kind==='overlap'?'Review its possible overlap under More options.':'Check the highlighted decision before saving.'));
       }catch(error){notice(form,error.message || 'Your local choice remains. Show the current note with the Assistant to continue.');}
-      finally{button.disabled=false;}
+      finally{button.disabled=false;delete form.dataset.reviewChecking;syncNotes(form);}
     }else browseNext(form,section,deferred);
     ready();
   });
@@ -337,18 +369,30 @@
     var form=event.target,button=event.submitter;
     if(!form.matches('[data-knowledge-review]') || !button || button.value!=='save' || event.defaultPrevented)return;
     event.preventDefault();
-    if(busy || window.blam8KnowledgeImportBusy)return;
+    var hint=form.querySelector('[data-save-hint]');
+    if(busy || window.blam8KnowledgeImportBusy){
+      if(hint && !busy)hint.textContent='Wait for the current check to finish, then save.';
+      return;
+    }
+    if(!syncNotes(form))return;
     var body=new FormData(form);body.set('operation','save');
     var controls=Array.from(form.querySelectorAll('input,textarea,select,button')),disabled=controls.map(function(el){return el.disabled;});
     busy=true;window.blam8KnowledgeImportBusy=true;controls.forEach(function(el){el.disabled=true;});ready();
     notice(form,'Saving your reviewed Knowledge…');
+    if(hint)hint.textContent='Saving your reviewed Knowledge…';
     try{
       var response=await (window.Blam8DeviceSync ? window.Blam8DeviceSync.request : fetch)(form.action,{method:'POST',headers:{Accept:'application/json'},body:body});
-      var data=await response.json();
+      var data=await response.json().catch(function(){return {};});
       if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'Save could not be confirmed. Your review remains on this page.');
       if(!data.saved)throw new Error('Save could not be confirmed. Reload to check before trying again.');
       window.location.assign(data.return_to);
-    }catch(error){notice(form,error.message);var status=form.querySelector('[data-review-status]');if(status && status.scrollIntoView)status.scrollIntoView({block:'nearest'});}
+    }catch(error){
+      var message=error instanceof TypeError ? 'Save could not be confirmed. Check Knowledge before trying again.' : error.message;
+      notice(form,message);
+      if(hint)hint.textContent=response && response.status===400 ? 'Nothing saved. '+message : message;
+      var status=hint || form.querySelector('[data-review-status]');
+      if(status && status.scrollIntoView)status.scrollIntoView({block:'nearest'});
+    }
     finally{controls.forEach(function(el,i){el.disabled=disabled[i];});busy=false;window.blam8KnowledgeImportBusy=false;ready();}
   },true);
   document.addEventListener('submit',async function(event){
