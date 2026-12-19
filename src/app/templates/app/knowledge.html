@@ -2,7 +2,23 @@
 {% block title %}Knowledge · BLAM8{% endblock %}
 {% block heading %}Knowledge{% endblock %}
 {% block content %}
-<div class="max-w-3xl mx-auto p-6 space-y-5">
+<link rel="stylesheet" href="/static/knowledge_library.css?v={{ asset_rev }}">
+{% macro icon(name) -%}
+  {% set paths = {
+    'plus': 'M5 12h14M12 5v14',
+    'x': 'M6 6l12 12M6 18L18 6',
+    'right': 'M9 5l7 7-7 7',
+    'arrow': 'M4 12h16m-7-7 7 7-7 7',
+    'globe': 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c6 6 6 14 0 20-6-6-6-14 0-20Z',
+    'search': 'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l5 5',
+    'pen': 'm14 5 5 5M4 20l4-1L21 6a2 2 0 0 0 0-3 2 2 0 0 0-3 0L5 16l-1 4ZM12 20h9',
+    'upload': 'M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
+    'link': 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 1 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 1 0 6 6l2-2',
+    'refresh': 'M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6',
+  } %}
+  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round"><path d="{{ paths[name] }}"/></svg>
+{%- endmacro %}
+<div class="max-w-3xl mx-auto px-4 py-4 km" data-library>
 
   {% if msg %}
   <div data-flash class="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm text-emerald-800">{{ msg }}</div>
@@ -10,15 +26,6 @@
   {% if err %}
   <div class="rounded-lg bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800">{{ err }}</div>
   {% endif %}
-
-  <p class="text-sm text-slate-500 leading-relaxed">
-    Upload your pricing, policies, hours, service area, FAQs — anything the agent
-    should answer from. When an email comes in, the most relevant pieces are pulled
-    in as the <em>only</em> source for specific prices, dates, and policies. If a
-    fact isn't here, the agent says a colleague will confirm rather than guessing.
-    {% if enterprise and boxes %}Company-wide sources ground <em>every</em> mailbox;
-    a mailbox-specific source grounds only its own.{% endif %}
-  </p>
 
   {% if enterprise and boxes %}
   {% macro scope_select() -%}
@@ -43,19 +50,32 @@
   </div>
   {% endif %}
 
-{# Knowledge via chat (Kris 2026-09-04): what the agent can answer, read back
-   from the notes as the eight kinds every business needs — and the assistant
-   asks for exactly the ones that aren't there. #}
-{% if coverage %}
-<div class="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
-  <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">What the agent can answer <span class="normal-case font-normal text-slate-400">· {{ coverage.score }} kinds covered</span></p>
-  <div class="mt-2 flex flex-wrap gap-1.5">
-    {% for k in coverage.covered %}<span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs text-emerald-800"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>{{ k.label }}</span>{% endfor %}
-    {% for k in coverage.missing %}<span class="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200 px-2.5 py-0.5 text-xs text-slate-500" title="{{ k.ask }}">{{ k.label }}</span>{% endfor %}
-  </div>
-  {% if coverage.missing %}<p class="mt-2 text-xs text-slate-500">Grey ones the agent will have to defer on.{% if ask_text %} <button type="button" data-concierge-ask="{{ ask_text }}" class="text-brand font-medium hover:underline">Ask me for them →</button>{% endif %}</p>{% endif %}
-</div>
-{% endif %}
+  {% if coverage %}
+  <details class="card">
+    <summary>
+      <h2>What BLAM8 can answer</h2>
+      <span class="meter" aria-hidden="true">
+        {% for k in coverage.covered %}<i class="covered"></i>{% endfor %}
+        {% for k in coverage.missing %}<i></i>{% endfor %}
+      </span>
+      <span class="side"><span class="mut">{{ coverage.score }} topics covered</span>
+        <span class="link">{% if coverage.missing %}Review {{ coverage.missing|length }} gap{{ 's' if coverage.missing|length != 1 }}{% else %}View topics{% endif %} {{ icon('arrow') }}</span>
+      </span>
+    </summary>
+    <div class="space-y-2 mt-3">
+      {% if coverage.missing %}
+        <p>BLAM8 will ask for help with these topics.</p>
+        {% for k in coverage.missing %}<p class="mut">{{ k.label }}</p>{% endfor %}
+        {% if ask_text %}<button type="button" class="link" data-concierge-ask="{{ ask_text }}">Ask me about the gaps {{ icon('arrow') }}</button>{% endif %}
+      {% endif %}
+      {% if coverage.covered %}<h3>Covered</h3>{% for k in coverage.covered %}<p class="mut">{{ k.label }}</p>{% endfor %}{% endif %}
+    </div>
+  </details>
+  {% endif %}
+  {% set can_scan = website and not website.pending and not website.unavailable %}
+  {% set previous = can_scan and website.previous %}
+  {% set classified = website and not website.unavailable %}
+  {% set scanned = sources|selectattr('site','defined')|list %}
   {% if website %}
   <style>
     [data-scan-spinner]:not([hidden]) {
@@ -68,7 +88,7 @@
       [data-scan-spinner]:not([hidden]) { animation: none; }
     }
   </style>
-  <section id="website-reader" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+  <section id="website-reader" class="site space-y-2"{% if can_scan %} data-panel="website"{% endif %}>
     {% if website.unavailable %}
     <p role="status" class="text-sm text-slate-600">Website reviews are unavailable. Reload to check your drafts.</p>
     {% elif website.pending %}
@@ -78,18 +98,27 @@
     <a class="block text-sm font-semibold text-brand break-words" href="/onboarding/knowledge/review/{{ batch.id }}">Review {{ batch.count }} draft{{ '' if batch.count == 1 else 's' }} · {{ batch.site }}</a>
     {% endfor %}
     {% else %}
-    <div>
+    {% if previous %}
+    <div class="row" data-site-summary>
+      <span class="ico web">{{ icon('globe') }}</span>
+      <div><h3>{{ previous.site.split('://')[-1].rstrip('/') }}</h3>
+        {% set count = scanned|selectattr('site','equalto',previous.site)|list|length %}
+        <p class="mut">{{ count }} note{{ 's' if count != 1 }} from your website</p>
+      </div>
+    </div>
+    {% endif %}
+    <div data-site-fields>
       <h2 class="text-base font-semibold text-navy">Read your website</h2>
       <p class="mt-1 text-sm text-slate-500">BLAM8 reads linked pages and suggests notes. You choose what to save.{% if enterprise and boxes %} Approved notes apply to every mailbox.{% endif %}</p>
     </div>
     <form method="post" action="/app/knowledge/website" class="space-y-3" data-website-reader>
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
-      <label class="block text-sm font-medium text-navy" for="website-address">Website address</label>
+      <div data-site-fields><label class="block text-sm font-medium text-navy" for="website-address">Website address</label>
       <input id="website-address" name="url" inputmode="url" autocomplete="url" required maxlength="2048"
              class="w-full rounded-lg border border-slate-300 bg-white text-navy p-3 text-base"
-             placeholder="www.example.com" value="{{ website.url }}" data-previous="{{ website.previous.site if website.previous else '' }}">
+             placeholder="www.example.com" value="{{ website.url }}" data-previous="{{ website.previous.site if website.previous else '' }}"></div>
       <button type="submit" data-busy class="w-full rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white">
-        <span data-scan-spinner aria-hidden="true" hidden></span>
+        {{ icon("refresh") }}<span data-scan-spinner aria-hidden="true" hidden></span>
         <span data-scan-label>{{ 'Check for changes' if website.previous else 'Read my website' }}</span>
       </button>
       <p role="status" aria-live="polite" hidden class="text-sm text-slate-500"></p>
@@ -98,43 +127,46 @@
   </section>
   {% endif %}
 
-  <!-- Existing sources -->
-  <section class="bg-white rounded-xl border border-slate-200">
-    <div class="px-5 py-4 border-b border-slate-100">
-      <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Your sources</p>
+  <div class="side headrow">
+    <h2>Saved notes <span class="count">{{ sources|length }}</span></h2>
+    <button type="button" class="tap" data-add hidden>{{ icon("plus") }} Add knowledge</button>
+  </div>
+  {% if enterprise and boxes %}<p class="mut">Company-wide notes apply to every mailbox. Other notes apply only to the mailbox shown.</p>{% endif %}
+  {% if sources %}
+  <div data-search hidden>
+    <label class="field">{{ icon('search') }}<input type="search" aria-label="Search by note title" placeholder="Search by note title"></label>
+    {% if classified %}
+    <div role="group" aria-label="Filter notes" class="tabs">
+      {% for name, total in [('All', sources|length), ('Website', scanned|length), ('Manual', sources|length - scanned|length)] %}
+      <button type="button" data-filter="{{ name }}" aria-pressed="{{ 'true' if name == 'All' else 'false' }}">{{ name }} · {{ total }}</button>
+      {% endfor %}
     </div>
-    {% if not sources %}
-    <div class="px-5 py-8 text-center text-sm text-slate-400">No sources yet. Add one below.</div>
-    {% else %}
-    <div class="divide-y divide-slate-100">
-      {% for s in sources %}
-      <div class="px-5 py-3" data-kb-row>
-      <div class="flex items-center justify-between gap-3">
-        <div class="min-w-0">
-          <p class="font-medium text-navy truncate">{{ s.source }}
-            {% if enterprise %}
-            {% if s.scope %}<span class="ml-1.5 rounded bg-indigo-50 text-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold align-middle">{{ s.scope }}</span>
-            {% elif s.mailbox_id %}<span class="ml-1.5 rounded bg-slate-100 text-slate-500 px-1.5 py-0.5 text-[10px] font-semibold align-middle">disconnected mailbox</span>
-            {% else %}<span class="ml-1.5 rounded bg-slate-100 text-slate-500 px-1.5 py-0.5 text-[10px] font-semibold align-middle">Company-wide</span>{% endif %}
-            {% endif %}
-          </p>
-          <p class="text-xs text-slate-400">{{ s.chunks }} chunk{{ '' if s.chunks == 1 else 's' }}</p>
-        </div>
-        <div class="flex flex-none items-center gap-2">
-          {# Correcting a fact used to mean Remove, then retype the whole note from
-             memory (Kris 2026-09-04). Notes open here, with their own text in the
-             box; an imported document stays Remove + re-import. #}
+    {% endif %}
+    <p class="mut" data-results role="status"></p>
+  </div>
+  <div class="list">
+    {% for s in sources %}
+    <details data-kb-row data-kind="{{ 'Website' if s.site else 'Manual' }}" data-key="{{ s.source }}" data-box="{{ s.mailbox_id or '' }}">
+      <summary class="listitem">
+        <span class="ico {{ '' if s.site else 'pen' }}">{{ icon('globe' if s.site else 'pen') }}</span>
+        <span><strong data-title>{{ s.title or s.source }}</strong>
+          <span class="mut">{{ 'Website' if s.site else ('Manual entry' if classified and s.editable else 'Saved source') }}
+          {% if enterprise %} · {{ s.scope or ('Disconnected mailbox' if s.mailbox_id else 'Company-wide') }}{% endif %}</span>
+        </span>
+        <span class="chev">{{ icon('right') }}</span>
+      </summary>
+      <div class="edittext">
+        <p data-preview role="status"></p>
+        <div class="row">
           {% if s.editable %}
-          <button type="button" data-kb-edit
-                  data-source="{{ s.source }}" data-mailbox="{{ s.mailbox_id or '' }}"
-                  class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:border-brand hover:text-brand transition">Edit</button>
+          <button type="button" data-kb-edit data-source="{{ s.source }}" data-mailbox="{{ s.mailbox_id or '' }}" class="link" disabled>{{ icon('pen') }} Edit note</button>
           {% endif %}
           <form method="post" action="/app/knowledge/delete" onsubmit="return confirm('Remove this source?');">
             <input type="hidden" name="knowledge_versions" value="{{ knowledge_versions|default([])|tojson|forceescape }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
             <input type="hidden" name="source" value="{{ s.source }}">
             <input type="hidden" name="mailbox_id" value="{{ s.mailbox_id or '' }}">
-            <button class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-600 hover:border-rose-400 hover:text-rose-600 transition">Remove</button>
+            <button class="danger">Remove</button>
           </form>
         </div>
       </div>
@@ -144,9 +176,9 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
         <input type="hidden" name="source" value="{{ s.source }}">
         <input type="hidden" name="mailbox_id" value="{{ s.mailbox_id or '' }}">
-        <input name="label" value="{{ s.source }}" required
+        <input name="label" value="{{ s.title or s.source }}" aria-label="Note title" required
                class="w-full rounded-lg border border-slate-300 p-2.5 text-sm font-medium text-navy focus:border-brand focus:ring-2 focus:ring-brand/20 outline-none">
-        <textarea name="content" rows="6" required disabled data-kb-text
+        <textarea name="content" rows="6" aria-label="Note text" required disabled data-kb-text
                   class="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-700 focus:border-brand focus:ring-2 focus:ring-brand/20 outline-none">Loading…</textarea>
         <div class="flex items-center gap-2">
           {# The app-wide idiom: Save appears once the note stops matching what
@@ -160,11 +192,32 @@
         </div>
       </form>
       {% endif %}
-      </div>
+    </details>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="mut">No sources yet. Add knowledge to help BLAM8 answer enquiries.</p>
+  {% endif %}
+
+  <dialog data-add-dialog aria-labelledby="add-title">
+    <div class="grip"></div>
+    <div class="side"><h2 id="add-title">Add knowledge</h2><button class="x" aria-label="Close" type="button" data-close>{{ icon('x') }}</button></div>
+    <div class="list" data-options>
+      {% for key, title, help, glyph, colour in [
+        ('website','Scan a website','Review suggested notes from linked pages.','globe','web'),
+        ('paste','Write or paste a note','Add a quick fact, policy or answer.','pen','pen'),
+        ('file','Upload a file','PDF, Word, Excel, CSV or text up to 5 MB.','upload',''),
+        ('url','Import one page','Save a single URL or published Google Sheet.','link','')] %}
+      {% if key != 'website' or can_scan %}
+      <button class="listitem" type="button" data-open="{{ key }}">
+        <span class="ico {{ colour }}">{{ icon(glyph) }}</span>
+        <span><strong>{{ title }}</strong><span class="mut">{{ help }}</span></span><span class="chev">{{ icon('right') }}</span>
+      </button>
+      {% endif %}
       {% endfor %}
     </div>
-    {% endif %}
-  </section>
+    <button type="button" data-back class="link" hidden>← All options</button>
+  </dialog>
 
   {% set label = "block text-sm font-semibold text-navy" %}
   {% set help = "text-xs text-slate-400 mt-0.5" %}
@@ -172,7 +225,7 @@
   {% set btn = "rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 transition" %}
 
   <!-- Upload a file -->
-  <section class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+  <section data-panel="file" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
     <div>
       <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Upload a file</p>
       <p class="{{ help }}">PDF, Word (.docx), Excel (.xlsx), CSV, or plain text · max 5&nbsp;MB.</p>
@@ -190,7 +243,7 @@
   </section>
 
   <!-- Import from URL -->
-  <section class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+  <section data-panel="url" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
     <div>
       <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Import a single page</p>
       <p class="{{ help }}">Save one web page or published Google Sheet directly to Knowledge. Linked pages are skipped.</p>
@@ -206,7 +259,7 @@
   </section>
 
   <!-- Paste text -->
-  <section id="paste" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3{% if prefill %} ring-2 ring-amber-300{% endif %}">
+  <section id="paste" data-panel="paste" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3{% if prefill %} ring-2 ring-amber-300{% endif %}">
     <div>
       <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Paste text</p>
       <p class="{{ help }}">Quick facts — hours, service area, “we don't ship to X”.</p>
@@ -227,8 +280,7 @@
 </div>
 
 <script>
-  // Edit a note in place: the text is fetched when the editor opens, so the page
-  // never carries the whole knowledge base just in case someone edits one line.
+  // Scan feedback and interrupted request recovery.
   (function () {
     var reader = document.querySelector("[data-website-reader]");
     if (reader && window.fetch && window.AbortController) {
@@ -240,6 +292,7 @@
       var checking = false;
 
       function idleLabel() {
+        if (checking) return;
         label.textContent = address.dataset.previous && address.value.trim() === address.dataset.previous
           ? "Check for changes" : "Read my website";
       }
@@ -299,47 +352,7 @@
         }
       });
     }
-    document.querySelectorAll("[data-kb-edit]").forEach(function (btn) {
-      var row = btn.closest("[data-kb-row]");
-      var form = row.querySelector("[data-kb-form]");
-      var box = form.querySelector("[data-kb-text]");
-      var note = form.querySelector("[data-kb-note]");
-      var loaded = false;
-      form.addEventListener("submit", function (event) {
-        if (!loaded) {
-          event.preventDefault();
-          note.textContent = "Wait for the saved note to load before saving.";
-        }
-      });
-      btn.addEventListener("click", async function () {
-        if (!form.classList.contains("hidden")) { form.classList.add("hidden"); return; }
-        form.classList.remove("hidden");
-        if (loaded) { box.focus(); return; }
-        try {
-          var q = new URLSearchParams({ source: btn.dataset.source,
-                                        mailbox_id: btn.dataset.mailbox || "" });
-          var res = await fetch("/app/knowledge/note?" + q.toString());
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          var saved = await res.json();
-          box.value = saved.content || "";
-          form.elements.knowledge_versions.value = JSON.stringify(saved.knowledge_versions);
-          loaded = true;
-          box.disabled = false;
-          note.textContent = "";
-          // What loaded IS the pristine state — otherwise Save would sit there
-          // offering to save "Loading…" replaced by the note itself.
-          form.dispatchEvent(new Event("dirty-save:reset"));
-          box.focus();
-        } catch (e) {
-          box.value = "";
-          form.dispatchEvent(new Event("dirty-save:reset"));
-          note.textContent = "Couldn't load this note — try again in a moment.";
-        }
-      });
-      form.querySelector("[data-kb-cancel]").addEventListener("click", function () {
-        form.classList.add("hidden");
-      });
-    });
   })();
 </script>
+<script defer src="/static/knowledge_library.js?v={{ asset_rev }}"></script>
 {% endblock %}

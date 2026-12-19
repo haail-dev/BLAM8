@@ -9069,7 +9069,9 @@ def knowledge_page(request: Request, ctx: TenantCtx = Depends(require_onboarded)
     if kb.is_configured() and not ctx.viewing_as and people.can_do(_me(ctx), "settings", "change"):
         from app import knowledge_review
         try:
-            website = knowledge_review.website_settings(knowledge_review.load(ctx.tenant_id), config.get("website"))
+            review_context = knowledge_review.load(ctx.tenant_id)
+            website = knowledge_review.website_settings(review_context, config.get("website"))
+            knowledge_review.library_sources(sources, review_context)
         except HTTPException:
             # A review outage must leave the other source controls usable.
             website = {"unavailable": True}
@@ -9099,7 +9101,7 @@ async def knowledge_upload(file: UploadFile = File(...), mailbox_id: str = Form(
     if len(data) > kb.MAX_UPLOAD_BYTES:
         return _kb_redirect(err=f"{name} is too large (max 5 MB).")
     try:
-        n = await kb.ingest(ctx.tenant_id, name, await asyncio.to_thread(kb.extract_text, name, data),
+        await kb.ingest(ctx.tenant_id, name, await asyncio.to_thread(kb.extract_text, name, data),
                             client=ctx.client,
                             mailbox_id=box, expected_version=expected)
     except HTTPException:
@@ -9107,7 +9109,7 @@ async def knowledge_upload(file: UploadFile = File(...), mailbox_id: str = Form(
     except Exception as e:  # extraction/embedding failures → tell the tenant
         return _kb_redirect(err=f"Could not import {name}: {e}")
     def _blocking():
-        return _kb_redirect(msg=f"Imported {name} ({n} chunk{'' if n == 1 else 's'}).")
+        return _kb_redirect(msg="Imported successfully.")
     return await run_in_threadpool(_blocking)
 
 
@@ -9134,14 +9136,14 @@ async def knowledge_url(url: str = Form(...), label: str = Form(""), mailbox_id:
     box = _selected_mailbox_id(ctx, mailbox_id)
     expected = knowledge_forms.version(knowledge_versions, source, box)
     try:
-        n = await kb.ingest(ctx.tenant_id, source, await kb.fetch_url(url.strip()), client=ctx.client,
+        await kb.ingest(ctx.tenant_id, source, await kb.fetch_url(url.strip()), client=ctx.client,
                             mailbox_id=box, expected_version=expected)
     except HTTPException:
         raise
     except Exception as e:
         return _kb_redirect(err=f"Could not import that URL: {e}")
     def _blocking():
-        return _kb_redirect(msg=f"Imported {source} ({n} chunk{'' if n == 1 else 's'}).")
+        return _kb_redirect(msg="Imported successfully.")
     return await run_in_threadpool(_blocking)
 
 
@@ -9156,7 +9158,7 @@ async def knowledge_text(label: str = Form(...), content: str = Form(...), mailb
     box = _selected_mailbox_id(ctx, mailbox_id)
     expected = knowledge_forms.version(knowledge_versions, source, box)
     try:
-        n = await kb.ingest(ctx.tenant_id, source, content, client=ctx.client,
+        await kb.ingest(ctx.tenant_id, source, content, client=ctx.client,
                             mailbox_id=box, expected_version=expected)
     except HTTPException:
         raise
@@ -9179,7 +9181,7 @@ async def knowledge_text(label: str = Form(...), content: str = Form(...), mailb
             except Exception:
                 log.warning("post-knowledge redraft failed for %s", redraft_log, exc_info=True)
     def _blocking():
-        return _kb_redirect(msg=f"Added {source} ({n} chunk{'' if n == 1 else 's'}).")
+        return _kb_redirect(msg="Added note.")
     return await run_in_threadpool(_blocking)
 
 
@@ -9211,14 +9213,14 @@ async def knowledge_edit(source: str = Form(...), content: str = Form(...),
     new_name = label.strip() or source
     expected = knowledge_forms.version(knowledge_versions, source, box, existing=True)
     try:
-        n = await kb.ingest(ctx.tenant_id, new_name, content, client=ctx.client,
+        await kb.ingest(ctx.tenant_id, new_name, content, client=ctx.client,
                             mailbox_id=box, expected_version=expected, original_source=source)
     except HTTPException:
         raise
     except Exception as e:
         return _kb_redirect(err=f"Could not save that note: {e}")
     def _blocking():
-        return _kb_redirect(msg=f"Updated {new_name} ({n} chunk{'' if n == 1 else 's'}).")
+        return _kb_redirect(msg="Updated note.")
     return await run_in_threadpool(_blocking)
 
 
@@ -9231,4 +9233,4 @@ def knowledge_delete(source: str = Form(...), mailbox_id: str = Form(""),
     box = _selected_mailbox_id(ctx, mailbox_id)
     expected = knowledge_forms.version(knowledge_versions, source, box, existing=True)
     knowledge_forms.save(ctx.tenant_id, source, source, box, expected, None, client=ctx.client)
-    return _kb_redirect(msg=f"Removed {source}.")
+    return _kb_redirect(msg="Removed note.")

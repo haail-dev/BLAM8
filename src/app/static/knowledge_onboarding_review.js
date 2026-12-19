@@ -252,17 +252,33 @@
     return action!=='discard' && !action.startsWith('merge_pending:') && action!=='merge_saved:'+target &&
       !(other && (other.value==='discard' || other.value.startsWith('merge_pending:')));
   }
+  function updateRepeat(section,content,value,remaining,checking){
+    var group=section.querySelector('[data-repeat]');
+    if(!group)return;
+    var changed=content.value!==content.defaultValue;
+    var full=group.querySelector('[data-keep-full]');
+    var extra=group.querySelector('[data-keep-extra]');
+    var disabled=checking || value!=='keep' || changed;
+    full.hidden=false;full.disabled=disabled || !remaining;
+    if(extra){extra.hidden=false;extra.disabled=disabled;}
+    group.querySelector('[data-repeat-message]').textContent=changed ? 'Check changes and overlaps to compare the edited wording.' :
+      checking ? 'Checking your decision…' :
+      !value ? 'Mark this note as reviewed to choose what to keep.' :
+      value!=='keep' ? 'Your decision below applies instead.' :
+      !remaining ? 'Full note selected. Save when you’re ready.' : 'You can check the wording before saving.';
+  }
   function syncNotes(form){
     if(!form.dataset.reviewEnhanced){noteSections(form).forEach(function(section){if(section.querySelector('[data-note-status]'))noteTool(section,null);});form.dataset.reviewEnhanced='1';}
     var sections=noteSections(form);
     var left=sections.filter(function(section){return !form.elements['action_'+section.dataset.draft].value;}).length;
     var remaining=form.querySelector('[data-review-remaining]');if(remaining)remaining.textContent=left;
     var label=form.querySelector('[data-review-remaining-label]');if(label && remaining)label.textContent=Number(remaining.textContent)===1?'note remaining':'notes remaining';
-    var pendingOverlaps=new Set();
+    var pendingOverlaps=new Set(), openMatches=0;
     sections.forEach(function(section){
       var unresolved=Array.from(section.querySelectorAll('[data-duplicate-candidate] input[type="checkbox"]'))
         .filter(function(check){return needsOverlap(form,section,check);});
       unresolved.forEach(function(check){pendingOverlaps.add(check.name);});
+      openMatches+=section.querySelector('[data-repeat]') ? Number(!!unresolved.length) : unresolved.length;
       var overlap=section.querySelector('[data-overlap-status]');
       if(overlap)overlap.textContent=unresolved.length?'Overlap to check':'Overlap reviewed';
       var id=section.dataset.draft,status=section.querySelector('[data-note-status]');
@@ -277,6 +293,7 @@
       var title=section.querySelector('[data-note-label-preview]'),heading=form.elements['label_'+id];
       if(title && heading)title.textContent=heading.value;
       if(content)growEditor(content);
+      updateRepeat(section,content,value,unresolved.length,form.dataset.reviewChecking==='1' || form.dataset.reviewClosed==='1');
       section.querySelectorAll('[data-note-reviewed],[data-note-later]').forEach(function(button){
         var keep=button.hasAttribute('data-note-reviewed');
         button.setAttribute('aria-pressed',String(keep ? value==='keep' : !value && !!(later && later.value)));
@@ -288,14 +305,16 @@
     var progress=form.querySelector('[data-review-progress]');
     if(progress)progress.textContent=form.dataset.reviewClosed==='1' ? 'This review is closed.' :
       checking ? 'Checking your decision…' :
-      pendingOverlaps.size ? pendingOverlaps.size+' overlap decision(s) to review before saving.' :
+      openMatches ? openMatches+(openMatches===1?' match needs a decision.':' matches need decisions.') :
       left ? 'Review each note, then Save once.' : 'Ready to save. Additional website details will stay unknown.';
     var save=form.querySelector('[data-save-review]'),hint=form.querySelector('[data-save-hint]');
+    var find=form.querySelector('[data-find-overlap]');
+    if(find)find.hidden=!openMatches || checking || form.dataset.reviewClosed==='1';
     if(save && !save.dataset.sourceWasDisabled)save.disabled=blocked;
     if(hint)hint.textContent=form.dataset.reviewClosed==='1' ? 'This review is closed.' :
       checking ? 'Checking your decision… Nothing saved yet.' :
       left ? 'Nothing saved yet. Review '+(left===1?'the last note':left+' remaining notes')+' to enable Save.' :
-      pendingOverlaps.size ? 'Nothing saved yet. Resolve '+(pendingOverlaps.size===1?'the overlap':pendingOverlaps.size+' overlaps')+' under More options before saving.' :
+      openMatches ? 'Nothing saved yet. Review '+(openMatches===1?'the remaining overlap':openMatches+' remaining overlaps')+' to enable Save.' :
       'Ready to save. Your changes are still drafts.';
     return !blocked;
   }
@@ -313,6 +332,48 @@
     var next=ordered.find(function(candidate){var id=candidate.dataset.draft,later=form.elements['review_later_'+id];return !form.elements['action_'+id].value && !(later && later.value);});
     if(next)focusNote(form,next.dataset.draft);
   }
+  // Reuse the existing match controls and preview endpoint. Neither shortcut
+  // saves Knowledge or authorises a decision about different wording.
+  document.addEventListener('click',async function(event){
+    var button=event.target.closest('[data-keep-extra],[data-keep-full],[data-find-overlap]');
+    if(!button || !button.matches || busy || window.blam8KnowledgeImportBusy)return;
+    var form=button.closest('[data-knowledge-review]');
+    if(!form || form.dataset.reviewClosed==='1' || form.dataset.reviewChecking==='1')return;
+    var selector='[data-duplicate-candidate] input[type="checkbox"]';
+    if(button.hasAttribute('data-find-overlap')){
+      var next=noteSections(form).find(function(item){
+        return Array.from(item.querySelectorAll(selector)).some(function(c){return needsOverlap(form,item,c);});
+      });
+      if(next){
+        focusNote(form,next.dataset.draft,'more');
+        var missing=Array.from(next.querySelectorAll(selector)).find(function(c){return needsOverlap(form,next,c);});
+        var target=next.querySelector('[data-repeat]') || missing.closest('[data-duplicate-candidate]');
+        target.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+      }
+      return;
+    }
+    var section=button.closest('[data-draft]'),id=section.dataset.draft;
+    var content=form.elements['content_'+id];
+    if(content.value!==content.defaultValue || form.elements['action_'+id].value!=='keep')return;
+    var full=button.hasAttribute('data-keep-full');
+    section.querySelectorAll(selector).forEach(function(box){
+      if(box.checked!==full){box.checked=full;box.dispatchEvent(new Event('change',{bubbles:true}));}
+    });
+    if(!full){
+      content.value=section.querySelector('[data-extra]').textContent;
+      content.dispatchEvent(new Event('input',{bubbles:true}));
+      var updated=await checkReview(form);
+      if(updated){
+        focusNote(updated,id);
+        var item=noteSections(updated).find(function(n){return n.dataset.draft===id;});
+        if(item)item.scrollIntoView({block:'center'});
+        notice(updated,'Check the shorter wording and mark it as reviewed. Nothing saved yet.');
+      }else{
+        section.querySelector('[data-repeat-message]').textContent='Couldn’t recheck. Your edit is here. Check changes and overlaps before saving.';
+      }
+    }
+  });
   // One writer per review. Later taps update the visible form straight away
   // and share the next checkpoint, without racing the current revision.
   var manualChecks=new WeakMap();

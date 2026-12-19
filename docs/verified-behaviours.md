@@ -1,5 +1,25 @@
 # Verified behaviours — what is PROVEN to work, and what guards it
 
+## Settings Knowledge library and repeated wording (19 December 2026)
+
+The coverage summary links to missing topics. A previously saved website
+has a direct **Check for changes** action. **Add knowledge** groups website
+scans, writing or pasting a note, uploading a file and importing one page.
+Title search and the Website and Manual filters work together. Website
+requires a saved website admission for that source and mailbox. Other
+direct additions, including file and single-page imports, count under Manual.
+Opening a row loads its text. A content-only edit retains the underlying
+source key even when the displayed title omits a generated suffix.
+
+One repeated sentence can be shown once with its saved locations.
+Keeping the full note accepts those exact comparisons but still requires
+Save. Keeping only the extra wording edits the draft and requests a fresh
+comparison. The shorter note needs a new review. Different figures, partial
+matches and pending sources keep the individual controls. Existing saved
+sources are left alone by these choices.
+
+Covered by tests/test_settings_website.py and tests/test_knowledge_review.py.
+
 ## Knowledge review controls (19 December 2026)
 
 In Settings and onboarding, **Mark as reviewed** turns green and shows a tick

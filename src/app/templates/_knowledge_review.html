@@ -16,6 +16,19 @@
 .knowledge-review .kr-actions [data-note-reviewed][aria-pressed=true]{background:#047857;border-color:#047857;color:white}
 .knowledge-review [data-save-review],.knowledge-review [data-save-hint]{width:100%}
 .knowledge-review [data-save-hint]{font-size:13px}
+.kr-repeat{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.kr-repeat aside{padding:14px;border-radius:10px;background:#edf5ff;color:#193e71;margin-bottom:12px}
+[data-theme=dark] .kr-repeat aside{background:#17283f;color:#d3e6ff}
+.kr-repeat blockquote{margin:6px 0 12px;white-space:pre-wrap;font-size:15px}
+.kr-repeat button,.kr-compare>summary,.knowledge-review [data-find-overlap]{display:flex;align-items:center;justify-content:center;min-height:44px;width:100%;border-radius:9px;touch-action:manipulation;font-weight:600}
+.kr-repeat button{margin-top:9px;border:1px solid #64748b}
+.kr-repeat button:first-of-type,.knowledge-review [data-find-overlap]{background:#2151da;color:#fff;border-color:#2151da}
+.kr-repeat button:disabled{opacity:.55}
+.kr-compare>summary{cursor:pointer;color:rgb(var(--c-tx-brand));font-size:14px}
+.kr-compare>summary::after{content:'⌄';padding-left:7px}
+.kr-compare[open]>summary::after{content:'⌃'}
+.kr-compare{margin:4px 0 8px}
+.kr-repeat [role=status]{font-size:13px;margin-top:6px}
 .knowledge-review [data-save-review]:disabled{background:#334155;color:#cbd5e1;cursor:not-allowed}
 </style>
   <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
@@ -52,12 +65,24 @@
     <div class="kr-toolbar"><div class="kr-actions"><button type="button" data-note-reviewed aria-pressed="{{ 'true' if review.form.get('action_'+n.id)=='keep' else 'false' }}">{{ '✓ Reviewed' if review.form.get('action_'+n.id)=='keep' else 'Mark as reviewed' }}</button><button type="button" data-note-later>Leave for later</button></div>
       <div class="kr-tools">{% for tool in ['edit','source','more'] %}<button type="button" data-note-tool="{{ tool }}" aria-expanded="false" aria-controls="note-{{ tool }}-{{ review.id }}-{{ n.id }}">{{ {'edit':'Edit','source':'Source','more':'More options'}[tool] }}</button>{% endfor %}</div></div>
     <div id="note-more-{{ review.id }}-{{ n.id }}" data-note-panel="more" class="kr-tool-panel">
-    <label class="block text-sm font-medium">Decision<select name="action_{{ n.id }}" class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 p-2">
-      <option value="">Choose after review</option><option value="keep"{% if review.form.get('action_'+n.id)=='keep' %} selected{% endif %}>Retain this note</option><option value="discard"{% if review.form.get('action_'+n.id)=='discard' %} selected{% endif %}>Discard this draft; keep existing evidence</option>
-      {% for target in review.entries if target.id != n.id and target.mailbox_id == n.mailbox_id %}<option value="merge_pending:{{ target.id }}"{% if review.form.get('action_'+n.id)=='merge_pending:'+target.id %} selected{% endif %}>Merge into retained draft: {{ target.label }}</option>{% endfor %}
-      {% for target in n.merge_options %}<option value="merge_saved:{{ target.id }}"{% if review.form.get('action_'+n.id)=='merge_saved:'+target.id %} selected{% endif %}>Merge into saved note: {{ target.label }}</option>{% endfor %}
-    </select></label>
-    {% if n.combined != n.content %}<details open class="text-xs"><summary>Combined preview — check for contradictions</summary><p class="mt-1 whitespace-pre-wrap break-words">{{ n.combined }}</p></details>{% endif %}
+    {% if n.repeat %}
+    <div class="kr-repeat" data-repeat>
+      <aside>
+        <strong>Already saved in {{ n.matches|length }} {{ 'place' if n.matches|length == 1 else 'places' }}</strong>
+        <blockquote>“{{ n.repeat.quote }}”</blockquote>
+        {% for m in n.matches %}<p>{{ m.label }}</p>{% endfor %}
+      </aside>
+      {% if n.repeat.extra %}
+      <strong>Also in this draft</strong>
+      <blockquote>“<span data-extra>{{ n.repeat.extra }}</span>”</blockquote>
+      {% endif %}
+      <p>Choose what to keep in this note. Existing sources will stay as they are.</p>
+      {% if n.repeat.extra %}<button type="button" hidden data-keep-extra>Keep only the extra wording</button>{% endif %}
+      <button type="button" hidden data-keep-full>Keep the full note</button>
+      <p role="status" data-repeat-message></p>
+    </div>
+    <details class="kr-compare"><summary>Compare individually</summary>
+    {% endif %}
     {% for m in n.matches %}
     <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs" data-duplicate-candidate>
       <p class="font-semibold">{{ m.comparison_title }} · {{ m.label }}</p>
@@ -73,6 +98,13 @@
       <label class="mt-2 block"><input type="checkbox" data-match-target="{{ m.id }}" name="match_{{ m.key }}" value="keep_both"{% if review.form.get("match_"+m.key)=="keep_both" %} checked{% endif %}> I reviewed this match: keep both intentionally.</label>
     </div>
     {% endfor %}
+    {% if n.repeat %}</details>{% endif %}
+    <label class="block text-sm font-medium">Decision<select name="action_{{ n.id }}" class="mt-1 w-full min-w-0 rounded-lg border border-slate-300 p-2">
+      <option value="">Choose after review</option><option value="keep"{% if review.form.get('action_'+n.id)=='keep' %} selected{% endif %}>Retain this note</option><option value="discard"{% if review.form.get('action_'+n.id)=='discard' %} selected{% endif %}>Discard this draft; keep existing evidence</option>
+      {% for target in review.entries if target.id != n.id and target.mailbox_id == n.mailbox_id %}<option value="merge_pending:{{ target.id }}"{% if review.form.get('action_'+n.id)=='merge_pending:'+target.id %} selected{% endif %}>Merge into retained draft: {{ target.label }}</option>{% endfor %}
+      {% for target in n.merge_options %}<option value="merge_saved:{{ target.id }}"{% if review.form.get('action_'+n.id)=='merge_saved:'+target.id %} selected{% endif %}>Merge into saved note: {{ target.label }}</option>{% endfor %}
+    </select></label>
+    {% if n.combined != n.content %}<details open class="text-xs"><summary>Combined preview — check for contradictions</summary><p class="mt-1 whitespace-pre-wrap break-words">{{ n.combined }}</p></details>{% endif %}
     </div>
     <div id="note-source-{{ review.id }}-{{ n.id }}" data-note-panel="source"{% if review.source_view.qualifications %} data-source-qualifications{% endif %} class="kr-tool-panel">
     <p class="text-xs">Source evidence audit. Effective draft wording appears above. Historical excerpts can include superseded or excluded facts; final Save admits the reviewed wording.</p>
@@ -97,6 +129,7 @@
     {% endfor %}
   </details>
   <div class="kr-batch-actions mt-4 flex flex-wrap gap-2 border-t border-slate-200 pt-3"><button name="operation" value="preview" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">Check changes and overlaps</button>
+    <button type="button" hidden data-find-overlap>Review next match</button>
     <p id="save-hint-{{ review.id }}" data-save-hint role="status" aria-live="polite"></p>
     <button name="operation" value="save" data-save-review aria-describedby="save-hint-{{ review.id }}" class="rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white">Save reviewed decisions</button>
     <button name="operation" value="discard" formnovalidate class="rounded-lg border border-slate-300 px-3 py-2 text-sm">Discard this whole draft batch</button></div>

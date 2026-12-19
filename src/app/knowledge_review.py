@@ -61,6 +61,28 @@ def grounded_reply(context):
     return {"reply":text,"link":{"label":"Review actual pending Knowledge","href":"/onboarding/knowledge/review/"+pending[0]["id"]}}
 
 
+def library_sources(sources, context):
+    """Presentation only. Edits, deletes and version checks keep the scoped source key."""
+    origins = {}
+    for review in context.get("reviews", []):
+        if review["state"] != "saved":
+            continue
+        payload = review["payload"]
+        for note in payload.get("entries", []):
+            key = note.get("admitted_source")
+            if key:
+                origins[key, note.get("mailbox_id")] = (note, payload.get("origin", ""))
+    for source in sources:
+        key = source["source"]
+        note, origin = origins.get((key, source.get("mailbox_id")), ({}, ""))
+        if key == f"{note.get('label')} · {str(note.get('id', ''))[:8]}" and note.get('id'):
+            source["title"] = note["label"]
+        else:
+            source["title"] = key
+        if origin.startswith("Website: "):
+            source["site"] = origin.removeprefix("Website: ")
+
+
 def website_settings(context, default_url=""):
     """Use only this business's current website sources and resumable reviews."""
     sources = {s["source"] for s in context["sources"] if s.get("mailbox_id") is None}
@@ -458,6 +480,30 @@ def resolve_source_statements(row, entries, form, *, complete=False):
     return decisions
 
 
+def repeated_wording(entry):
+    """Offer a shorter draft only for a literal, complete leading sentence.
+
+    Comparisons also find partial, case-insensitive and numerical matches. Keep
+    those, pending notes and merged wording in the individual review flow.
+    """
+    matches = entry["matches"]
+    text = entry["content"]
+    if not matches or entry["combined"] != text:
+        return None
+    first = matches[0]["comparisons"][0]["left"]
+    for match in matches:
+        if match["kind"] not in {"brief", "saved"} or match["comparisons"] != [
+            {"type": "repeated", "left": first, "right": first}
+        ]:
+            return None
+    if text == first:
+        return {"quote": first, "extra": ""}
+    if (text.startswith(first) and first.endswith((".", "!", "?")) and
+            text[len(first):len(first)+1].isspace() and text.count(first) == 1):
+        return {"quote": first, "extra": text[len(first):].lstrip()}
+    return None
+
+
 def review_view(context, row, form=None):
     row = deepcopy(row)
     form = review_form(row, form)
@@ -486,6 +532,7 @@ def review_view(context, row, form=None):
                 seen.add(match['key'])
                 unique.append(match)
         entry['matches'] = unique
+        entry['repeat'] = repeated_wording(entry)
     result['signatures'] = {'content': fingerprint(row['payload']['entries'], row['payload'].get('draft_revision')),
                             'evidence': fingerprint(row['payload'].get('source_units'), row['payload'].get('source_snapshot'), row['payload'].get('capture_manifest')),
                             'context': context['version']}

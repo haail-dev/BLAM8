@@ -209,3 +209,49 @@ def test_native_crlf_and_guide_lf_submissions_share_one_overlap_key():
     notes,payload=kr.plan(ctx,row,native)
     assert len(notes)==1 and "\r" not in notes[0]["content"] and "\r" not in payload["entries"][0]["content"]
     assert payload["entries"][0]["matches"][0]["key"]==keys[0][0]
+
+
+def test_repeating_one_sentence_in_two_saved_places_requires_both_decisions_or_a_fresh_review():
+    common = "Each visit lasts 90 minutes."
+    extra = "We leave 15 minutes between visits."
+    note = entry(content=common + " " + extra)
+    ctx, row = context([note], sources=[dict(source="Timings", content=common, mailbox_id=None)], brief=common)
+    before = deepcopy(ctx)
+    draft, = kr.review_view(ctx, row)["entries"]
+    assert draft["repeat"] == {"quote": common, "extra": extra}
+    first, second = draft["matches"]
+    f = form(ctx, row)
+    f["match_" + first["key"]] = "keep_both"
+    with pytest.raises(HTTPException):
+        kr.plan(ctx, row, f)
+    f["match_" + second["key"]] = "keep_both"
+    notes, _ = kr.plan(ctx, row, f)
+    assert notes[0]["content"].startswith(note["content"])
+    shorter = dict(version=ctx["version"], content_one=extra, action_one="")
+    assert not kr.review_view(ctx, row, shorter)["entries"][0]["matches"]
+    with pytest.raises(HTTPException):
+        kr.plan(ctx, row, shorter)
+    notes, _ = kr.plan(ctx, row, dict(shorter, action_one="keep"))
+    assert notes[0]["content"].startswith(extra) and common not in notes[0]["content"]
+    assert ctx == before
+
+
+@pytest.mark.parametrize("wording", [
+    "Each visit lasts 60 minutes.", "Each visit lasts 90 minutes on weekdays.",
+    "Extra detail. Each visit lasts 90 minutes.", "EACH VISIT LASTS 90 MINUTES.",
+])
+def test_changed_or_partial_wording_gets_no_shortcut(wording):
+    ctx, row = context([entry(content=wording)], brief="Each visit lasts 90 minutes.")
+    assert kr.review_view(ctx, row)["entries"][0]["repeat"] is None
+
+
+def test_library_titles_preserve_keys_and_do_not_cross_mailbox_boundaries():
+    key = "Prices · 12345678"
+    note = dict(label="Prices", id="12345678-abcd", admitted_source=key, mailbox_id=None)
+    review = dict(state="saved", payload=dict(entries=[note], origin="Website: https://example.invalid/"))
+    rows = [dict(source=key, mailbox_id=box) for box in (None, "other")]
+    rows.append(dict(source="Manual · 12345678"))
+    kr.library_sources(rows, {"reviews": [review]})
+    assert rows[0]["title"] == "Prices" and rows[0]["source"] == key
+    assert rows[0]["site"] == "https://example.invalid/"
+    assert all(row["title"] == row["source"] and "site" not in row for row in rows[1:])
